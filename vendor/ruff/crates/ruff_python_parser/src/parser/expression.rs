@@ -742,8 +742,24 @@ impl<'src, 'check> Parser<'src, 'check> {
         let mut seen_keyword_argument = false; // foo = 1
         let mut seen_keyword_unpacking = false; // **foo
 
+        // Parent phase: B retains the callee, enclosing reductions and Arguments
+        // wrapper; the first callback also retains the comma helper's guard.
+        // Argument phase: each WHOLE callback starts at B, with estimate C_i.
+        // No item adopts another: positional/keyword values are siblings, and a
+        // generator adopts only its own head. Names, discarded invalid keys,
+        // recovery and speculation stay inside that item's conservative charge.
+        // Thus every partial/finished path is bounded by max(B, C_1, ...), with
+        // the same fixed-wrapper 4 * parser_depth + 1 envelope, conditional on the
+        // existing per-entry wrapper bound. Parent continuation must start at
+        // that joined maximum, not B; no generic-list independence is assumed.
+        let mut construction_scope = self.tokens.begin_argument_construction()?;
         let has_trailing_comma =
             self.parse_comma_separated_list(RecoveryContextKind::Arguments, |parser| {
+                if let Some(scope) = &mut construction_scope {
+                    // Re-entry follows only a successful whole callback; `?`
+                    // otherwise unwinds through a conservative maximum-only Drop.
+                    parser.tokens.next_argument_construction(scope)?;
+                }
                 let argument_start = parser.node_start();
                 if parser.eat(TokenKind::DoubleStar)? {
                     let value = parser.parse_conditional_expression_or_higher()?;
@@ -865,6 +881,9 @@ impl<'src, 'check> Parser<'src, 'check> {
                 Ok(())
             })?;
 
+        if let Some(scope) = &mut construction_scope {
+            self.tokens.finish_argument_construction(scope)?;
+        }
         self.expect(TokenKind::Rpar)?;
 
         self.charge_allocation(args.len().saturating_mul(std::mem::size_of::<Expr>()))?;

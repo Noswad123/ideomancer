@@ -19,7 +19,9 @@ import tomllib
 COMMIT = "87f0feb21a1af67195bebf94d811770393f9f447"
 ARCHIVE_SHA256 = "e4613ad9fe6f7293510586649aab788e10610ab80fe9dd509ba7ac2364413631"
 LOCK_SHA256 = "ccc843838d16f203d18a3410dd120e72e750a89ee42164145ae9cbf181fb6f47"
-PROVENANCE_SHA256 = "fa1ff1036b4c0fea10fa63454fa3aeba5f8c46a16ca023d635170fb870e6300f"
+PROVENANCE_SHA256 = "e38ecd2d8af999c14b0a8bedfcd3f0122ca05234d1e959577e820314aea4ac26"
+ARGUMENT_PATCH_SHA256 = "86adf7b07725e475632949159eeb895eceb7d89d9bc9c1ca5503b624d1c1fc3f"
+ARGUMENT_SOURCE_SHA256 = "34162bcf2c6f5179a38a787c9ce1bd49751dac7b243ababe24644ce01bee7df4"
 PRISTINE_SHA256 = "7e25402b858763700567914d71410161c80128b29605de3cdb29c8f03eafe44b"
 POLICY_PATCH_SHA256 = "e79a66530f58f63371c0423f5f0469ff82f9b0193f57b6ba8672c3c33aa4e90e"
 BYTE_PATCH_SHA256 = "4f4d3a244236a3e730ab805716f23f581483fa6e7a38060b1ea10c344fe5aac5"
@@ -29,6 +31,18 @@ BYTE_PARSER_PATCH_SHA256 = "c4a65d811a5d8bd8d2aca121c75219e6a5f2c00a4b04957278dc
 BYTE_PARSER_SOURCE_SHA256 = "3ff0ea87b77a23f7a594477007d6c8e180456dca0467dafb7012165b6f635e86"
 BYTE_SOURCE = "crates/ruff_python_parser/src/lexer/byte.rs"
 BYTE_PARSER_SOURCE = "crates/ruff_python_parser/src/byte.rs"
+ARGUMENT_PATCH = "patches/argument-construction-experiment.patch"
+ARGUMENT_FILES = (
+    BYTE_PARSER_SOURCE,
+    "crates/ruff_python_parser/src/token_source.rs",
+    "crates/ruff_python_parser/src/parser/expression.rs",
+)
+# Exact cefd157/F2 predecessors, including the separately authored parser bridge.
+F2_PREDECESSORS = dict(zip(ARGUMENT_FILES, (
+    {"bytes": 15510, "sha256": BYTE_PARSER_SOURCE_SHA256},
+    {"bytes": 19172, "sha256": "10299d30e835a0ce411bba04f46855a485a65bb16f3ac763312d00d5f6113408"},
+    {"bytes": 119294, "sha256": "4448214cf4761208e892005f0c8c542ab00af7e810f498de5c461316387143cc"},
+), strict=True))
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_TOTAL_BYTES = 4 * 1024 * 1024
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
@@ -144,8 +158,9 @@ def parse_provenance(data):
     require(isinstance(value, dict) and set(value) == {
         "schema_version", "upstream", "pristine_sources", "policy", "files",
         "byte_lexer_experiment", "byte_parser_experiment", "local_sources",
+        "argument_construction_experiment",
     }, "unknown or missing provenance fields")
-    require(type(value["schema_version"]) is int and value["schema_version"] == 3, "unknown schema version")
+    require(type(value["schema_version"]) is int and value["schema_version"] == 4, "unknown schema version")
     require(value["upstream"] == {
         "repository": "https://github.com/astral-sh/ruff", "tag": "0.12.0",
         "commit": COMMIT,
@@ -165,19 +180,25 @@ def parse_provenance(data):
     files = value["files"]
     require("provenance.json" not in files, "provenance must not inventory itself")
     for group, names in (("policy", POLICY_FILES), ("byte_lexer_experiment", BYTE_LEXER_FILES),
-                         ("byte_parser_experiment", BYTE_PARSER_FILES)):
+                         ("byte_parser_experiment", BYTE_PARSER_FILES),
+                         ("argument_construction_experiment", ARGUMENT_FILES)):
         require(isinstance(value[group], dict) and set(value[group]) == set(names), f"unexpected {group} files")
-        require(set(names) <= set(pristine), f"non-upstream {group} files")
+        if group != "argument_construction_experiment":
+            require(set(names) <= set(pristine), f"non-upstream {group} files")
         for name in names:
             require(name in files, f"missing {group} inventory: {name}")
-            original = pristine[name]["sha256"]
+            original = (F2_PREDECESSORS[name]["sha256"] if group == "argument_construction_experiment"
+                        else pristine[name]["sha256"])
             patched = files[name]["sha256"]
             if group == "policy":
                 patched = POLICY_OUTPUT_SHA256[name]
                 if name not in BYTE_PARSER_FILES:
                     require(patched == files[name]["sha256"], f"policy hash mapping changed: {name}")
-            elif group == "byte_parser_experiment" and name in POLICY_OUTPUT_SHA256:
-                original = POLICY_OUTPUT_SHA256[name]
+            elif group == "byte_parser_experiment":
+                if name in POLICY_OUTPUT_SHA256:
+                    original = POLICY_OUTPUT_SHA256[name]
+                if name in F2_PREDECESSORS:
+                    patched = F2_PREDECESSORS[name]["sha256"]
             require(value[group][name] == {
                 "original_sha256": original,
                 "patched_sha256": patched,
@@ -186,11 +207,13 @@ def parse_provenance(data):
     require(isinstance(local, dict) and set(local) == {BYTE_SOURCE, BYTE_PARSER_SOURCE}, "unexpected local source files")
     require(set(local).isdisjoint(pristine), "local source claimed as upstream pristine")
     for name, expected in ((BYTE_SOURCE, BYTE_SOURCE_SHA256),
-                           (BYTE_PARSER_SOURCE, BYTE_PARSER_SOURCE_SHA256)):
+                           (BYTE_PARSER_SOURCE, ARGUMENT_SOURCE_SHA256)):
         require(name in files, f"missing local source inventory: {name}")
         metadata = {**files[name], "origin": "Ideomancer-authored", "license": "MIT"}
         if name == BYTE_SOURCE:
             metadata["previous_sha256"] = F1_BYTE_SOURCE_SHA256
+        else:
+            metadata["previous_sha256"] = BYTE_PARSER_SOURCE_SHA256
         require(local[name] == metadata, f"local source metadata or inventory mismatch: {name}")
         require(files[name]["sha256"] == expected, f"reviewed local source hash changed: {name}")
     require({name for name in files if "/src/" in name} == set(pristine) | set(local), "source set changed")
@@ -198,9 +221,10 @@ def parse_provenance(data):
             == set(POLICY_FILES) | set(BYTE_LEXER_FILES) | set(BYTE_PARSER_FILES), "modified upstream source set changed")
     for name, expected in (("patches/ast-only-policy.patch", POLICY_PATCH_SHA256),
                            ("patches/byte-lexer-experiment.patch", BYTE_PATCH_SHA256),
-                           ("patches/byte-parser-experiment.patch", BYTE_PARSER_PATCH_SHA256)):
+                           ("patches/byte-parser-experiment.patch", BYTE_PARSER_PATCH_SHA256),
+                           (ARGUMENT_PATCH, ARGUMENT_PATCH_SHA256)):
         require(name in files and files[name]["sha256"] == expected, f"reviewed patch hash changed: {name}")
-    require(len(files) == 88, "unexpected reviewed file count")
+    require(len(files) == 89, "unexpected reviewed file count")
     # Pin the whole reviewed inventory, not hashes supplied by a mutable sidecar.
     require(digest(data) == PROVENANCE_SHA256, "reviewed provenance digest changed")
     return value
@@ -398,6 +422,20 @@ def reverse_parser_patch(patch, sources, mappings):
     return intermediate
 
 
+def reverse_argument_patch(patch, sources, mappings):
+    """Remove only the named F3c1 layer and restore all three frozen F2 records."""
+    require(set(sources) == set(mappings) == set(ARGUMENT_FILES), "unexpected argument source files")
+    for name, content in sources.items():
+        require(digest(content) == mappings[name]["patched_sha256"], f"argument output source mismatch: {name}")
+        require(mappings[name]["original_sha256"] == F2_PREDECESSORS[name]["sha256"],
+                f"argument F2 mapping mismatch: {name}")
+    intermediate = reverse_policy_patch(patch, sources)
+    for name, content in intermediate.items():
+        require({"bytes": len(content), "sha256": digest(content)} == F2_PREDECESSORS[name],
+                f"argument F2 predecessor mismatch: {name}")
+    return intermediate
+
+
 def check_vendor(root):
     root = Path(root)
     require(not root.is_symlink() and not root.parent.is_symlink(), "symlink vendor boundary")
@@ -409,7 +447,12 @@ def check_vendor(root):
     files = {**provenance["files"], "provenance.json": {"bytes": len(data), "sha256": digest(data)}}
     validate_inventory(root, files)
     pristine = provenance["pristine_sources"]
-    parser_patched = {name: (root / name).read_bytes() for name in BYTE_PARSER_FILES}
+    f2 = reverse_argument_patch(
+        (root / ARGUMENT_PATCH).read_bytes().decode("utf-8"),
+        {name: (root / name).read_bytes() for name in ARGUMENT_FILES},
+        provenance["argument_construction_experiment"])
+    parser_patched = {name: f2[name] if name in f2 else (root / name).read_bytes()
+                      for name in BYTE_PARSER_FILES}
     originals = reverse_parser_patch(
         (root / "patches/byte-parser-experiment.patch").read_bytes().decode("utf-8"),
         parser_patched, provenance["byte_parser_experiment"])

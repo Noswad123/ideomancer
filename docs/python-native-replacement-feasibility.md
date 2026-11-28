@@ -6,22 +6,24 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current: all bounded private F3b implementation/delivery gates PASS.**
-User “continue” authorizes this next slice only, not new codecs, profiles,
-versions, public/production changes or future implementation. User-reported HEAD
-`ce2ae27f3a` contains user-committed F3a, initially clean/ahead one. The central
-[F3b ledger](python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse)
-owns architecture, API, prepared-byte domains, budgets and actual validation receipts.
-Byte policy is `python-ruff-private-byte-facts-2`; normal frontend-5/facts-7,
+**Current: F3c1 narrow call-argument accounting authorized and implemented
+privately; all bounded implementation/delivery gates PASS.** User “continue” after F3c design approved this
+slice only. User-reported HEAD `cefd157` (message `f3c1`) contains user-committed
+F3b plus design, **not** the new accounting implementation; initially clean.
+Main owns current uncommitted/unstaged work, commit only if asked. The central
+[F3c1 ledger](python-analysis.md#f3c1-narrow-call-argument-construction-accounting)
+owns architecture/API/data flow, conditional retained-path proof, provenance,
+final Rust/API/oracle, exact domain-pin, Python/checker and formatting/Clippy PASS
+receipts, plus fresh consumer and guarded-cleanup PASS. Target absent, follow-up
+`already_clean`, no Cargo afterward. Exact snapshot/cleanup receipts and limits
+are centralized; the snapshot attests neither later receipt prose nor a Git
+revision. No historical cleanup PASS is inherited.
+Byte policy is `python-ruff-private-byte-facts-3`; normal frontend-5/facts-7,
 production `python-static-8-generic-facts` / selected Python >=3.12 helper,
-API/schema, saved evidence and default remain unchanged. Preservation/API/oracles,
-formatting/Clippy, Python and integrity checks **passed**. Fresh consumer and
-guarded cleanup also **passed**; target absent, follow-up `already_clean`, no Cargo
-afterward. Exact snapshot/cleanup receipts and their limits are centralized;
-the tested snapshot does not attest later receipt prose or an actual Git commit.
-F3b is uncommitted/unstaged, no commit/push. Full F3/G4,
-failure/debug/type-comment/unadmitted-codec closure, version policy and public
-cutover remain open; immutable profiles are still proposed, not approved.
+API/schema, saved evidence, versions and default remain unchanged. F3b/design
+receipts are historical. Full F3/G4, failure/debug/type-comment/unadmitted-codec
+closure, version policy and public cutover remain open; immutable profiles are
+still proposed. No further family/profile/product/version implementation is authorized.
 
 **Historical F3a handoff follows:** byte-facts-1, 266-path source, authorization,
 HEAD and validation/cache statements describe F3a only, not current F3b status.
@@ -63,7 +65,8 @@ replacement, source repair, tool installation, public profile/API changes,
 automatic fallback, a default switch or a narrower production contract. Existing
 frontend-5/facts-7 policies are preserved. Production remains
 `python-static-8-generic-facts` with the explicitly selected Python >=3.12 helper.
-F1, bounded private F2 parser/source/debug, F3a facts and bounded F3b existing-decoder reuse are authorized;
+F1, bounded private F2 parser/source/debug, F3a facts, bounded F3b existing-decoder
+reuse and narrow F3c1 call-argument accounting are authorized;
 version/product policy still requires separate approval. The historical
 actual pre-F1 HEAD is `fdf4e58` (facts-6 commit, initially clean/ahead one), not the
 `523cd7b` checkpoint. F1 changes were then uncommitted and unstaged; they are now
@@ -428,22 +431,25 @@ a byte adapter is not a hard deadline/RSS sandbox.
 
 ### Status And Decision
 
-**Design investigation only; no parser/accounting implementation in this slice.**
-The user requested continuation after bounded F3b delivery. The source audit and
-independent architecture review support a **conditional GO for an explicitly
-audited sibling boundary**, not an unconditional change to generic list parsing.
-The existing uncommitted F3b implementation is preserved at HEAD `ce2ae27`
-(`f3a`); this investigation does not describe it as committed or initially clean.
-
-The next implementation proposal is **F3c1: call-argument accounting only**.
-It requires a new reviewed vendor delta and its own tests/delivery closeout.
+**Proposal now authorized narrowly: F3c1 call-argument accounting is implemented
+privately, with all bounded implementation/delivery gates PASS.**
+The user approved via “continue” after this design.
+The source audit and independent architecture review support a **conditional GO
+for this explicitly audited sibling boundary**, not generic list resets. HEAD
+`cefd157` contains user-committed F3b plus this design, not the new implementation;
+main's new accounting remains uncommitted/unstaged. The initial checkout was clean.
+The [central F3c1 ledger](python-analysis.md#f3c1-narrow-call-argument-construction-accounting)
+is authoritative for implemented details, conditional proof, schema-4 fourth
+vendor delta, actual final validation/domain pins and completed consumer/cleanup
+receipts and snapshot limits. The design rationale and acceptance obligations below remain applicable;
+their validation evidence is centralized rather than inferred from the proposal.
 Do not increase the numeric depth/construction limit, disable guards, change
 production dispatch/version policy, or make accepting all 19 exclusions the goal.
 
 ### Problem And Candidate Invariant
 
 F2's active-depth and construction-entry ceilings are both 256. Construction
-entries currently accumulate across an entire top-level statement, including
+entries at F3b accumulated across an entire top-level statement, including
 independent siblings. F3b therefore records 19 explicit resource outcomes despite
 successful normal-text fact comparisons. All ten exclusions in the 117-case group
 are predominantly argument, parameter, decorator or shallow-container breadth.
@@ -518,19 +524,22 @@ need to destroy an excessive tree.
 
 ### Provenance And Validation Boundary
 
-Freeze all three existing vendor patches and the 65-source pristine anchors.
-A future implementation should add a **fourth ordered delta** and explicit
-schema/checker support: reverse it first to exact F2 predecessor hashes, then use
+All three existing vendor patches and the 65-source pristine anchors stay frozen.
+The narrow implementation adds a **fourth ordered delta** with schema-4 checker
+support: reverse it first to exact F2 predecessor hashes, then use
 the existing ordered reversals. Track modifications to authored parser `byte.rs`
 as authored-code evolution, never as pristine upstream. Review exact patch
 membership, predecessor/current hashes, notices, source inventory and fingerprints
 together; no dependency, toolchain, manifest-policy or license expansion is needed.
 
-This investigation changed documentation only. No Cargo, new oracle execution or
-consumer build was justified; F3b's tested snapshot does not attest this later
-prose. Read-only source/vendor/Git checks and `feature_cache.py` verification belong
-to its closeout. The observed cache was already clean; no new build cache or owned
-test/debug artifacts were created.
+**Historical design-only receipt:** that investigation changed documentation only;
+it did not run Cargo/new oracles/a consumer build and observed an already-clean
+cache. Those observations do not describe current F3c1 implementation or cache
+state. F3b's tested snapshot does not attest later design/implementation bytes.
+Current implementation, fresh consumer and guarded cleanup gates passed; exact
+receipts and snapshot limits are in the central ledger. Target absent, no Cargo
+afterward. This
+eight-file docs update runs no commands, scripts, Cargo, builds or cleanup.
 
 ## Reproduce The Reference Evidence
 

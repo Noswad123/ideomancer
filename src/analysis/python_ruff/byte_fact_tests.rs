@@ -158,7 +158,7 @@ fn f3a_identity_is_separate_from_unchanged_text_policy() {
     let text = extract_fact_candidates(&sources).unwrap();
     assert_eq!(
         byte.report.identity.policy,
-        "python-ruff-private-byte-facts-2"
+        "python-ruff-private-byte-facts-3"
     );
     assert_eq!(text.identity.policy, "python-ruff-private-facts-7");
     assert_ne!(byte.report.identity.sha256, text.identity.sha256);
@@ -634,18 +634,11 @@ fn f3a_tiny_semantic_working_and_node_budgets_rollback_complete_observables() {
 }
 
 #[test]
-fn f3a_default_wide_statement_is_typed_resource_limit_not_unsupported_syntax() {
+fn f3c1_wide_call_matches_complete_text_facts_without_waiving_depth() {
     let text = format!("target({})\n", vec!["child()"; 300].join(","));
-    assert_rejected(text.as_bytes(), FactStatus::ResourceLimit);
-    let sources = [source(text.as_bytes())];
-    let report = extract_byte_fact_candidates(&sources).unwrap();
-    assert!(matches!(
-        report.outcomes[0],
-        ByteOutcome::Failed {
-            error: byte_facts::ByteInputFailure::Input(ByteLexFailure::ResourceLimit),
-            ..
-        }
-    ));
+    assert_text_control(text.as_bytes());
+    let deep = format!("target(value{})\n", ".attr".repeat(300));
+    assert_rejected(deep.as_bytes(), FactStatus::ResourceLimit);
 }
 
 #[test]
@@ -742,4 +735,17 @@ fn f3a_original_malformed_comment_facts_match_trusted_helper() {
     }
     assert_eq!(cases.len(), 63);
     super::ruff_facts_batch::assert_byte_oracle_sources(cases);
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires explicitly selected trusted Python 3.12; wide original-byte facts and raw replay"]
+fn f3c1_wide_original_byte_facts_match_trusted_helper() {
+    let call = format!("target({})\n", vec!["child()"; 300].join(","));
+    let cases = [
+        source(call.as_bytes()),
+        source(&[b"#\xff\r\n".as_slice(), call.as_bytes()].concat()),
+        source(&[b"# coding: cp1252\r\n#\xe9\r\n".as_slice(), call.as_bytes()].concat()),
+    ];
+    super::ruff_facts_batch::assert_byte_oracle_sources(cases.into());
 }

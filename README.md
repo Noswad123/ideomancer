@@ -178,20 +178,25 @@ modes/constructors; the AST-only predicate adds class-first and later-sequence
 child admission, not singleton-first admission. The independent
 missing-separator controls pass in both modes/constructors, not by weakening tests.
 
-**Current: all bounded private F3b implementation/delivery gates PASS.**
-Byte policy is `python-ruff-private-byte-facts-2`; normal frontend-5/facts-7 and
-production `python-static-8-generic-facts` / selected Python >=3.12 helper,
-API/schema, saved evidence and default remain unchanged. See the central
-[F3b contract and validation ledger](docs/python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse)
-for prepared-source domains, cumulative budgets, actual results and open gates.
-User-reported HEAD `ce2ae27f3a` contains user-committed F3a, initially clean/ahead
-one; “continue” authorizes only this bounded reuse slice, not new codecs,
-profiles, versions, public/production changes or future implementation.
-Preservation/API/oracles, formatting/Clippy, Python and integrity checks **passed**.
-Fresh consumer and guarded cleanup **passed**; target absent, follow-up
-`already_clean`, no Cargo afterward. Exact receipts and snapshot limits are in
-the ledger; the tested snapshot does not attest later receipt prose or a Git commit.
-F3b is uncommitted/unstaged, no commit/push; no future implementation authorized.
+**Current: all bounded private F3c1 implementation/delivery gates PASS.**
+Byte policy is `python-ruff-private-byte-facts-3`; normal
+frontend-5/facts-7 and production `python-static-8-generic-facts` / selected
+Python >=3.12 helper, API/schema, saved evidence, versions and default remain.
+The [central F3c1 ledger](docs/python-analysis.md#f3c1-narrow-call-argument-construction-accounting)
+owns architecture, conditional path proof, tests, provenance and completed receipts.
+Only concrete `Parser::parse_arguments` forks whole arguments and rejoins their
+maximum before parent continuation; both default depth/construction ceilings stay
+256. No generic-list reset or other accounting family is enabled.
+User-reported HEAD `cefd157` (message `f3c1`) contains user-committed F3b plus
+design, **not** the new implementation; initially clean. Main's implementation
+is uncommitted/unstaged, commit only if asked. “Continue” after F3c design approved
+this narrow slice only. Broad Rust/API/oracles, final domain pins, Python/checkers,
+formatting and Clippy passed; fresh consumer and guarded cleanup also passed.
+Target absent, follow-up `already_clean`, no Cargo afterward. Exact receipts and
+snapshot limits are centralized; the snapshot does not attest later receipt prose
+or a Git revision. F3b/design receipts are historical,
+not current validation. No further family/profile/product/version work or cutover
+is authorized.
 
 **Historical F3a handoff receipts follow, not current policy, authorization,
 validation or cache status (byte-facts-1; 266 source paths).** A separate

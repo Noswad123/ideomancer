@@ -95,6 +95,10 @@ guidance for coding agents, not an interpretation prompt for analyzed applicatio
 - Vendored Ruff changes: run `python3.12 -B scripts/check_ruff_vendor.py`; review
   immutable pin, checker anchors, provenance, patch reversal, manifests and notices
   together. Never use `cargo fmt --all`: recursive formatting touches path dependencies.
+    Current F3c1 uses schema 4: reverse the fourth argument-construction delta to
+    exact F2 first (including authored `byte.rs`), then the three old layers.
+    All old patches and 65 pristine anchors stay frozen. Exact three-file closure,
+    hashes, checker/test results and pending final receipts live in the F3c1 ledger.
     Historical F2 schema 3 passed: 89 vendor files / 67 Rust sources / 2,219,373 bytes
     (65 upstream + two authored), 14 modified / 51 unchanged upstream;
     264 source paths verified at F2; 84 vendor tests passed after
@@ -150,32 +154,37 @@ evidence, CLI and default are unchanged. The same five local crates, dependency
 pins and Git delivery with `publish = false` remain; F1 extends the reviewed
 vendor patch closure. No public migration is approved.
 
-**Current direction: all bounded private F3b implementation/delivery gates PASS.**
-User “continue” authorizes only this next slice, not new codecs/tables/aliases,
-profiles, versions, public/production changes or future implementation.
-User-reported HEAD `ce2ae27f3a` contains user-committed F3a, initially clean/ahead
-one. Read the central [F3b ledger](../../../../docs/python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse)
-for Architecture/API/Data Flow/Edge Cases/Example/related paths and actual receipts.
-Byte policy is `python-ruff-private-byte-facts-2`; normal frontend-5/facts-7,
-production `python-static-8-generic-facts` / selected Python >=3.12 helper,
-API/schema, saved evidence and default remain unchanged.
+**Current direction: narrow F3c1 call-argument accounting authorized and implemented
+privately; all bounded implementation/delivery gates PASS.** “Continue” after F3c design approved this slice
+only. User-reported HEAD `cefd157` (message `f3c1`) contains user-committed F3b plus
+design, **not** new accounting; initially clean. Main owns the uncommitted/unstaged
+implementation, commit only if asked. Read the central
+[F3c1 ledger](../../../../docs/python-analysis.md#f3c1-narrow-call-argument-construction-accounting)
+for Architecture/API/Data Flow/proof/limits/Edge Cases/Example/tests/related paths
+and completed receipts. Byte policy is `python-ruff-private-byte-facts-3`; normal
+frontend-5/facts-7, production `python-static-8-generic-facts` / selected Python
+>=3.12 helper, API/schema, saved evidence, versions and default remain unchanged.
 
-- Use one `prepare_byte_source` owner: raw UTF-8 retains exact BOM/malformed
-  ordinary bytes without whole-source validation; admitted non-UTF-8 reuses strict
-  existing decoders. All consumers use the same prepared bytes and explicit domain.
-- Preserve cumulative source reservations, unchanged F2/semantic budgets, sticky
-  cancellation and rollback. Do not raise/waive the 256 construction-entry bound;
-  19 known resource cases remain open non-parity. No byte exception/line guesses.
-- Full preservation/API/oracles, formatting/Clippy, Python and source/vendor checks
-  **passed**; actual counts and exact domain pins are recorded centrally, with no
-  pin rerun pending. Fresh consumer and guarded cleanup also **passed**; exact
-  receipts/snapshot limits are centralized. Target absent, follow-up `already_clean`,
-  no Cargo afterward. The snapshot does not attest later receipt prose or a Git
-  commit. F3b is uncommitted/unstaged, no commit/push. Do not inherit historical receipts.
-- Full failure/debug/type-comment/unadmitted-codec semantics, F3/G4, version policy,
-  public integration and cutover remain open. This docs-only task runs no commands,
-  scripts, Cargo, builds or cleanup. Main's final source/Git/helper checks are
-  read-only, without rebuilding; this closeout authorizes no future implementation.
+- Scope only concrete `Parser::parse_arguments`: whole items from one charged
+  baseline, completed maximum saved, max-join before closer/parent continuation.
+  No generic-list reset/flag; parameters/decorators/suites/containers unchanged.
+- During a fork use max(current, all active saved maxima), not the scalar alone,
+  as the retained-path bound. The 1025 envelope is conditional on the existing
+  four-wrappers-per-entry proof, not measured height or hard stack/RSS/deadline.
+- Preserve 256 active/construction defaults, OR-recovery precharges, monotonic
+  cumulative quotas/peaks, sticky failure/cancellation and rollback. Checkpoints
+  never restore construction; no source repair or guessed exception certificates.
+- Full Rust/API/oracles, Python/reference/checkers, formatting/Clippy and final
+  source validation passed; exact domain pins were finalized before the broad
+  explicit gate and passed. Actual receipts are centralized; no probe/pin rerun
+  remains pending. Fresh consumer after docs freeze and guarded cleanup also
+  passed. Target absent, follow-up `already_clean`, no Cargo afterward. Exact
+  receipts/snapshot limits are centralized; the snapshot attests neither later
+  receipt prose nor a Git revision. No historical consumer/cache PASS is inherited.
+- Full F3/G4/version/public cutover stays open. No further family/profile/product/
+  version work is authorized. This docs-only task runs no commands/scripts/Cargo/
+  builds or cleanup. Docs are frozen for main's final read-only Python/source,
+  Git and helper checks, without rebuilding.
 
 **Historical F3a handoff follows:** byte-facts-1, 266-path source, authorization,
 HEAD/uncommitted, test and cache statements describe F3a only, not current F3b.

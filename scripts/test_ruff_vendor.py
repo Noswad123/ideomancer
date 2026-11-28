@@ -16,6 +16,42 @@ import check_ruff_vendor as checker
 VENDOR = Path(__file__).resolve().parents[1] / "vendor" / "ruff"
 
 
+def schema_four_fixture(test):
+    """Synthetic F3 outputs; never regenerate or bless moving vendor identities."""
+    value = json.loads((VENDOR / "provenance.json").read_bytes())
+    value["schema_version"] = 4
+    value["argument_construction_experiment"] = {}
+    for name in checker.ARGUMENT_FILES:
+        data = f"synthetic F3c1 {name}\n".encode()
+        value["files"][name] = {"bytes": len(data), "sha256": checker.digest(data)}
+        value["argument_construction_experiment"][name] = {
+            "original_sha256": checker.F2_PREDECESSORS[name]["sha256"],
+            "patched_sha256": checker.digest(data),
+        }
+    value["local_sources"][checker.BYTE_PARSER_SOURCE] = {
+        **value["files"][checker.BYTE_PARSER_SOURCE], "origin": "Ideomancer-authored", "license": "MIT",
+        "previous_sha256": checker.BYTE_PARSER_SOURCE_SHA256,
+    }
+    value["files"][checker.ARGUMENT_PATCH] = {"bytes": 10, "sha256": checker.digest(b"synthetic\n")}
+    raw = json.dumps(value).encode()
+    patcher = patch.multiple(checker, PROVENANCE_SHA256=checker.digest(raw),
+                             ARGUMENT_PATCH_SHA256=value["files"][checker.ARGUMENT_PATCH]["sha256"],
+                             ARGUMENT_SOURCE_SHA256=value["files"][checker.BYTE_PARSER_SOURCE]["sha256"])
+    test.addCleanup(patcher.stop)
+    patcher.start()
+    return raw, value
+
+
+def restored_f2_sources(provenance):
+    sources = {name: (VENDOR / name).read_bytes() for name in checker.BYTE_PARSER_FILES}
+    f2 = checker.reverse_argument_patch(
+        (VENDOR / checker.ARGUMENT_PATCH).read_text(),
+        {name: (VENDOR / name).read_bytes() for name in checker.ARGUMENT_FILES},
+        provenance["argument_construction_experiment"])
+    sources.update({name: f2[name] for name in checker.BYTE_PARSER_FILES if name in f2})
+    return sources
+
+
 class RuffInventoryTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="ruff-integrity-")
@@ -96,18 +132,19 @@ class RuffInventoryTests(unittest.TestCase):
 
 class RuffProvenanceTests(unittest.TestCase):
     def setUp(self):
-        self.raw = (VENDOR / "provenance.json").read_bytes()
-        self.value = json.loads(self.raw)
+        self.raw, self.value = schema_four_fixture(self)
 
     def test_reviewed_snapshot(self):
+        # Use final production anchors, not the synthetic fixture above.
+        self.doCleanups()
         result = checker.check_vendor(VENDOR)
         self.assertEqual(result["sources"], 67)
-        self.assertEqual(result["files"], 89)
+        self.assertEqual(result["files"], 90)
         self.assertEqual(result["pristine_sources"], 65)
         self.assertEqual(result["local_sources"], 2)
         self.assertEqual(result["modified_upstream_sources"], 14)
         self.assertEqual(result["unmodified_upstream_sources"], 51)
-        self.assertEqual(len(self.value["files"]), 88)
+        self.assertEqual(len(self.value["files"]), 89)
 
     def test_unknown_fields(self):
         self.value["unreviewed"] = True
@@ -115,7 +152,7 @@ class RuffProvenanceTests(unittest.TestCase):
             checker.parse_provenance(json.dumps(self.value).encode())
 
     def test_duplicate_json_keys(self):
-        raw = self.raw.replace(b'"schema_version": 3', b'"schema_version": 3, "schema_version": 3')
+        raw = self.raw.replace(b'"schema_version": 4', b'"schema_version": 4, "schema_version": 4')
         self.assertNotEqual(raw, self.raw)
         with self.assertRaisesRegex(checker.VendorError, "duplicate JSON"):
             checker.parse_provenance(raw)
@@ -163,7 +200,7 @@ class RuffProvenanceTests(unittest.TestCase):
             checker.parse_provenance(json.dumps(self.value).encode())
 
     def test_schema_version_is_exact(self):
-        for version in (1, 2, 4, True, 3.0, "3", None):
+        for version in (1, 2, 3, True, 4.0, "4", None):
             self.value["schema_version"] = version
             with self.subTest(version=version), self.assertRaisesRegex(checker.VendorError, "schema version"):
                 checker.parse_provenance(json.dumps(self.value).encode())
@@ -182,7 +219,8 @@ class RuffProvenanceTests(unittest.TestCase):
     def test_patch_mappings_require_both_exact_hashes(self):
         for group, names in (("policy", checker.POLICY_FILES),
                              ("byte_lexer_experiment", checker.BYTE_LEXER_FILES),
-                             ("byte_parser_experiment", checker.BYTE_PARSER_FILES)):
+                             ("byte_parser_experiment", checker.BYTE_PARSER_FILES),
+                             ("argument_construction_experiment", checker.ARGUMENT_FILES)):
             for name in names:
                 for field in ("original_sha256", "patched_sha256", "unknown"):
                     value = copy.deepcopy(self.value)
@@ -205,9 +243,9 @@ class RuffProvenanceTests(unittest.TestCase):
 
     def test_each_patch_has_an_independent_anchor(self):
         for name in ("patches/ast-only-policy.patch", "patches/byte-lexer-experiment.patch",
-                     "patches/byte-parser-experiment.patch"):
+                     "patches/byte-parser-experiment.patch", checker.ARGUMENT_PATCH):
             value = copy.deepcopy(self.value)
-            value["files"][name]["sha256"] = checker.digest((VENDOR / name).read_bytes() + b"\n")
+            value["files"][name]["sha256"] = "0" * 64
             with self.subTest(name=name), self.assertRaisesRegex(checker.VendorError, "reviewed patch hash"):
                 checker.parse_provenance(json.dumps(value).encode())
 
@@ -217,6 +255,8 @@ class RuffProvenanceTests(unittest.TestCase):
             changed_hash = checker.digest((VENDOR / name).read_bytes() + b"// extra\n")
             value["files"][name]["sha256"] = changed_hash
             value["local_sources"][name]["sha256"] = changed_hash
+            if name == checker.BYTE_PARSER_SOURCE:
+                value["argument_construction_experiment"][name]["patched_sha256"] = changed_hash
             with self.subTest(name=name), self.assertRaisesRegex(checker.VendorError, "reviewed local source hash"):
                 checker.parse_provenance(json.dumps(value).encode())
 
@@ -284,40 +324,11 @@ class RuffProvenanceTests(unittest.TestCase):
             checker.parse_provenance(b" " * (128 * 1024 + 1))
 
 
-class RuffSchemaThreeTests(unittest.TestCase):
+class RuffSchemaFourTests(unittest.TestCase):
     """Exercise layer contracts without blessing a still-moving source snapshot."""
 
     def setUp(self):
-        self.value = json.loads((VENDOR / "provenance.json").read_bytes())
-        self.value["schema_version"] = 3
-        files = self.value["files"]
-        self.value["byte_parser_experiment"] = {}
-        for name in checker.BYTE_PARSER_FILES:
-            original = checker.POLICY_OUTPUT_SHA256.get(name, self.value["pristine_sources"][name]["sha256"])
-            content = f"synthetic F2 {name}\n".encode()
-            files[name] = {"bytes": len(content), "sha256": checker.digest(content)}
-            self.value["byte_parser_experiment"][name] = {
-                "original_sha256": original, "patched_sha256": files[name]["sha256"],
-            }
-        for name in (checker.BYTE_SOURCE, checker.BYTE_PARSER_SOURCE):
-            content = f"synthetic authored {name}\n".encode()
-            files[name] = {"bytes": len(content), "sha256": checker.digest(content)}
-            self.value["local_sources"][name] = {
-                **files[name], "origin": "Ideomancer-authored", "license": "MIT",
-            }
-        self.value["local_sources"][checker.BYTE_SOURCE]["previous_sha256"] = checker.F1_BYTE_SOURCE_SHA256
-        patch_name = "patches/byte-parser-experiment.patch"
-        files[patch_name] = {"bytes": 10, "sha256": checker.digest(b"synthetic\n")}
-        self.raw = json.dumps(self.value).encode()
-        anchors = {
-            "PROVENANCE_SHA256": checker.digest(self.raw),
-            "BYTE_SOURCE_SHA256": files[checker.BYTE_SOURCE]["sha256"],
-            "BYTE_PARSER_SOURCE_SHA256": files[checker.BYTE_PARSER_SOURCE]["sha256"],
-            "BYTE_PARSER_PATCH_SHA256": files[patch_name]["sha256"],
-        }
-        patcher = patch.multiple(checker, **anchors)
-        self.addCleanup(patcher.stop)
-        patcher.start()
+        self.raw, self.value = schema_four_fixture(self)
 
     def reject(self, value, message):
         with self.assertRaisesRegex(checker.VendorError, message):
@@ -325,7 +336,7 @@ class RuffSchemaThreeTests(unittest.TestCase):
 
     def test_valid_intermediate_mappings_and_counts(self):
         self.assertEqual(checker.parse_provenance(self.raw), self.value)
-        self.assertEqual(len(self.value["files"]), 88)
+        self.assertEqual(len(self.value["files"]), 89)
         self.assertEqual(len(self.value["pristine_sources"]), 65)
         self.assertEqual(len(self.value["local_sources"]), 2)
         modified = set(checker.POLICY_FILES) | set(checker.BYTE_LEXER_FILES) | set(checker.BYTE_PARSER_FILES)
@@ -333,6 +344,23 @@ class RuffSchemaThreeTests(unittest.TestCase):
         self.assertEqual(set(checker.POLICY_FILES) & set(checker.BYTE_PARSER_FILES), set(checker.POLICY_FILES[1:]))
         for name in checker.POLICY_FILES[1:]:
             self.assertNotEqual(self.value["policy"][name]["patched_sha256"], self.value["files"][name]["sha256"])
+        for name in checker.ARGUMENT_FILES[1:]:
+            self.assertEqual(self.value["byte_parser_experiment"][name]["patched_sha256"],
+                             checker.F2_PREDECESSORS[name]["sha256"])
+            self.assertNotEqual(self.value["byte_parser_experiment"][name]["patched_sha256"],
+                                self.value["files"][name]["sha256"])
+
+    def test_frozen_patches_pristine_map_and_lexer_identity(self):
+        for name, expected in (("ast-only-policy", checker.POLICY_PATCH_SHA256),
+                               ("byte-lexer-experiment", checker.BYTE_PATCH_SHA256),
+                               ("byte-parser-experiment", checker.BYTE_PARSER_PATCH_SHA256)):
+            with self.subTest(name=name):
+                self.assertEqual(checker.digest((VENDOR / f"patches/{name}.patch").read_bytes()), expected)
+        canonical = json.dumps(self.value["pristine_sources"], sort_keys=True, separators=(",", ":")).encode()
+        self.assertEqual(checker.digest(canonical), checker.PRISTINE_SHA256)
+        self.assertEqual(checker.digest((VENDOR / checker.BYTE_SOURCE).read_bytes()), checker.BYTE_SOURCE_SHA256)
+        self.assertEqual(self.value["local_sources"][checker.BYTE_SOURCE]["previous_sha256"],
+                         checker.F1_BYTE_SOURCE_SHA256)
 
     def test_f2_membership_cannot_omit_expand_or_cross_groups(self):
         for name in checker.BYTE_PARSER_FILES:
@@ -375,7 +403,7 @@ class RuffSchemaThreeTests(unittest.TestCase):
             value["files"][name]["sha256"] = "0" * 64
             value["byte_parser_experiment"][name]["patched_sha256"] = "0" * 64
             with self.subTest(name=name):
-                self.reject(value, "provenance digest")
+                self.reject(value, "hash mapping|provenance digest")
 
     def test_missing_either_authored_source_is_rejected(self):
         for name in (checker.BYTE_SOURCE, checker.BYTE_PARSER_SOURCE):
@@ -383,13 +411,15 @@ class RuffSchemaThreeTests(unittest.TestCase):
                 value = copy.deepcopy(self.value)
                 del value[field][name]
                 with self.subTest(name=name, field=field):
-                    self.reject(value, "missing local source inventory|unexpected local source files")
+                    self.reject(value, "missing .* inventory|unexpected local source files")
 
     def test_both_authored_current_hashes_are_independent(self):
         for name in (checker.BYTE_SOURCE, checker.BYTE_PARSER_SOURCE):
             value = copy.deepcopy(self.value)
             value["files"][name]["sha256"] = "0" * 64
             value["local_sources"][name]["sha256"] = "0" * 64
+            if name == checker.BYTE_PARSER_SOURCE:
+                value["argument_construction_experiment"][name]["patched_sha256"] = "0" * 64
             with self.subTest(name=name):
                 self.reject(value, "reviewed local source hash")
 
@@ -416,12 +446,12 @@ class RuffSchemaThreeTests(unittest.TestCase):
         self.reject(value, "unexpected policy files")
 
     def test_schema_is_exact_and_duplicate_keys_are_rejected(self):
-        for version in (1, 2, 4, True, 3.0, "3", None):
+        for version in (1, 2, 3, True, 4.0, "4", None):
             value = copy.deepcopy(self.value)
             value["schema_version"] = version
             with self.subTest(version=version):
                 self.reject(value, "schema version")
-        raw = self.raw.replace(b'"schema_version": 3', b'"schema_version": 3, "schema_version": 3')
+        raw = self.raw.replace(b'"schema_version": 4', b'"schema_version": 4, "schema_version": 4')
         self.assertNotEqual(raw, self.raw)
         with self.assertRaisesRegex(checker.VendorError, "duplicate JSON"):
             checker.parse_provenance(raw)
@@ -439,6 +469,45 @@ class RuffSchemaThreeTests(unittest.TestCase):
                 del value["local_sources"][name][field]
                 with self.subTest(name=name, missing=field):
                     self.reject(value, "local source metadata")
+
+    def test_argument_membership_includes_exactly_one_authored_source(self):
+        for name in checker.ARGUMENT_FILES:
+            for replacement in (None, checker.BYTE_SOURCE, checker.POLICY_FILES[0], "extra.rs"):
+                value = copy.deepcopy(self.value)
+                record = value["argument_construction_experiment"].pop(name)
+                if replacement is not None:
+                    value["argument_construction_experiment"][replacement] = record
+                with self.subTest(name=name, replacement=replacement):
+                    self.reject(value, "unexpected argument_construction_experiment files")
+        value = copy.deepcopy(self.value)
+        value["argument_construction_experiment"][checker.BYTE_SOURCE] = {}
+        self.reject(value, "unexpected argument_construction_experiment files")
+
+    def test_coordinated_forged_f2_intermediates_are_rejected(self):
+        for name in checker.ARGUMENT_FILES:
+            value = copy.deepcopy(self.value)
+            value["argument_construction_experiment"][name]["original_sha256"] = "0" * 64
+            if name == checker.BYTE_PARSER_SOURCE:
+                value["local_sources"][name]["previous_sha256"] = "0" * 64
+            else:
+                value["byte_parser_experiment"][name]["patched_sha256"] = "0" * 64
+            with self.subTest(name=name):
+                self.reject(value, "hash mapping")
+
+    def test_fourth_layer_cannot_be_swapped_with_f2(self):
+        value = copy.deepcopy(self.value)
+        value["byte_parser_experiment"], value["argument_construction_experiment"] = (
+            value["argument_construction_experiment"], value["byte_parser_experiment"])
+        self.reject(value, "unexpected byte_parser_experiment files")
+
+    def test_coordinated_pristine_map_and_all_references_still_fail(self):
+        value = copy.deepcopy(self.value)
+        name = checker.ARGUMENT_FILES[1]
+        value["pristine_sources"][name]["sha256"] = "0" * 64
+        value["byte_parser_experiment"][name]["original_sha256"] = "0" * 64
+        value["files"][name]["sha256"] = "0" * 64
+        value["argument_construction_experiment"][name]["patched_sha256"] = "0" * 64
+        self.reject(value, "pristine source reference")
 
 
 class RuffParserLayerTests(unittest.TestCase):
@@ -542,12 +611,22 @@ class RuffParserLayerTests(unittest.TestCase):
         parser_patch = "".join("".join(difflib.unified_diff(
             intermediate[name].decode().splitlines(True), current[name].decode().splitlines(True),
             fromfile=f"a/{name}", tofile=f"b/{name}", n=0)) for name in checker.BYTE_PARSER_FILES)
+        current[checker.BYTE_PARSER_SOURCE] = b"authored parser\n"
+        f2 = dict(current)
+        for name in checker.ARGUMENT_FILES:
+            current[name] = f"argument {name}\n".encode()
+        argument_patch = "".join("".join(difflib.unified_diff(
+            f2[name].decode().splitlines(True), current[name].decode().splitlines(True),
+            fromfile=f"a/{name}", tofile=f"b/{name}", n=0)) for name in checker.ARGUMENT_FILES)
+        f2_records = {name: {"bytes": len(f2[name]), "sha256": checker.digest(f2[name])}
+                      for name in checker.ARGUMENT_FILES}
         content = {
             **current, "provenance.json": b"{}", "upstream/Cargo.lock": b"lock\n",
             "patches/ast-only-policy.patch": policy_patch.encode(),
             "patches/byte-lexer-experiment.patch": lexer_patch.encode(),
             "patches/byte-parser-experiment.patch": parser_patch.encode(),
-            checker.BYTE_SOURCE: b"authored lexer\n", checker.BYTE_PARSER_SOURCE: b"authored parser\n",
+            checker.ARGUMENT_PATCH: argument_patch.encode(),
+            checker.BYTE_SOURCE: b"authored lexer\n",
             **{f"crates/{name}/Cargo.toml": b"" for name in checker.LOCAL},
         }
         records = {name: {"bytes": len(data), "sha256": checker.digest(data)} for name, data in content.items()}
@@ -557,8 +636,11 @@ class RuffParserLayerTests(unittest.TestCase):
                                  for name, data in pristine.items()},
             "local_sources": {checker.BYTE_SOURCE: {}, checker.BYTE_PARSER_SOURCE: {}},
             "byte_parser_experiment": {name: {"original_sha256": checker.digest(intermediate[name]),
-                                               "patched_sha256": checker.digest(current[name])}
-                                       for name in checker.BYTE_PARSER_FILES},
+                                               "patched_sha256": checker.digest(f2[name])}
+                                        for name in checker.BYTE_PARSER_FILES},
+            "argument_construction_experiment": {
+                name: {"original_sha256": checker.digest(f2[name]),
+                       "patched_sha256": checker.digest(current[name])} for name in checker.ARGUMENT_FILES},
         }
         read_bytes = Path.read_bytes
         calls = []
@@ -574,14 +656,116 @@ class RuffParserLayerTests(unittest.TestCase):
         with patch.object(checker, "parse_provenance", return_value=provenance), \
                 patch.object(checker, "validate_inventory"), patch.object(checker, "validate_manifest"), \
                 patch.object(checker, "LOCK_SHA256", checker.digest(b"lock\n")), \
+                patch.object(checker, "F2_PREDECESSORS", f2_records), \
                 patch.object(checker, "validate_policy") as validate_policy, \
                 patch.object(checker, "reverse_policy_patch", observe), patch.object(Path, "read_bytes", read):
             result = checker.check_vendor(VENDOR)
         validate_policy.assert_called_once_with(policy_sources, {name: pristine[name] for name in checker.POLICY_FILES})
-        self.assertEqual(calls, [set(checker.BYTE_PARSER_FILES), set(checker.POLICY_FILES), set(checker.BYTE_LEXER_FILES)])
+        self.assertEqual(calls, [set(checker.ARGUMENT_FILES), set(checker.BYTE_PARSER_FILES),
+                                 set(checker.POLICY_FILES), set(checker.BYTE_LEXER_FILES)])
         self.assertEqual((result["sources"], result["pristine_sources"], result["local_sources"],
                           result["modified_upstream_sources"], result["unmodified_upstream_sources"]),
                          (67, 65, 2, 14, 51))
+
+
+class RuffArgumentLayerTests(unittest.TestCase):
+    def setUp(self):
+        self.before = {name: f"F2 {name}\n".encode() for name in checker.ARGUMENT_FILES}
+        self.after = {name: f"F3c1 {name}\n".encode() for name in checker.ARGUMENT_FILES}
+        self.records = {name: {"bytes": len(data), "sha256": checker.digest(data)}
+                        for name, data in self.before.items()}
+        self.mappings = {name: {"original_sha256": self.records[name]["sha256"],
+                                "patched_sha256": checker.digest(self.after[name])}
+                         for name in checker.ARGUMENT_FILES}
+        self.sections = ["".join(difflib.unified_diff(
+            self.before[name].decode().splitlines(True), self.after[name].decode().splitlines(True),
+            fromfile=f"a/{name}", tofile=f"b/{name}", n=0)) for name in checker.ARGUMENT_FILES]
+        self.patch = "".join(self.sections)
+        patcher = patch.object(checker, "F2_PREDECESSORS", self.records)
+        self.addCleanup(patcher.stop)
+        patcher.start()
+
+    def test_exact_three_file_reversal_includes_authored_evolution(self):
+        self.assertEqual(checker.reverse_argument_patch(self.patch, self.after, self.mappings), self.before)
+
+    def test_missing_duplicate_extra_and_wrong_authored_patch_sections(self):
+        changes = [self.patch + self.sections[0].replace(checker.BYTE_PARSER_SOURCE, checker.BYTE_SOURCE)]
+        for index in range(3):
+            changes.extend(("".join(self.sections[:index] + self.sections[index + 1:]),
+                            self.patch + self.sections[index]))
+        changes.append(self.patch.replace(checker.BYTE_PARSER_SOURCE, checker.BYTE_SOURCE))
+        for changed in changes:
+            with self.subTest(changed=changed[:100]), self.assertRaises(checker.VendorError):
+                checker.reverse_argument_patch(changed, self.after, self.mappings)
+
+    def test_source_and_mapping_membership_is_exact(self):
+        for name in checker.ARGUMENT_FILES:
+            for target in ("sources", "mappings"):
+                sources, mappings = dict(self.after), copy.deepcopy(self.mappings)
+                del (sources if target == "sources" else mappings)[name]
+                with self.subTest(name=name, target=target), self.assertRaisesRegex(
+                        checker.VendorError, "argument source files"):
+                    checker.reverse_argument_patch(self.patch, sources, mappings)
+        with self.assertRaisesRegex(checker.VendorError, "argument source files"):
+            checker.reverse_argument_patch(self.patch, {**self.after, checker.BYTE_SOURCE: b""}, self.mappings)
+
+    def test_forged_mapping_cannot_redefine_f2(self):
+        for name in checker.ARGUMENT_FILES:
+            mappings = copy.deepcopy(self.mappings)
+            mappings[name]["original_sha256"] = "0" * 64
+            with self.subTest(name=name), self.assertRaisesRegex(checker.VendorError, "argument F2 mapping"):
+                checker.reverse_argument_patch(self.patch, self.after, mappings)
+
+    def test_exact_predecessor_byte_counts_are_checked(self):
+        for name in checker.ARGUMENT_FILES:
+            records = copy.deepcopy(self.records)
+            records[name]["bytes"] += 1
+            with self.subTest(name=name), patch.object(checker, "F2_PREDECESSORS", records), \
+                    self.assertRaisesRegex(checker.VendorError, "argument F2 predecessor"):
+                checker.reverse_argument_patch(self.patch, self.after, self.mappings)
+
+    def test_outside_hunk_edit_and_coordinated_output_mapping_fail(self):
+        for name in checker.ARGUMENT_FILES:
+            sources = {**self.after, name: self.after[name] + b"outside hunk\n"}
+            mappings = copy.deepcopy(self.mappings)
+            mappings[name]["patched_sha256"] = checker.digest(sources[name])
+            with self.subTest(name=name), self.assertRaisesRegex(checker.VendorError, "argument F2 predecessor"):
+                checker.reverse_argument_patch(self.patch, sources, mappings)
+
+    def test_wrong_layer_order_rejects_current_f3_input_to_f2(self):
+        with self.assertRaisesRegex(checker.VendorError, "parser output source mismatch"):
+            sources = {name: b"F2 source\n" for name in checker.BYTE_PARSER_FILES}
+            mappings = {name: {"original_sha256": "0" * 64, "patched_sha256": checker.digest(data)}
+                        for name, data in sources.items()}
+            sources.update({name: self.after[name] for name in checker.ARGUMENT_FILES if name in sources})
+            checker.reverse_parser_patch("", sources, mappings)
+
+    def test_output_and_hunk_tampering(self):
+        name = checker.ARGUMENT_FILES[0]
+        with self.assertRaisesRegex(checker.VendorError, "argument output source mismatch"):
+            checker.reverse_argument_patch(self.patch, {**self.after, name: b"wrong\n"}, self.mappings)
+        for changed in (self.patch.replace("@@ -1 +1 @@", "@@ -2 +1 @@", 1),
+                        self.patch.replace("@@ -1 +1 @@", "@@ -1,2 +1 @@", 1),
+                        self.patch.replace("-F2 ", "-forged ", 1),
+                        self.patch.replace("+F3c1 ", "+forged ", 1)):
+            with self.subTest(changed=changed[:100]), self.assertRaises(checker.VendorError):
+                checker.reverse_argument_patch(changed, self.after, self.mappings)
+
+
+class RuffArgumentPatchTests(unittest.TestCase):
+    def test_frozen_patch_is_canonical_and_restores_all_f2_records(self):
+        provenance = json.loads((VENDOR / "provenance.json").read_bytes())
+        sources = {name: (VENDOR / name).read_bytes() for name in checker.ARGUMENT_FILES}
+        patch_text = (VENDOR / checker.ARGUMENT_PATCH).read_text()
+        f2 = checker.reverse_argument_patch(patch_text, sources, provenance["argument_construction_experiment"])
+        expected = "".join("".join(difflib.unified_diff(
+            f2[name].decode().splitlines(True), sources[name].decode().splitlines(True),
+            fromfile=f"a/{name}", tofile=f"b/{name}", n=0)) for name in checker.ARGUMENT_FILES)
+        self.assertEqual(patch_text, expected)
+        self.assertEqual(checker.digest(patch_text.encode()), checker.ARGUMENT_PATCH_SHA256)
+        for name, content in f2.items():
+            self.assertEqual({"bytes": len(content), "sha256": checker.digest(content)}, checker.F2_PREDECESSORS[name])
+        self.assertNotIn(checker.BYTE_PARSER_SOURCE, provenance["pristine_sources"])
 
 
 class RuffManifestTests(unittest.TestCase):
@@ -739,7 +923,7 @@ class RuffByteLexerPatchTests(unittest.TestCase):
 class RuffByteParserPatchTests(unittest.TestCase):
     def setUp(self):
         self.provenance = json.loads((VENDOR / "provenance.json").read_bytes())
-        self.sources = {name: (VENDOR / name).read_bytes() for name in checker.BYTE_PARSER_FILES}
+        self.sources = restored_f2_sources(self.provenance)
         self.patch = (VENDOR / "patches/byte-parser-experiment.patch").read_bytes().decode("utf-8")
         self.intermediate = checker.reverse_parser_patch(
             self.patch, self.sources, self.provenance["byte_parser_experiment"])
@@ -767,7 +951,7 @@ class RuffByteParserPatchTests(unittest.TestCase):
             checker.reverse_policy_patch(policy_patch, {name: (VENDOR / name).read_bytes()
                                                        for name in checker.POLICY_FILES})
 
-    def test_checker_reverses_f2_before_policy_then_f1(self):
+    def test_checker_reverses_f3_then_f2_before_policy_then_f1(self):
         reverse = checker.reverse_policy_patch
         calls = []
 
@@ -777,7 +961,7 @@ class RuffByteParserPatchTests(unittest.TestCase):
 
         with patch.object(checker, "reverse_policy_patch", observe):
             result = checker.check_vendor(VENDOR)
-        self.assertEqual(calls, [set(checker.BYTE_PARSER_FILES), set(checker.POLICY_FILES),
+        self.assertEqual(calls, [set(checker.ARGUMENT_FILES), set(checker.BYTE_PARSER_FILES), set(checker.POLICY_FILES),
                                  set(checker.BYTE_LEXER_FILES)])
         self.assertEqual(result["modified_upstream_sources"], 14)
 
@@ -787,7 +971,7 @@ class RuffPolicyTests(unittest.TestCase):
         provenance = json.loads((VENDOR / "provenance.json").read_bytes())
         intermediate = checker.reverse_parser_patch(
             (VENDOR / "patches/byte-parser-experiment.patch").read_bytes().decode("utf-8"),
-            {name: (VENDOR / name).read_bytes() for name in checker.BYTE_PARSER_FILES},
+            restored_f2_sources(provenance),
             provenance["byte_parser_experiment"])
         self.sources = {name: intermediate[name] if name in intermediate else (VENDOR / name).read_bytes()
                         for name in checker.POLICY_FILES}

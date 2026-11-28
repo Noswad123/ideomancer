@@ -400,9 +400,12 @@ fn f3b_undefined_encoded_type_payload_precedes_parse_but_raw_payload_is_unsuppor
 }
 
 #[test]
-fn f3b_encoded_wide_statement_keeps_f2_typed_construction_limit() {
+fn f3c1_encoded_wide_call_preserves_facts_and_deep_rejection() {
     let mut encoded = b"# coding: cp1252\n#\xe9\n".to_vec();
     encoded.extend_from_slice(format!("target({})\n", vec!["child()"; 300].join(",")).as_bytes());
+    assert_text_control(&encoded, DecodedUtf8);
+    let mut encoded = b"# coding: cp1252\n#\xe9\n".to_vec();
+    encoded.extend_from_slice(format!("target(value{})\n", ".attr".repeat(300)).as_bytes());
     let sources = [source(&encoded)];
     let (report, outcomes, trace) = bytes_with_trace(&sources);
     assert!(matches!(

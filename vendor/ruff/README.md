@@ -4,9 +4,9 @@ This Git-distributed subset is derived from Ruff tag `0.12.0`, commit
 `87f0feb21a1af67195bebf94d811770393f9f447`. It is not a registry publication,
 submodule, nested Git repository or independent Cargo workspace.
 
-The F2 closure contains 65 selected upstream Rust source files from five unpublished
+The F3c1 closure contains 65 selected upstream Rust source files from five unpublished
 crates, plus two original Ideomancer-authored sources, for 67 selected Rust sources
-in an 89-file vendor snapshot (88 inventory records plus `provenance.json`).
+in a 90-file vendor snapshot (89 inventory records plus `provenance.json`).
 Fixtures, snapshots, examples, benches, test resources and the standalone
 `ruff_python_parser/src/parser/tests.rs` are omitted. Mixed production/test files
 remain intact. Adapted manifests disable library tests, doctests, benchmarks and
@@ -15,6 +15,37 @@ The checked-in AST `src/generated.rs` is a required source input; regeneration i
 not part of a build. No local crate needs a build script or external generated input.
 
 ## Maintenance And Integrity
+
+### F3c1 Argument Construction
+
+Schema 4 records four fixed forward layers: old AST-only policy, F1 lexer, F2
+parser/AST, then F3c1 call-argument construction accounting. The fourth layer is
+relative to the exact F2 predecessor `cefd1574a3a4bfa8d917982105de79618cba1e81`.
+It includes the fixed Budget/Rc owner-precharge assertion in authored `byte.rs`.
+Integrity verification does not establish runtime behavior or compatibility.
+
+The fourth named group is `argument_construction_experiment`, with exactly these
+three paths under `crates/ruff_python_parser/src`: authored `byte.rs`, upstream
+`token_source.rs` and upstream `parser/expression.rs`. Its artifact is
+`patches/argument-construction-experiment.patch`, including authored evolution,
+not just upstream edits. It adds one artifact, not a source: the closure
+has 90 files (89 records plus sidecar), still 67 Rust sources, 65 upstream
+plus two authored, with 14 modified and 51 unchanged upstream sources.
+
+Verification reverses that fourth patch first and checks the exact `cefd157` F2
+predecessor byte count and SHA-256 for each of the three paths. Only then may the
+unchanged F2 parser patch, old policy and F1 lexer reversal run against restored
+intermediates. F2 mappings for the two overlapping upstream paths retain their
+historical output hashes, not the F3c1 inventory hashes. The authored parser's
+current identity is separately pinned, with `previous_sha256` preserving its F2
+identity; it is never included in the 65-source pristine map. The lexer bridge's
+current hash and previous F1 metadata do not change.
+
+All three existing patches and the entire 65-source pristine map remain frozen.
+Schema 4 does not admit generic patch groups or arbitrary authored paths. Existing
+limits remain 100 records, 2 MiB per file, 4 MiB total and a 128 KiB sidecar.
+
+### Historical F2 Contract
 
 `upstream/` preserves the original workspace manifest, lockfile and five crate
 manifests as provenance, not ancestor Cargo configuration. `LICENSE` is the complete
@@ -36,8 +67,9 @@ upstream files relative to that post-policy checkpoint: AST `src/nodes.rs` and
 `expression.rs`, `statement.rs` and `pattern.rs` paths overlap the old policy.
 Fourteen distinct upstream sources are modified; 51 remain unmodified.
 
-Schema 3 defines three fixed forward layers: old AST-only policy, F1 lexer, then
-F2 parser/AST. Verification reverses F2 first and checks all nine intermediate
+Historical schema 3 defined three fixed forward layers: old AST-only policy, F1
+lexer, then F2 parser/AST. After restoring F2, verification reverses its patch and
+checks all nine intermediate
 hashes. On the three overlaps these must equal the frozen old-policy output hashes,
 not the pristine or current-source hashes. The other six inputs are pristine.
 Only then does the checker reverse the old policy and apply its unchanged exact
@@ -47,7 +79,8 @@ No fuzzy application or additional source edits are allowed.
 
 `crates/ruff_python_parser/src/lexer/byte.rs` and `src/byte.rs` in the same crate are
 original Ideomancer-authored MIT code, recorded separately in `local_sources`, not
-claimed as upstream pristine and not part of any upstream patch. Both current hashes
+claimed as upstream pristine. Their F2 introduction is not part of an upstream
+patch; F3c1 now records authored parser evolution in the fourth patch. Both current hashes
 are independently pinned. The lexer bridge deliberately changes for F2; its metadata
 also preserves `previous_sha256`, the authored F1 hash
 `d8e617b7bb9401e96263997b99151cfa02e3dd0af1254a384c7569e12d2fec94`.
@@ -65,11 +98,12 @@ the transitive development fingerprint.
 
 Run `python3.12 -B scripts/check_ruff_vendor.py` from the repository root for
 read-only integrity, path, metadata, manifest and policy checks. The verifier
-anchors the reviewed inventory, pristine hashes, all three patches, old-policy
-intermediate outputs and both current authored source hashes in script constants.
-Schema 3 keeps layer input/output references separate from the current file inventory
+anchors the reviewed inventory, pristine hashes, all four patches, old-policy
+intermediate outputs, all three F2 predecessor records and both current authored
+source hashes in script constants. All four patch artifacts are independently pinned.
+Schema 4 keeps layer input/output references separate from the current file inventory
 and authored-source metadata. It checks
-the committed snapshot, not GitHub or archive retrieval again. This is a review
+the reviewed working snapshot, not GitHub or archive retrieval again. This is a review
 and accidental-tampering guard, not an attacker-controlled-checkout sandbox.
 Any intentional update requires review of the source pin, inventories, checker
 anchors, manifest assumptions, notices and policy diff together.

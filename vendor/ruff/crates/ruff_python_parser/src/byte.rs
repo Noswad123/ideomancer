@@ -60,10 +60,11 @@ fn token_checkpoint_observation_inner(
 pub struct ByteParseLimits {
     pub lexer: ByteLexerLimits,
     pub parser_work: usize,
-    /// Active grammar/reduction depth AND nonrefundable construction entries per
-    /// top-level statement. This is not measured AST height: fixed wrapper groups
-    /// give a conservative composed-node envelope of `4 * parser_depth + 1`.
-    /// Nested suites and speculative alternatives share the statement allowance.
+    /// Active grammar/reduction depth AND conservative construction-path entries.
+    /// Only whole call arguments fork from a shared baseline and join their maximum;
+    /// other regions accumulate per top-level statement, including nested suites
+    /// and speculative alternatives within an item. This is not measured AST height:
+    /// fixed wrapper groups give a composed-node envelope of `4 * parser_depth + 1`.
     pub parser_depth: usize,
     pub parser_diagnostics: usize,
     /// Conservative cumulative charges, not live AST residency.
@@ -172,6 +173,8 @@ struct BudgetState {
     stats: ParserStats,
     depth: usize,
     construction_entries: usize,
+    argument_scope_next: usize,
+    argument_scope_top: usize,
     failed: bool,
 }
 
@@ -180,6 +183,10 @@ struct Budget {
     limits: ByteParseLimits,
     state: Cell<BudgetState>,
 }
+
+// The fixed owner precharge includes the Rc strong/weak counters. Per-argument
+// scopes only clone that owner and keep fixed-size bookkeeping on the stack.
+const _: () = assert!(std::mem::size_of::<Budget>() + 2 * std::mem::size_of::<usize>() <= 512);
 
 #[derive(Clone, Debug)]
 pub(crate) struct ParserBudget(Rc<Budget>);
@@ -257,16 +264,97 @@ impl ParserBudget {
         Ok(ParseGuard { budget: Some(self.clone()), entries: 1 })
     }
 
-    /// Only module-level sibling completion may release construction allowance.
+    pub(crate) fn begin_argument_construction(&self) -> PResult<ArgumentConstructionScope> {
+        let mut id = 0;
+        let mut parent = 0;
+        self.update(|state, _| {
+            id = state.argument_scope_next.checked_add(1)?;
+            parent = state.argument_scope_top;
+            state.argument_scope_next = id;
+            state.argument_scope_top = id;
+            Some(())
+        })?;
+        let state = self.0.state.get();
+        Ok(ArgumentConstructionScope {
+            budget: self.clone(), id, parent, depth: state.depth,
+            baseline: None, maximum: state.construction_entries, active: true,
+        })
+    }
+
+    /// Module-level sibling completion releases the statement's construction path.
     /// Preserve the still-active module frames and every cumulative quota/stat.
     pub(crate) fn finish_top_level_statement(&self) -> PResult<()> {
         self.update(|state, _| {
+            if state.argument_scope_top != 0 { return None; }
             state.construction_entries = state.depth;
             Some(())
         })
     }
 
     pub(crate) fn stats(&self) -> ParserStats { self.0.state.get().stats }
+}
+
+/// A non-cloneable, session-owned fork/join for concrete whole call arguments only.
+/// No checkpoint owns this state; speculation inside an item remains charged.
+#[derive(Debug)]
+pub(crate) struct ArgumentConstructionScope {
+    budget: ParserBudget,
+    id: usize,
+    parent: usize,
+    depth: usize,
+    baseline: Option<usize>,
+    maximum: usize,
+    active: bool,
+}
+
+impl ArgumentConstructionScope {
+    pub(crate) fn next_argument(&mut self, budget: &ParserBudget) -> PResult<()> {
+        let owned = self.active && Rc::ptr_eq(&self.budget.0, &budget.0);
+        budget.update(|state, _| {
+            if !owned || state.argument_scope_top != self.id
+                || self.depth.checked_add(1) != Some(state.depth) {
+                return None;
+            }
+            self.maximum = self.maximum.max(state.construction_entries);
+            if let Some(baseline) = self.baseline {
+                state.construction_entries = baseline;
+            } else {
+                // The comma helper's guard is now charged; never infer/subtract it.
+                self.baseline = Some(state.construction_entries);
+            }
+            Some(())
+        })
+    }
+
+    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        let owned = self.active && Rc::ptr_eq(&self.budget.0, &budget.0);
+        budget.update(|state, _| {
+            if !owned || state.argument_scope_top != self.id || state.depth != self.depth {
+                return None;
+            }
+            state.construction_entries = state.construction_entries.max(self.maximum);
+            state.argument_scope_top = self.parent;
+            Some(())
+        })?;
+        self.active = false;
+        Ok(())
+    }
+}
+
+impl Drop for ArgumentConstructionScope {
+    fn drop(&mut self) {
+        if !self.active { return; }
+        // Unwind cannot poll source control or resume parsing. Even terminal failure
+        // must retain every completed sibling's maximum, never a permissive baseline.
+        let mut state = self.budget.0.state.get();
+        state.construction_entries = state.construction_entries.max(self.maximum);
+        if state.argument_scope_top == self.id && state.depth == self.depth {
+            state.argument_scope_top = self.parent;
+        } else {
+            state.failed = true;
+        }
+        self.budget.0.state.set(state);
+    }
 }
 
 /// Owns its depth charge, so it never borrows the parser across grammar calls.

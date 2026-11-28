@@ -1,0 +1,176 @@
+--- a/crates/ruff_python_parser/src/byte.rs
++++ b/crates/ruff_python_parser/src/byte.rs
+@@ -63,4 +63,5 @@
+-    /// Active grammar/reduction depth AND nonrefundable construction entries per
+-    /// top-level statement. This is not measured AST height: fixed wrapper groups
+-    /// give a conservative composed-node envelope of `4 * parser_depth + 1`.
+-    /// Nested suites and speculative alternatives share the statement allowance.
++    /// Active grammar/reduction depth AND conservative construction-path entries.
++    /// Only whole call arguments fork from a shared baseline and join their maximum;
++    /// other regions accumulate per top-level statement, including nested suites
++    /// and speculative alternatives within an item. This is not measured AST height:
++    /// fixed wrapper groups give a composed-node envelope of `4 * parser_depth + 1`.
+@@ -174,0 +176,2 @@
++    argument_scope_next: usize,
++    argument_scope_top: usize,
+@@ -182,0 +186,4 @@
++
++// The fixed owner precharge includes the Rc strong/weak counters. Per-argument
++// scopes only clone that owner and keep fixed-size bookkeeping on the stack.
++const _: () = assert!(std::mem::size_of::<Budget>() + 2 * std::mem::size_of::<usize>() <= 512);
+@@ -260 +267,18 @@
+-    /// Only module-level sibling completion may release construction allowance.
++    pub(crate) fn begin_argument_construction(&self) -> PResult<ArgumentConstructionScope> {
++        let mut id = 0;
++        let mut parent = 0;
++        self.update(|state, _| {
++            id = state.argument_scope_next.checked_add(1)?;
++            parent = state.argument_scope_top;
++            state.argument_scope_next = id;
++            state.argument_scope_top = id;
++            Some(())
++        })?;
++        let state = self.0.state.get();
++        Ok(ArgumentConstructionScope {
++            budget: self.clone(), id, parent, depth: state.depth,
++            baseline: None, maximum: state.construction_entries, active: true,
++        })
++    }
++
++    /// Module-level sibling completion releases the statement's construction path.
+@@ -263,0 +288 @@
++            if state.argument_scope_top != 0 { return None; }
+@@ -269,0 +295,63 @@
++}
++
++/// A non-cloneable, session-owned fork/join for concrete whole call arguments only.
++/// No checkpoint owns this state; speculation inside an item remains charged.
++#[derive(Debug)]
++pub(crate) struct ArgumentConstructionScope {
++    budget: ParserBudget,
++    id: usize,
++    parent: usize,
++    depth: usize,
++    baseline: Option<usize>,
++    maximum: usize,
++    active: bool,
++}
++
++impl ArgumentConstructionScope {
++    pub(crate) fn next_argument(&mut self, budget: &ParserBudget) -> PResult<()> {
++        let owned = self.active && Rc::ptr_eq(&self.budget.0, &budget.0);
++        budget.update(|state, _| {
++            if !owned || state.argument_scope_top != self.id
++                || self.depth.checked_add(1) != Some(state.depth) {
++                return None;
++            }
++            self.maximum = self.maximum.max(state.construction_entries);
++            if let Some(baseline) = self.baseline {
++                state.construction_entries = baseline;
++            } else {
++                // The comma helper's guard is now charged; never infer/subtract it.
++                self.baseline = Some(state.construction_entries);
++            }
++            Some(())
++        })
++    }
++
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++        let owned = self.active && Rc::ptr_eq(&self.budget.0, &budget.0);
++        budget.update(|state, _| {
++            if !owned || state.argument_scope_top != self.id || state.depth != self.depth {
++                return None;
++            }
++            state.construction_entries = state.construction_entries.max(self.maximum);
++            state.argument_scope_top = self.parent;
++            Some(())
++        })?;
++        self.active = false;
++        Ok(())
++    }
++}
++
++impl Drop for ArgumentConstructionScope {
++    fn drop(&mut self) {
++        if !self.active { return; }
++        // Unwind cannot poll source control or resume parsing. Even terminal failure
++        // must retain every completed sibling's maximum, never a permissive baseline.
++        let mut state = self.budget.0.state.get();
++        state.construction_entries = state.construction_entries.max(self.maximum);
++        if state.argument_scope_top == self.id && state.depth == self.depth {
++            state.argument_scope_top = self.parent;
++        } else {
++            state.failed = true;
++        }
++        self.budget.0.state.set(state);
++    }
+--- a/crates/ruff_python_parser/src/token_source.rs
++++ b/crates/ruff_python_parser/src/token_source.rs
+@@ -4 +4 @@
+-use crate::byte::{ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
++use crate::byte::{ArgumentConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
+@@ -321,0 +322,40 @@
++    }
++
++    pub(crate) fn begin_argument_construction(&mut self) -> PResult<Option<ArgumentConstructionScope>> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.begin_argument_construction() {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    pub(crate) fn next_argument_construction(&mut self, scope: &mut ArgumentConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                // Source cancellation and sticky budget failure precede any decrease.
++                lexer.parser_work(0)?;
++                if scope.next_argument(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn finish_argument_construction(&mut self, scope: &mut ArgumentConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.finish(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
+--- a/crates/ruff_python_parser/src/parser/expression.rs
++++ b/crates/ruff_python_parser/src/parser/expression.rs
+@@ -744,0 +745,11 @@
++        // Parent phase: B retains the callee, enclosing reductions and Arguments
++        // wrapper; the first callback also retains the comma helper's guard.
++        // Argument phase: each WHOLE callback starts at B, with estimate C_i.
++        // No item adopts another: positional/keyword values are siblings, and a
++        // generator adopts only its own head. Names, discarded invalid keys,
++        // recovery and speculation stay inside that item's conservative charge.
++        // Thus every partial/finished path is bounded by max(B, C_1, ...), with
++        // the same fixed-wrapper 4 * parser_depth + 1 envelope, conditional on the
++        // existing per-entry wrapper bound. Parent continuation must start at
++        // that joined maximum, not B; no generic-list independence is assumed.
++        let mut construction_scope = self.tokens.begin_argument_construction()?;
+@@ -746,0 +758,5 @@
++                if let Some(scope) = &mut construction_scope {
++                    // Re-entry follows only a successful whole callback; `?`
++                    // otherwise unwinds through a conservative maximum-only Drop.
++                    parser.tokens.next_argument_construction(scope)?;
++                }
+@@ -867,0 +884,3 @@
++        if let Some(scope) = &mut construction_scope {
++            self.tokens.finish_argument_construction(scope)?;
++        }

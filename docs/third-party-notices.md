@@ -39,23 +39,32 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3b provenance and license boundary
+### Current F3c1 provenance and license boundary
 
-Bounded private F3b reuses existing decoders; no new codec tables, aliases,
-vendor source, scripts/data/manifests, dependencies or license terms are added.
-Main updated the source inventory to **267 paths**, including `byte_codec_tests.rs`;
-vendor closure remains **89 files / 67 Rust sources / 2,219,373 bytes**.
-Retain the existing root MIT, Ruff/RustPython, Unicode and full PSF/codec notices.
-See the [F3b ledger](python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse)
-for **passed** implementation validation and source/vendor integrity checks.
-Fresh consumer and guarded cleanup also **passed**: all bounded F3b implementation/
-delivery gates PASS. Target absent, follow-up `already_clean`, no Cargo afterward.
-The ledger records exact receipts/limits; the snapshot does not attest later
-receipt prose or an actual Git commit. F3b is uncommitted/unstaged, no commit/push.
-F3a's byte-facts-1 / 266-path receipts are historical, not current
-authorization, validation or cache state. No new profile/version, public or
-production change, future implementation, cutover or binary/legal clearance is
-authorized by this bounded reuse slice.
+Authorized narrow call-argument accounting has all bounded private implementation/
+delivery gates PASS, including fresh consumer/guarded cleanup. Schema 4 adds a
+fourth ordered delta covering exactly authored parser
+`byte.rs`, `token_source.rs` and `parser/expression.rs`; the vendor source closure
+records exactly those three files. Preserve all three old patches and the 65-source pristine map.
+Reverse the fourth patch first to exact F2, including the previous authored hash,
+then the old layers. Authored evolution is not pristine upstream or relicensed
+Ruff. Exact hashes, closure/checker/test results and completed delivery receipts are
+centralized in the [F3c1 ledger](python-analysis.md#f3c1-narrow-call-argument-construction-accounting).
+Retain root MIT, complete Ruff/RustPython, Unicode and full PSF/codec notices;
+no dependencies, codec data, manifest policy or license terms expand.
+
+User-reported HEAD `cefd157` (message `f3c1`) contains user-committed F3b plus
+design, not the new accounting implementation; initially clean. Main owns current
+uncommitted/unstaged work, commit only if asked. Byte-facts-3 changes no normal
+frontend-5/facts-7, production helper/Python >=3.12, API/schema, saved evidence,
+version or default contract. Final source/vendor, broad Rust/API/oracles, domain
+pins, Python/checkers and formatting/Clippy passed; receipts are centralized.
+Fresh consumer after docs freeze and guarded cleanup also passed; target absent,
+follow-up `already_clean`, no Cargo afterward. Exact receipts/snapshot limits are
+centralized; the snapshot is not a Git revision or later-prose attestation.
+F3b/design receipts are historical, not current PASS.
+No further family/profile/product/version implementation, cutover or binary/legal
+clearance follows from this narrow authorization.
 
 ### Historical F3a provenance and license boundary
 

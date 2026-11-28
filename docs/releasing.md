@@ -18,24 +18,30 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3b experimental source closure — bounded delivery PASS
+### Current F3c1 experimental source closure — bounded delivery PASS
 
-The bounded existing-decoder reuse slice adds `byte_codec_tests.rs` under
-`src/analysis/python_ruff/`; main updated the source inventory to **267 paths**.
-Source/vendor integrity, broad preservation/API/oracles, Python checks and
-formatting/Clippy **passed**. Fresh independent consumer and guarded cleanup also
-**passed**: all bounded F3b implementation/delivery gates PASS. Target absent,
-follow-up `already_clean`, no Cargo afterward. The tested snapshot does not attest
-later receipt prose or an actual Git commit; exact receipts/limits are centralized.
-Actual results and the full contract live in the [F3b ledger](python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse).
-User-reported HEAD `ce2ae27f3a` contains user-committed F3a, initially clean/ahead
-one. Byte policy is `python-ruff-private-byte-facts-2`; normal frontend-5/facts-7
-and production helper/Python >=3.12, API/schema, saved evidence and default remain.
-Vendor/scripts/data/manifests and notices are unchanged; the vendor closure is
-still **89 files / 67 Rust sources / 2,219,373 bytes**, verified by the current checker.
-F3b is uncommitted and unstaged, no commit/push.
-Authorization is only bounded reuse, not new codecs/profiles/versions,
-public/production changes, future implementation or release/cutover approval.
+Narrow call-argument accounting is authorized via “continue” after F3c design and
+implemented and validated privately; all bounded delivery gates PASS. User-reported HEAD
+`cefd157` (message `f3c1`) contains
+user-committed F3b plus design, **not** new accounting; initially clean. Main owns
+uncommitted/unstaged implementation, commit only if asked. The
+[F3c1 ledger](python-analysis.md#f3c1-narrow-call-argument-construction-accounting)
+owns exact schema-4 fourth-delta membership, reversal/hash anchors, checker/test
+results and completed delivery receipts. Keep all three old patches and 65 pristine anchors
+frozen; reverse the fourth patch to exact F2 first, including authored `byte.rs`.
+The verified source closure adds root `byte_argument_tests.rs` and the fourth
+patch; exact source/vendor receipts are centralized in the ledger.
+
+Byte policy is `python-ruff-private-byte-facts-3`; normal frontend-5/facts-7,
+production helper/Python >=3.12, API/schema, saved evidence, versions and default
+remain. Broad Rust/API/oracles, Python/checkers, formatting/Clippy and final exact
+byte-domain pins passed. Fresh independent consumer after docs freeze and guarded
+cleanup also passed; target absent, follow-up `already_clean`, no Cargo afterward.
+Exact receipts and snapshot limits are centralized; the snapshot is not an actual
+Git revision or an attestation of later receipt prose.
+F3b's 267-path/consumer/cleanup and design receipts are historical,
+not validation of this tree. No dependency/manifest-policy/license expansion,
+additional family/profile/product/version work or release/cutover is authorized.
 
 ### Historical F3a experimental source closure
 

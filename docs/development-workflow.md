@@ -74,6 +74,12 @@ Never use `cargo fmt --all`, which recursively touches local path dependencies.
 Scope Clippy to product code with `--all-targets --no-deps -- -D warnings`.
 The preserved Ruff sources are verified by hash and patch provenance instead of
 product formatting/Clippy policy; upstream compiler warnings remain visible.
+Current F3c1 uses schema 4 and a fourth ordered argument-construction delta;
+reverse it to exact F2 before the three old layers. The old patches and 65-source
+pristine map stay frozen. Exact three-file membership, authored evolution,
+checker results and hashes belong in the [F3c1 ledger](python-analysis.md#f3c1-narrow-call-argument-construction-accounting).
+All bounded F3c1 implementation/delivery gates passed, including fresh consumer
+and guarded cleanup. Do not inherit old PASS labels.
 Historical F2 schema 3 passed integrity checks: three patches, with the third nine-file
 parser/source/debug patch layered **after** the old policy patch, not three
 disjoint patches. Preserve the old two patches and 65-source pristine map. Verified
@@ -143,27 +149,30 @@ delete another session's data or silently claim cleanup succeeded.
 
 ## Edge Cases
 
-### Current direction: bounded private F3b existing-decoder reuse
+### Current direction: narrow private F3c1 call-argument accounting
 
-User “continue” authorizes this bounded next slice only: reuse existing decoders,
-not new codecs, profiles, versions, production/public changes or future work.
-User-reported HEAD `ce2ae27f3a` contains user-committed F3a, initially clean/ahead
-one. Byte policy is `python-ruff-private-byte-facts-2`; normal frontend-5/facts-7,
-production helper/Python >=3.12, API/schema, saved evidence and default remain.
-Use the central [F3b ledger](python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse)
-for prepared-source ownership/domains, cumulative budgets and actual receipts.
-Full preservation/API/oracles, formatting/Clippy, Python and integrity checks
-**passed**. Fresh consumer and guarded cleanup also **passed**: all bounded F3b
-implementation/delivery gates PASS. Target absent, follow-up `already_clean`, no
-Cargo afterward. The ledger records exact snapshot/cleanup receipts and limits;
-the snapshot does not attest later receipt prose or an actual Git commit.
-F3b is uncommitted/unstaged, no commit/push.
-F2's 256 construction-entry bound and 19 resource non-parity cases
-remain unchanged. Full F3/G4/version/public cutover remains open.
+User “continue” after F3c design authorized this narrow slice; all bounded
+implementation/delivery gates PASS. User-reported HEAD `cefd157` (message `f3c1`) contains
+user-committed F3b plus design, **not** the new accounting; initially clean.
+Main owns the uncommitted/unstaged implementation, commit only if asked. Byte
+policy is `python-ruff-private-byte-facts-3`; normal frontend-5/facts-7, production
+helper/Python >=3.12, API/schema, saved evidence, versions and default remain.
+Use the [central F3c1 ledger](python-analysis.md#f3c1-narrow-call-argument-construction-accounting)
+for whole-item baseline/max-join, conditional proof and actual final receipts.
+Both default active/construction ceilings stay 256. No generic-list reset/flag;
+parameters, decorators, suites and general containers are unchanged.
 
-This receipt-only slice runs no commands/scripts/builds/Cargo or cleanup. Main's
-final source/Git/helper checks are read-only, without rebuilding. Current cleanup
-has its own receipt; no historical PASS is inherited or future implementation authorized.
+Full preservation/API/oracles, Python/reference/checkers, formatting/Clippy and
+final source validation passed. Exact byte-domain membership was finalized before
+the broad explicit gate and passed; it is no longer a probe. Fresh consumer after
+docs freeze and guarded cleanup also passed. Target absent, follow-up
+`already_clean`, no Cargo afterward. Exact snapshot/cleanup receipts and limits
+are centralized; the snapshot is not a Git revision or later-prose attestation.
+F3b's domain/consumer/cleanup passes and design's clean-cache receipt are historical.
+Full F3/G4/version/cutover remain open; no further family/profile/product/version
+work is authorized. This docs-only slice runs no commands/scripts/Cargo/builds or
+cleanup. Final documentation is frozen for main's read-only Python/source, Git
+and helper checks, without rebuilding.
 
 ### Historical F3a: bounded implementation/delivery gates passed
 
