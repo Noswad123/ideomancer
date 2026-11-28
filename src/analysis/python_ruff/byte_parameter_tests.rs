@@ -351,7 +351,7 @@ fn f3c2_numeric_depth_default_stays_256_and_deep_paths_still_reject() {
 }
 
 #[test]
-fn f3c2_decorators_suites_type_parameters_and_containers_do_not_gain_forks() {
+fn f3c3_suites_type_parameters_and_containers_do_not_gain_forks() {
     let limits = ByteParseLimits {
         parser_depth: 64,
         ..ByteParseLimits::default()
@@ -361,10 +361,6 @@ fn f3c2_decorators_suites_type_parameters_and_containers_do_not_gain_forks() {
         .collect::<Vec<_>>()
         .join(",");
     for source in [
-        format!(
-            "{}def f(a=child(),b=child()):pass\n",
-            "@decorate\n".repeat(40)
-        ),
         format!("def f(a=child()):\n{}", "    child()\n".repeat(40)),
         format!("def f[{type_parameters}](a=child()):pass\n"),
         format!("def f(a=[{}]):pass\n", vec!["child()"; 40].join(",")),

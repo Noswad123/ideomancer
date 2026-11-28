@@ -158,7 +158,7 @@ fn f3a_identity_is_separate_from_unchanged_text_policy() {
     let text = extract_fact_candidates(&sources).unwrap();
     assert_eq!(
         byte.report.identity.policy,
-        "python-ruff-private-byte-facts-4"
+        "python-ruff-private-byte-facts-5"
     );
     assert_eq!(text.identity.policy, "python-ruff-private-facts-7");
     assert_ne!(byte.report.identity.sha256, text.identity.sha256);
@@ -774,4 +774,25 @@ fn f3c2_wide_parameter_original_byte_facts_match_trusted_helper() {
         ),
     ];
     super::ruff_facts_batch::assert_byte_oracle_sources(cases.into());
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires explicitly selected trusted Python 3.12; wide decorator original-byte facts and raw replay"]
+fn f3c3_wide_decorator_original_byte_facts_match_trusted_helper() {
+    let ordinary = format!("{}def wide(): body()\n", "@task\n".repeat(129));
+    let asynchronous = format!(
+        "{}async def wide(a=default()): await body()\n",
+        "@decorate(one(),two())\n".repeat(80)
+    );
+    let mut encoded = b"# coding: cp1252\r\n#\xe9\r\n".to_vec();
+    for _ in 0..129 {
+        encoded.extend_from_slice(b"@api.get('/caf\xe9')\r\n");
+    }
+    encoded.extend_from_slice(b"def wide(): body()\r\n");
+    super::ruff_facts_batch::assert_byte_oracle_sources(vec![
+        source(ordinary.as_bytes()),
+        source(asynchronous.as_bytes()),
+        source(&encoded),
+    ]);
 }

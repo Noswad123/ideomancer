@@ -61,9 +61,10 @@ pub struct ByteParseLimits {
     pub lexer: ByteLexerLimits,
     pub parser_work: usize,
     /// Active grammar/reduction depth AND conservative construction-path entries.
-    /// Only whole sibling call arguments and function/lambda parameters fork from
-    /// a shared baseline and join their maximum; other regions accumulate per
-    /// top-level statement, including nested suites and speculative alternatives
+    /// Only three audited whole-sibling families (call arguments, function/lambda
+    /// parameters, decorators) fork from a shared baseline and join their maximum;
+    /// other regions accumulate per top-level statement, including nested suites
+    /// and speculative alternatives
     /// within an item. This is not measured AST height: conditional on the existing
     /// four-wrappers-per-entry bound, the envelope is `4 * parser_depth + 1`.
     pub parser_depth: usize,
@@ -273,6 +274,10 @@ impl ParserBudget {
         Ok(ParameterConstructionScope(self.begin_sibling_construction()?))
     }
 
+    pub(crate) fn begin_decorator_construction(&self) -> PResult<DecoratorConstructionScope> {
+        Ok(DecoratorConstructionScope(self.begin_sibling_construction()?))
+    }
+
     fn begin_sibling_construction(&self) -> PResult<SiblingConstructionScope> {
         let mut id = 0;
         let mut parent = 0;
@@ -331,7 +336,21 @@ impl ParameterConstructionScope {
     }
 }
 
-/// Private engine shared only by the two closed whole-item scope families above.
+/// Closed, non-cloneable whole-decorator scope for the handwritten decorator loop.
+#[derive(Debug)]
+pub(crate) struct DecoratorConstructionScope(SiblingConstructionScope);
+
+impl DecoratorConstructionScope {
+    pub(crate) fn next_decorator(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.next_sibling_at(budget, Some(self.0.depth))
+    }
+
+    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.finish(budget)
+    }
+}
+
+/// Private engine shared only by the three closed whole-item scope families above.
 /// No checkpoint owns this state; speculation inside an item remains charged.
 #[derive(Debug)]
 struct SiblingConstructionScope {
@@ -346,17 +365,21 @@ struct SiblingConstructionScope {
 
 impl SiblingConstructionScope {
     fn next_sibling(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.next_sibling_at(budget, self.depth.checked_add(1))
+    }
+
+    fn next_sibling_at(&mut self, budget: &ParserBudget, expected_depth: Option<usize>) -> PResult<()> {
         let owned = self.active && Rc::ptr_eq(&self.budget.0, &budget.0);
         budget.update(|state, _| {
             if !owned || state.sibling_scope_top != self.id
-                || self.depth.checked_add(1) != Some(state.depth) {
+                || expected_depth != Some(state.depth) {
                 return None;
             }
             self.maximum = self.maximum.max(state.construction_entries);
             if let Some(baseline) = self.baseline {
                 state.construction_entries = baseline;
             } else {
-                // The comma helper's guard is now charged; never infer/subtract it.
+                // Capture the charged whole-item entry path; never infer/subtract it.
                 self.baseline = Some(state.construction_entries);
             }
             Some(())

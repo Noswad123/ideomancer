@@ -2856,6 +2856,17 @@ impl<'src, 'check> Parser<'src, 'check> {
 
         let mut decorators = vec![];
         let mut progress = ParserProgress::default();
+        // Decorator fields are AST siblings, not nested application calls. At depth
+        // D (no comma-helper guard), capture B including the statement/prefix on the
+        // first item; later items save the previous maximum and restart at B. Each
+        // whole item includes expression, pre-3.9 validation, reserve/push and newline
+        // or its diagnostic. Retained paths are bounded by max(current, saved maxima),
+        // including enclosing scopes, not current alone. The 4 * parser_depth + 1
+        // envelope is conditional on four wrappers per entry, not a hard stack bound.
+        // Join before the parent's signature/type bounds/return/body or recovery;
+        // recovery currently drops this list, never folds it (the TODO below is not
+        // implemented). A future fold would require a new construction-path proof.
+        let mut construction_scope = self.tokens.begin_decorator_construction()?;
 
         // test_err decorator_missing_expression
         // @def foo(): ...
@@ -2864,6 +2875,9 @@ impl<'src, 'check> Parser<'src, 'check> {
         // @@
         // def foo(): ...
         while self.at(TokenKind::At) {
+            if let Some(scope) = &mut construction_scope {
+                self.tokens.next_decorator_construction(scope)?;
+            }
             progress.assert_progressing(self);
 
             let decorator_start = self.node_start();
@@ -2967,6 +2981,9 @@ impl<'src, 'check> Parser<'src, 'check> {
             // @x async def foo(): ...
             // @x class Foo: ...
             self.expect(TokenKind::Newline)?;
+        }
+        if let Some(scope) = &mut construction_scope {
+            self.tokens.finish_decorator_construction(scope)?;
         }
 
         Ok(match self.current_token_kind() {

@@ -23,7 +23,7 @@ or that a whole application is understood. There are no promised dates.
 | I2 | Read-only facts and validated class-model augmentation | Synthetic integration and a bounded real-source explicit-configuration slice accepted | Preserve immutability, identity checks and provenance; broader framework/runtime interpretation remains separate |
 | I3 | Harden and release the consumable engine | **Next: release and history review** | An approved immutable release works as an upstream or mirrored dependency |
 | P0 | Shared parser backend and native JS/TS Tree-sitter migration | Scoped source/facts, rendered-diagram usefulness and external explicit-configuration boundary accepted; release gates separate | Preserve fact/proof/output contracts; no Node discovery prerequisite; package/consumer checks and supported-platform release validation |
-| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; **all bounded private F3c2 implementation/delivery gates PASS**, including fresh consumer/guarded cleanup; production helper retained | [F3c2 ledger](docs/python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting): actual final receipts/domain pins and snapshot limits; full F3/G4, version policy and G5/G6/cutover remain open; no further family/profile/production/version work authorized |
+| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; **all bounded private F3c3 implementation/delivery gates PASS**, including fresh consumer/guarded cleanup; production helper retained | [F3c3 ledger](docs/python-analysis.md#f3c3-narrow-decorator-list-construction-accounting): conditional proof, schema-6 closure, actual final receipts/domain pins and snapshot limits; full F3/G4, version policy and G5/G6/cutover remain open; no further family/profile/public/production/version work authorized |
 | P2 | Rust Tree-sitter backend and language facts | Next parser milestone; Rust analysis not implemented | Model Rust structs, enums, traits, impls, functions and modules honestly; no build scripts or macro execution |
 | I4 | Broader language/model capabilities | Later | Independent use cases justify each extension without weakening the boundary |
 
@@ -38,7 +38,25 @@ Node/Chromium tooling independently of JS/TS discovery.
 
 ### Parser Acceptance
 
-**Current F3c2 checkpoint:** user “continue” approves only narrow function/lambda
+**Current F3c3 checkpoint:** user “continue” approves only narrow decorator-list
+accounting, retaining arguments and parameters—not suites, type parameters,
+containers, cases or generic resets. User-reported HEAD `25964d5` (`f3 c2`)
+contains complete committed F3c2, initially clean; F3c3 is uncommitted/unstaged,
+no commit/push. Byte-facts-5 leaves normal frontend-5/facts-7, production static-8 /
+selected Python >=3.12 helper, public API/schema/evidence/default/versions unchanged.
+The [central F3c3 ledger](docs/python-analysis.md#f3c3-narrow-decorator-list-construction-accounting)
+owns architecture, proof, provenance and actual final bounded validation/domain-pin
+PASS receipts, plus fresh post-freeze consumer and guarded-cleanup PASS with
+snapshot limits. Target absent, follow-up `already_clean`, no Cargo afterward;
+no historical delivery PASS is inherited. Docs frozen for main's final read-only
+Python/source, Git and helper checks, without rebuilding. No
+further family/profile/public/production/version work or cutover is authorized.
+
+**Historical F3c2 handoff follows:** policy, authorization, HEAD/uncommitted,
+tests/domain/source/consumer/cache and future-work statements below describe that
+checkpoint only, now committed at `25964d5`; they do not validate F3c3.
+
+**At F3c2 checkpoint:** user “continue” approves only narrow function/lambda
 parameters, retaining call arguments—not decorators, suites, type parameters or
 containers. User-reported HEAD `39275cf` (`more f3 c1`) contains complete committed
 F3c1, initially clean. New F3c2 is uncommitted/unstaged, no commit/push.

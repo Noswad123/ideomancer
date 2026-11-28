@@ -18,7 +18,32 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3c2 experimental source closure — bounded delivery PASS
+### Current F3c3 experimental source closure — bounded delivery PASS
+
+User “continue” authorizes narrow decorator-list accounting only, retaining
+arguments/parameters—not other families, generic resets or profile/public/
+production/version work. User-reported HEAD `25964d5` (`f3 c2`) contains complete
+committed F3c2, initially clean; F3c3 is uncommitted/unstaged, no commit/push.
+Schema 6 adds the sixth decorator-construction patch; reverse to exact F3c2
+hashes/bytes first, then the five old layers. All five old patches/maps, 65
+pristine anchors and historical F2 authored predecessor stay frozen. The
+[central F3c3 ledger](python-analysis.md#f3c3-narrow-decorator-list-construction-accounting)
+owns exact closure/hashes and actual final bounded validation/domain-pin PASS
+receipts, including verified source closure, plus fresh post-freeze consumer and
+guarded-cleanup PASS with snapshot limits. All bounded F3c3 implementation/delivery
+gates pass. Target absent, follow-up `already_clean`, no Cargo afterward; no
+historical delivery PASS is inherited. The snapshot attests neither a Git revision
+nor later receipt prose. Docs frozen for main's final read-only Python/source,
+Git and helper checks, without rebuilding.
+Byte-facts-5 leaves normal frontend-5/facts-7, production static-8 / selected
+Python >=3.12 helper, public API/schema/evidence/default/versions unchanged.
+No release/cutover, dependency/manifest-policy/license expansion is authorized.
+
+### Historical F3c2 experimental source closure — bounded delivery PASS
+
+All policy, authorization, HEAD/uncommitted, tests/domain/source/consumer/cache
+and future-work statements below describe that handoff only, now committed at
+`25964d5`; they do not validate F3c3 or attest its cache state.
 
 Narrow function/lambda parameters are authorized, retaining call arguments only;
 decorators, suites, type parameters and containers are outside this slice.

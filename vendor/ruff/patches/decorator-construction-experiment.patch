@@ -1,0 +1,111 @@
+--- a/crates/ruff_python_parser/src/byte.rs
++++ b/crates/ruff_python_parser/src/byte.rs
+@@ -64,3 +64,4 @@
+-    /// Only whole sibling call arguments and function/lambda parameters fork from
+-    /// a shared baseline and join their maximum; other regions accumulate per
+-    /// top-level statement, including nested suites and speculative alternatives
++    /// Only three audited whole-sibling families (call arguments, function/lambda
++    /// parameters, decorators) fork from a shared baseline and join their maximum;
++    /// other regions accumulate per top-level statement, including nested suites
++    /// and speculative alternatives
+@@ -275,0 +277,4 @@
++    pub(crate) fn begin_decorator_construction(&self) -> PResult<DecoratorConstructionScope> {
++        Ok(DecoratorConstructionScope(self.begin_sibling_construction()?))
++    }
++
+@@ -334 +339,15 @@
+-/// Private engine shared only by the two closed whole-item scope families above.
++/// Closed, non-cloneable whole-decorator scope for the handwritten decorator loop.
++#[derive(Debug)]
++pub(crate) struct DecoratorConstructionScope(SiblingConstructionScope);
++
++impl DecoratorConstructionScope {
++    pub(crate) fn next_decorator(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.next_sibling_at(budget, Some(self.0.depth))
++    }
++
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.finish(budget)
++    }
++}
++
++/// Private engine shared only by the three closed whole-item scope families above.
+@@ -348,0 +368,4 @@
++        self.next_sibling_at(budget, self.depth.checked_add(1))
++    }
++
++    fn next_sibling_at(&mut self, budget: &ParserBudget, expected_depth: Option<usize>) -> PResult<()> {
+@@ -352 +375 @@
+-                || self.depth.checked_add(1) != Some(state.depth) {
++                || expected_depth != Some(state.depth) {
+@@ -359 +382 @@
+-                // The comma helper's guard is now charged; never infer/subtract it.
++                // Capture the charged whole-item entry path; never infer/subtract it.
+--- a/crates/ruff_python_parser/src/token_source.rs
++++ b/crates/ruff_python_parser/src/token_source.rs
+@@ -4 +4 @@
+-use crate::byte::{ArgumentConstructionScope, ParameterConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
++use crate::byte::{ArgumentConstructionScope, DecoratorConstructionScope, ParameterConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
+@@ -391,0 +392,40 @@
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.finish(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn begin_decorator_construction(&mut self) -> PResult<Option<DecoratorConstructionScope>> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.begin_decorator_construction() {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    pub(crate) fn next_decorator_construction(&mut self, scope: &mut DecoratorConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                // Source cancellation and sticky budget failure precede any decrease.
++                lexer.parser_work(0)?;
++                if scope.next_decorator(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn finish_decorator_construction(&mut self, scope: &mut DecoratorConstructionScope) -> PResult<()> {
+--- a/crates/ruff_python_parser/src/parser/statement.rs
++++ b/crates/ruff_python_parser/src/parser/statement.rs
+@@ -2858,0 +2859,11 @@
++        // Decorator fields are AST siblings, not nested application calls. At depth
++        // D (no comma-helper guard), capture B including the statement/prefix on the
++        // first item; later items save the previous maximum and restart at B. Each
++        // whole item includes expression, pre-3.9 validation, reserve/push and newline
++        // or its diagnostic. Retained paths are bounded by max(current, saved maxima),
++        // including enclosing scopes, not current alone. The 4 * parser_depth + 1
++        // envelope is conditional on four wrappers per entry, not a hard stack bound.
++        // Join before the parent's signature/type bounds/return/body or recovery;
++        // recovery currently drops this list, never folds it (the TODO below is not
++        // implemented). A future fold would require a new construction-path proof.
++        let mut construction_scope = self.tokens.begin_decorator_construction()?;
+@@ -2866,0 +2878,3 @@
++            if let Some(scope) = &mut construction_scope {
++                self.tokens.next_decorator_construction(scope)?;
++            }
+@@ -2969,0 +2984,3 @@
++        }
++        if let Some(scope) = &mut construction_scope {
++            self.tokens.finish_decorator_construction(scope)?;

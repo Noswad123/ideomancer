@@ -6,7 +6,27 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current: all bounded private F3c2 implementation/delivery gates PASS.**
+**Current F3c3: all bounded private implementation/delivery gates PASS.**
+User “continue” authorizes this family only, retaining
+arguments/parameters—not suites/type parameters/containers/cases or generic resets.
+User-reported HEAD `25964d5` (`f3 c2`) contains complete committed F3c2, initially
+clean; F3c3 is uncommitted/unstaged, no commit/push. Byte-facts-5 leaves normal
+frontend-5/facts-7, production static-8 / selected Python >=3.12 helper, public
+API/schema, saved evidence, default and versions unchanged. The
+[central F3c3 ledger](python-analysis.md#f3c3-narrow-decorator-list-construction-accounting)
+owns direct-loop typed-scope architecture/API/data flow, conditional proof,
+schema-6 closure and actual final validation/domain-pin PASS receipts, plus fresh
+post-freeze consumer and guarded-cleanup PASS with snapshot limits. Target absent,
+follow-up `already_clean`, no Cargo afterward; no historical delivery PASS is
+inherited. Docs frozen for main's final read-only Python/source, Git and helper
+checks, without rebuilding. Full F3/G4 and immutable-profile policy remain open; no further family/
+profile/public/production/version implementation or cutover is authorized.
+
+**Historical F3c2 handoff follows.** Policy, authorization, HEAD/uncommitted,
+tests/domain/source/consumer/cache and future-work statements below describe that
+checkpoint only, now committed at `25964d5`; they do not validate F3c3.
+
+**At F3c2: all bounded private implementation/delivery gates PASS.**
 User “continue” approves function/lambda parameters only,
 retaining call arguments—not decorators, suites, type parameters or containers.
 User-reported HEAD `39275cf` (`more f3 c1`) contains complete user-committed F3c1,
@@ -90,7 +110,7 @@ frontend-5/facts-7 policies are preserved. Production remains
 `python-static-8-generic-facts` with the explicitly selected Python >=3.12 helper.
 F1, bounded private F2 parser/source/debug, F3a facts, bounded F3b existing-decoder
 reuse, narrow F3c1 call-argument accounting and narrow F3c2 function/lambda
-parameter accounting are authorized;
+parameter accounting and narrow F3c3 decorator-list accounting are authorized;
 version/product policy still requires separate approval. The historical
 actual pre-F1 HEAD is `fdf4e58` (facts-6 commit, initially clean/ahead one), not the
 `523cd7b` checkpoint. F1 changes were then uncommitted and unstaged; they are now

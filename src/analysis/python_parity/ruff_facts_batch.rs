@@ -1440,7 +1440,7 @@ json.dump(traces, sys.stdout, ensure_ascii=True)
             71 => (vec![], &[]),
             44 => (vec![], &[]),
             112 => (vec![], &[]),
-            20 => (vec![], &[3, 12, 13, 18, 19]),
+            20 => (vec![], &[3, 12, 13, 18]),
             count => panic!("unreviewed positive oracle group: {count}"),
         };
         assert_eq!(outcodec, codec, "byte codec domain membership");

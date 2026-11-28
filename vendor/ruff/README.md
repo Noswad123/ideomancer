@@ -4,9 +4,9 @@ This Git-distributed subset is derived from Ruff tag `0.12.0`, commit
 `87f0feb21a1af67195bebf94d811770393f9f447`. It is not a registry publication,
 submodule, nested Git repository or independent Cargo workspace.
 
-The F3c2 closure contains 65 selected upstream Rust source files from five unpublished
+The F3c3 closure contains 65 selected upstream Rust source files from five unpublished
 crates, plus two original Ideomancer-authored sources, for 67 selected Rust sources
-in a 91-file vendor snapshot (90 inventory records plus `provenance.json`).
+in a 92-file vendor snapshot (91 inventory records plus `provenance.json`).
 Fixtures, snapshots, examples, benches, test resources and the standalone
 `ruff_python_parser/src/parser/tests.rs` are omitted. Mixed production/test files
 remain intact. Adapted manifests disable library tests, doctests, benchmarks and
@@ -16,7 +16,34 @@ not part of a build. No local crate needs a build script or external generated i
 
 ## Maintenance And Integrity
 
-### F3c2 Parameter Construction
+### F3c3 Decorator Construction
+
+Schema 6 records six fixed forward layers: old AST-only policy, F1 lexer, F2
+parser/AST, F3c1 call-argument accounting, F3c2 parameter accounting, then F3c3
+decorator construction accounting. The sixth named group is
+`decorator_construction_experiment`, with exactly three paths under
+`crates/ruff_python_parser/src`: authored `byte.rs`, upstream `token_source.rs`
+and upstream `parser/statement.rs`. Its artifact is
+`patches/decorator-construction-experiment.patch`, relative to the exact
+`25964d5` F3c2 inputs, including authored source evolution.
+
+Verification reverses the sixth patch first and checks every restored F3c2
+predecessor against its independent frozen SHA-256 and byte count. The new mapping
+records `original_bytes`, `original_sha256` and `patched_sha256`; the first two
+must equal the frozen F3c2 record. Only then may the unchanged five-layer reversal
+below run. The parameter-layer output mappings now describe historical F3c2 bytes,
+not current inventory hashes. Earlier F2 and F3c1 mappings remain historical too.
+The authored parser's `local_sources.previous_sha256` still preserves its F2
+identity; the sixth mapping separately records its F3c2 predecessor.
+
+All five earlier patches, historical mappings, upstream pins and the 65-source
+pristine map stay frozen. This adds one artifact, not a Rust source: there are
+still 67 sources, 65 upstream plus two authored, with 14 modified and 51 unchanged
+upstream sources. Schema 6 allows no arbitrary layer or authored-path expansion.
+Bounds remain 100 records, 2 MiB per file, 4 MiB total and a 128 KiB sidecar.
+Provenance integrity does not establish runtime behavior or compatibility.
+
+### Historical F3c2 Contract
 
 Schema 5 records five fixed forward layers: old AST-only policy, F1 lexer, F2
 parser/AST, F3c1 call-argument accounting, then F3c2 parameter construction
@@ -26,7 +53,7 @@ upstream `token_source.rs` and upstream `parser/statement.rs`. The artifact is
 `patches/parameter-construction-experiment.patch`, a delta against the exact
 `39275cf` F3c1 inputs, including authored source evolution rather than introduction.
 
-Verification reverses the fifth patch first and checks each restored F3c1 input
+After restoring F3c2, verification reverses the fifth patch and checks each F3c1 input
 against an independent frozen byte count and SHA-256. The new mapping records
 `original_bytes`, `original_sha256` and `patched_sha256`; the first two must equal
 the frozen F3c1 record. The statement predecessor is the F2 output, unchanged by
@@ -125,10 +152,10 @@ the transitive development fingerprint.
 
 Run `python3.12 -B scripts/check_ruff_vendor.py` from the repository root for
 read-only integrity, path, metadata, manifest and policy checks. The verifier
-anchors the reviewed inventory, pristine hashes, all five patches, old-policy
-intermediate outputs, all three F2 and all three F3c1 predecessor records and both
-current authored source hashes in script constants. All five artifacts are independently pinned.
-Schema 5 keeps layer input/output references separate from the current file inventory
+anchors the reviewed inventory, pristine hashes, all six patches, old-policy
+intermediate outputs, all three F2, F3c1 and F3c2 predecessor records and both
+current authored source hashes in script constants. All six artifacts are independently pinned.
+Schema 6 keeps layer input/output references separate from the current file inventory
 and authored-source metadata. It checks
 the reviewed working snapshot, not GitHub or archive retrieval again. This is a review
 and accidental-tampering guard, not an attacker-controlled-checkout sandbox.

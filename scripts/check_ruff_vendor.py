@@ -19,11 +19,13 @@ import tomllib
 COMMIT = "87f0feb21a1af67195bebf94d811770393f9f447"
 ARCHIVE_SHA256 = "e4613ad9fe6f7293510586649aab788e10610ab80fe9dd509ba7ac2364413631"
 LOCK_SHA256 = "ccc843838d16f203d18a3410dd120e72e750a89ee42164145ae9cbf181fb6f47"
-PROVENANCE_SHA256 = "22ead0c38525883dc0a44c3e3097e3085ee5212ca4aa9d97184aac67680958f7"
+PROVENANCE_SHA256 = "477e8700232b3f08271ce510ae539c7cbbc49a2fb1ee69a8b080a0db7a48ff25"
 ARGUMENT_PATCH_SHA256 = "86adf7b07725e475632949159eeb895eceb7d89d9bc9c1ca5503b624d1c1fc3f"
 ARGUMENT_SOURCE_SHA256 = "34162bcf2c6f5179a38a787c9ce1bd49751dac7b243ababe24644ce01bee7df4"
 PARAMETER_PATCH_SHA256 = "5a98d1ccd3823c48037d4770200ba4c7145446a58fde4863ea83a0468f18ec98"
 PARAMETER_SOURCE_SHA256 = "622cb9de46cb660132353cf8be1df708b530bbeae25f2ce23b8347dbc1898de9"
+DECORATOR_PATCH_SHA256 = "aa8c9eb259e162eb512f834a1cf18574159ed4d902f1e82fb0f872d2a622ac3d"
+DECORATOR_SOURCE_SHA256 = "01666ab6f4024e6c44e55a1e60ef190dbad6fd96bd316886b347eabc41e6e8f4"
 PRISTINE_SHA256 = "7e25402b858763700567914d71410161c80128b29605de3cdb29c8f03eafe44b"
 POLICY_PATCH_SHA256 = "e79a66530f58f63371c0423f5f0469ff82f9b0193f57b6ba8672c3c33aa4e90e"
 BYTE_PATCH_SHA256 = "4f4d3a244236a3e730ab805716f23f581483fa6e7a38060b1ea10c344fe5aac5"
@@ -56,6 +58,18 @@ F3C1_PREDECESSORS = dict(zip(PARAMETER_FILES, (
     {"bytes": 19011, "sha256": ARGUMENT_SOURCE_SHA256},
     {"bytes": 20895, "sha256": "b8e6a1445656934916887f2917456d798a137d753df63e9b921e647d19207837"},
     {"bytes": 149993, "sha256": "5c4d7af4d53ae9e8fa9eb37449e9891d648d65f0838e641f21c2aab8f9be63ca"},
+), strict=True))
+DECORATOR_PATCH = "patches/decorator-construction-experiment.patch"
+DECORATOR_FILES = (
+    BYTE_PARSER_SOURCE,
+    "crates/ruff_python_parser/src/token_source.rs",
+    "crates/ruff_python_parser/src/parser/statement.rs",
+)
+# Exact 25964d5/F3c2 outputs, including the separately authored parser bridge.
+F3C2_PREDECESSORS = dict(zip(DECORATOR_FILES, (
+    {"bytes": 20233, "sha256": PARAMETER_SOURCE_SHA256},
+    {"bytes": 22627, "sha256": "b26e639339d40afc615fa2a98a68cccfe4df2af2a5563208e1bd83a41f41feee"},
+    {"bytes": 151817, "sha256": "a702475a346a39fd5c48a4ad6c150d379585b2ae1d612ce31184afc32c37aad5"},
 ), strict=True))
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_TOTAL_BYTES = 4 * 1024 * 1024
@@ -173,8 +187,9 @@ def parse_provenance(data):
         "schema_version", "upstream", "pristine_sources", "policy", "files",
         "byte_lexer_experiment", "byte_parser_experiment", "local_sources",
         "argument_construction_experiment", "parameter_construction_experiment",
+        "decorator_construction_experiment",
     }, "unknown or missing provenance fields")
-    require(type(value["schema_version"]) is int and value["schema_version"] == 5, "unknown schema version")
+    require(type(value["schema_version"]) is int and value["schema_version"] == 6, "unknown schema version")
     require(value["upstream"] == {
         "repository": "https://github.com/astral-sh/ruff", "tag": "0.12.0",
         "commit": COMMIT,
@@ -196,9 +211,11 @@ def parse_provenance(data):
     for group, names in (("policy", POLICY_FILES), ("byte_lexer_experiment", BYTE_LEXER_FILES),
                          ("byte_parser_experiment", BYTE_PARSER_FILES),
                          ("argument_construction_experiment", ARGUMENT_FILES),
-                         ("parameter_construction_experiment", PARAMETER_FILES)):
+                         ("parameter_construction_experiment", PARAMETER_FILES),
+                         ("decorator_construction_experiment", DECORATOR_FILES)):
         require(isinstance(value[group], dict) and set(value[group]) == set(names), f"unexpected {group} files")
-        if group not in ("argument_construction_experiment", "parameter_construction_experiment"):
+        if group not in ("argument_construction_experiment", "parameter_construction_experiment",
+                         "decorator_construction_experiment"):
             require(set(names) <= set(pristine), f"non-upstream {group} files")
         for name in names:
             require(name in files, f"missing {group} inventory: {name}")
@@ -206,6 +223,15 @@ def parse_provenance(data):
                 require(value[group][name] == {
                     "original_bytes": F3C1_PREDECESSORS[name]["bytes"],
                     "original_sha256": F3C1_PREDECESSORS[name]["sha256"],
+                    "patched_sha256": F3C2_PREDECESSORS[name]["sha256"],
+                }, f"{group} hash mapping changed: {name}")
+                require(type(value[group][name]["original_bytes"]) is int,
+                        f"{group} predecessor size changed: {name}")
+                continue
+            if group == "decorator_construction_experiment":
+                require(value[group][name] == {
+                    "original_bytes": F3C2_PREDECESSORS[name]["bytes"],
+                    "original_sha256": F3C2_PREDECESSORS[name]["sha256"],
                     "patched_sha256": files[name]["sha256"],
                 }, f"{group} hash mapping changed: {name}")
                 require(type(value[group][name]["original_bytes"]) is int,
@@ -235,7 +261,7 @@ def parse_provenance(data):
     require(isinstance(local, dict) and set(local) == {BYTE_SOURCE, BYTE_PARSER_SOURCE}, "unexpected local source files")
     require(set(local).isdisjoint(pristine), "local source claimed as upstream pristine")
     for name, expected in ((BYTE_SOURCE, BYTE_SOURCE_SHA256),
-                           (BYTE_PARSER_SOURCE, PARAMETER_SOURCE_SHA256)):
+                           (BYTE_PARSER_SOURCE, DECORATOR_SOURCE_SHA256)):
         require(name in files, f"missing local source inventory: {name}")
         metadata = {**files[name], "origin": "Ideomancer-authored", "license": "MIT"}
         if name == BYTE_SOURCE:
@@ -251,9 +277,10 @@ def parse_provenance(data):
                            ("patches/byte-lexer-experiment.patch", BYTE_PATCH_SHA256),
                            ("patches/byte-parser-experiment.patch", BYTE_PARSER_PATCH_SHA256),
                            (ARGUMENT_PATCH, ARGUMENT_PATCH_SHA256),
-                           (PARAMETER_PATCH, PARAMETER_PATCH_SHA256)):
+                           (PARAMETER_PATCH, PARAMETER_PATCH_SHA256),
+                           (DECORATOR_PATCH, DECORATOR_PATCH_SHA256)):
         require(name in files and files[name]["sha256"] == expected, f"reviewed patch hash changed: {name}")
-    require(len(files) == 90, "unexpected reviewed file count")
+    require(len(files) == 91, "unexpected reviewed file count")
     # Pin the whole reviewed inventory, not hashes supplied by a mutable sidecar.
     require(digest(data) == PROVENANCE_SHA256, "reviewed provenance digest changed")
     return value
@@ -482,6 +509,23 @@ def reverse_parameter_patch(patch, sources, mappings):
     return intermediate
 
 
+def reverse_decorator_patch(patch, sources, mappings):
+    """Remove only F3c3 and restore all three frozen F3c2 hashes and byte counts."""
+    require(set(sources) == set(mappings) == set(DECORATOR_FILES), "unexpected decorator source files")
+    for name, content in sources.items():
+        require(set(mappings[name]) == {"original_bytes", "original_sha256", "patched_sha256"},
+                f"decorator F3c2 mapping mismatch: {name}")
+        require(digest(content) == mappings[name]["patched_sha256"], f"decorator output source mismatch: {name}")
+        require(type(mappings[name]["original_bytes"]) is int and {
+            "bytes": mappings[name]["original_bytes"], "sha256": mappings[name]["original_sha256"],
+        } == F3C2_PREDECESSORS[name], f"decorator F3c2 mapping mismatch: {name}")
+    intermediate = reverse_policy_patch(patch, sources)
+    for name, content in intermediate.items():
+        require({"bytes": len(content), "sha256": digest(content)} == F3C2_PREDECESSORS[name],
+                f"decorator F3c2 predecessor mismatch: {name}")
+    return intermediate
+
+
 def check_vendor(root):
     root = Path(root)
     require(not root.is_symlink() and not root.parent.is_symlink(), "symlink vendor boundary")
@@ -493,9 +537,13 @@ def check_vendor(root):
     files = {**provenance["files"], "provenance.json": {"bytes": len(data), "sha256": digest(data)}}
     validate_inventory(root, files)
     pristine = provenance["pristine_sources"]
+    f3c2 = reverse_decorator_patch(
+        (root / DECORATOR_PATCH).read_bytes().decode("utf-8"),
+        {name: (root / name).read_bytes() for name in DECORATOR_FILES},
+        provenance["decorator_construction_experiment"])
     f3c1 = reverse_parameter_patch(
         (root / PARAMETER_PATCH).read_bytes().decode("utf-8"),
-        {name: (root / name).read_bytes() for name in PARAMETER_FILES},
+        {name: f3c2[name] for name in PARAMETER_FILES},
         provenance["parameter_construction_experiment"])
     f2 = reverse_argument_patch(
         (root / ARGUMENT_PATCH).read_bytes().decode("utf-8"),

@@ -39,7 +39,35 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3c2 provenance and license boundary
+### Current F3c3 provenance and license boundary
+
+Schema 6 adds the sixth decorator-construction patch for exactly authored parser
+`src/byte.rs`, `src/token_source.rs` and `src/parser/statement.rs`. Reverse it to
+exact F3c2 hashes/byte counts first, then the five old layers. All five old
+patches/maps, 65 pristine anchors and historical F2 authored predecessor stay
+frozen. Exact closure/hashes, actual final bounded validation/domain-pin PASS
+receipts and fresh post-freeze consumer/guarded-cleanup PASS with snapshot limits live in the
+[central F3c3 ledger](python-analysis.md#f3c3-narrow-decorator-list-construction-accounting),
+not duplicated here. Retain root MIT, full Ruff/RustPython, Unicode and full
+PSF/codec notices; no dependency/data/manifest-policy/license expansion.
+
+User-reported HEAD `25964d5` (`f3 c2`) is complete committed F3c2, initially clean;
+F3c3 is uncommitted/unstaged, no commit/push. Only narrow decorators are newly
+authorized, retaining arguments/parameters—not other families or generic resets.
+Byte-facts-5 leaves normal frontend-5/facts-7, production static-8 / selected
+Python >=3.12 helper, public API/schema/evidence/default/versions unchanged.
+All bounded F3c3 implementation/delivery gates pass. Target absent, follow-up
+`already_clean`, no Cargo afterward; no historical consumer/cleanup PASS is
+inherited. Docs frozen for main's final read-only Python/source, Git and helper
+checks, without rebuilding.
+No further family/profile/public/production/version work, cutover or binary/legal
+clearance follows.
+
+### Historical F3c2 provenance and license boundary
+
+All policy, authorization, HEAD/uncommitted, tests/domain/source/consumer/cache
+and future-work statements below describe that handoff only, now committed at
+`25964d5`; they do not validate F3c3 or attest its cache state.
 
 Authorized narrow function/lambda parameter accounting retains call arguments,
 not decorators, suites, type parameters or containers. Schema **5** adds the fifth

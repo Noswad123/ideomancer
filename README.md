@@ -178,7 +178,26 @@ modes/constructors; the AST-only predicate adds class-first and later-sequence
 child admission, not singleton-first admission. The independent
 missing-separator controls pass in both modes/constructors, not by weakening tests.
 
-**Current: all bounded private F3c2 implementation/delivery gates PASS.**
+**Current F3c3: narrow private decorator-list accounting, retaining arguments and
+parameters; all bounded implementation/delivery gates PASS.** User “continue” authorizes only
+this family, not suites/type parameters/containers/cases, generic resets or
+profile/public/production/version work. User-reported HEAD `25964d5` (`f3 c2`)
+contains complete committed F3c2, initially clean; F3c3 is uncommitted/unstaged,
+no commit/push. Byte policy is `python-ruff-private-byte-facts-5`; normal
+frontend-5/facts-7, production static-8 / selected Python >=3.12 helper, public
+API/schema, saved evidence, default and versions remain unchanged. The
+[central F3c3 ledger](docs/python-analysis.md#f3c3-narrow-decorator-list-construction-accounting)
+owns architecture/API/data flow, conditional proof, schema-6 closure and actual
+final validation/domain-pin receipts, plus fresh post-freeze consumer and guarded
+cleanup PASS with snapshot limits. Target absent, follow-up `already_clean`, no
+Cargo afterward; no historical delivery PASS is inherited. Docs frozen for main's
+final read-only Python/source, Git and helper checks, without rebuilding.
+
+**Historical F3c2 handoff follows.** All policy, authorization, HEAD/uncommitted,
+test/domain/source/consumer/cache and future-work statements below describe that
+checkpoint only, now committed at `25964d5`; they do not validate F3c3.
+
+**At F3c2: all bounded private implementation/delivery gates PASS.**
 Call arguments are retained alongside function/lambda parameters; decorators,
 suites, type parameters and containers are not enabled. Byte policy is
 `python-ruff-private-byte-facts-4`; normal frontend-5/facts-7, production

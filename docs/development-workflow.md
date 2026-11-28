@@ -74,7 +74,28 @@ Never use `cargo fmt --all`, which recursively touches local path dependencies.
 Scope Clippy to product code with `--all-targets --no-deps -- -D warnings`.
 The preserved Ruff sources are verified by hash and patch provenance instead of
 product formatting/Clippy policy; upstream compiler warnings remain visible.
-Current F3c2 uses **schema 5**: reverse the fifth parameter-construction delta to
+Current F3c3 uses **schema 6**: reverse the sixth decorator-construction delta to
+exact F3c2 hashes/byte counts first, then the five old layers. All five old
+patches/maps, 65 pristine anchors and historical F2 authored predecessor stay
+frozen. The [central F3c3 ledger](python-analysis.md#f3c3-narrow-decorator-list-construction-accounting)
+owns exact three-path membership, hashes and actual final bounded validation/
+domain-pin PASS receipts, including verified source closure, plus fresh post-freeze
+consumer and guarded-cleanup PASS with snapshot limits. All bounded F3c3
+implementation/delivery gates pass. Target absent, follow-up `already_clean`, no
+Cargo afterward; no historical delivery PASS is inherited. Docs frozen for main's
+final read-only Python/source, Git and helper checks, without rebuilding.
+User-reported HEAD `25964d5` (`f3 c2`) is complete committed F3c2, initially clean;
+F3c3 is uncommitted/unstaged, no commit/push. Only decorators are newly authorized,
+retaining arguments/parameters; no other family/generic reset/profile/public/
+production/version work. Byte-facts-5 changes no normal frontend-5/facts-7 or
+production static-8 / selected Python >=3.12 helper, API/schema/evidence/default/
+version contract. This docs-only task runs no commands/scripts/Cargo/builds/tests
+or cleanup; main-reported final receipts are centralized in the ledger.
+
+**Historical F3c2 provenance/delivery follows.** Its policy, authorization,
+HEAD/uncommitted, tests/domain/source/consumer/cache and future-work statements
+describe that checkpoint only, now committed at `25964d5`; not F3c3 validation.
+At F3c2, **schema 5**: reverse the fifth parameter-construction delta to
 exact F3c1 hashes/bytes first, then the four old layers. All four old patches,
 historical maps (including F2 `local_sources.previous_sha256`) and 65 pristine
 anchors stay frozen. The [F3c2 ledger](python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting)
