@@ -29,7 +29,7 @@ fn bytes_with_trace(
 }
 
 fn parsed_once(outcome: &ByteOutcome) {
-    let ByteOutcome::Parsed { stats } = outcome else {
+    let ByteOutcome::Parsed { stats, .. } = outcome else {
         panic!("expected one accepted byte parse, got {outcome:?}");
     };
     assert_eq!(stats.parse_invocations, 1);
@@ -158,7 +158,7 @@ fn f3a_identity_is_separate_from_unchanged_text_policy() {
     let text = extract_fact_candidates(&sources).unwrap();
     assert_eq!(
         byte.report.identity.policy,
-        "python-ruff-private-byte-facts-1"
+        "python-ruff-private-byte-facts-2"
     );
     assert_eq!(text.identity.policy, "python-ruff-private-facts-7");
     assert_ne!(byte.report.identity.sha256, text.identity.sha256);
@@ -341,10 +341,10 @@ fn f3a_malformed_comments_between_metadata_string_views_are_not_decoded() {
 }
 
 #[test]
-fn f3a_non_utf8_codecs_are_excluded_before_parser_construction() {
+fn f3b_only_unadmitted_codecs_are_excluded_before_parser_construction() {
     for bytes in [
-        b"# coding: latin-1\ncall()\n".as_slice(),
-        b"# coding: cp1252\ncall()\n".as_slice(),
+        b"# coding: cp037\ncall()\n".as_slice(),
+        b"# coding: cp864\ncall()\n".as_slice(),
         b"#!/python\n# coding: shift_jis\ncall()\n".as_slice(),
     ] {
         assert_rejected(bytes, FactStatus::UnsupportedEncoding);
@@ -354,6 +354,8 @@ fn f3a_non_utf8_codecs_are_excluded_before_parser_construction() {
     }
     assert_text_control(b"# coding: utf-8\ncall()\n");
     assert_text_control(b"#!/python\n# coding: UTF_8\ncall()\n");
+    assert_text_control(b"# coding: latin-1\ncall()\n");
+    assert_text_control(b"# coding: cp1252\ncall()\n");
 }
 
 #[test]
@@ -362,8 +364,10 @@ fn f3a_invalid_noncomment_source_retains_typed_source_fault() {
         assert_rejected(bytes, FactStatus::SyntaxError);
         let sources = [source(bytes)];
         let report = extract_byte_fact_candidates(&sources).unwrap();
-        let ByteOutcome::Failed(byte_facts::ByteInputFailure::Input(ByteLexFailure::Source(fault))) =
-            &report.outcomes[0]
+        let ByteOutcome::Failed {
+            domain: source::ByteSourceDomain::OriginalBytes,
+            error: byte_facts::ByteInputFailure::Input(ByteLexFailure::Source(fault)),
+        } = &report.outcomes[0]
         else {
             panic!("source fault was not retained: {:?}", report.outcomes);
         };
@@ -637,9 +641,10 @@ fn f3a_default_wide_statement_is_typed_resource_limit_not_unsupported_syntax() {
     let report = extract_byte_fact_candidates(&sources).unwrap();
     assert!(matches!(
         report.outcomes[0],
-        ByteOutcome::Failed(byte_facts::ByteInputFailure::Input(
-            ByteLexFailure::ResourceLimit
-        ))
+        ByteOutcome::Failed {
+            error: byte_facts::ByteInputFailure::Input(ByteLexFailure::ResourceLimit),
+            ..
+        }
     ));
 }
 
@@ -689,6 +694,7 @@ fn f3a_rejected_batch_retains_fixed_size_summaries_not_diagnostic_vectors() {
             syntax_errors,
             unsupported_errors,
             stats,
+            ..
         } = outcome
         else {
             panic!("fixed-size rejection summary required");

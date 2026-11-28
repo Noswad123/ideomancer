@@ -91,6 +91,7 @@ src/analysis/python_parity/ruff_compat_batch.rs
 src/analysis/python_parity/ruff_codec_batch.rs
 src/analysis/python_parity/ruff_visitor_batch.rs
 src/analysis/python_ruff.rs
+src/analysis/python_ruff/byte_codec_tests.rs
 src/analysis/python_ruff/byte_fact_tests.rs
 src/analysis/python_ruff/byte_facts.rs
 src/analysis/python_ruff/byte_lexer_acceptance.rs

@@ -1395,9 +1395,12 @@ json.dump(traces, sys.stdout, ensure_ascii=True)
                     assert!(
                         matches!(
                             outcomes[0],
-                            ByteOutcome::Failed(byte_facts::ByteInputFailure::Input(
-                                ByteLexFailure::ResourceLimit
-                            ))
+                            ByteOutcome::Failed {
+                                error: byte_facts::ByteInputFailure::Input(
+                                    ByteLexFailure::ResourceLimit
+                                ),
+                                ..
+                            }
                         ),
                         "byte resource exclusion must be a typed F2 quota: case {index}: {:?}",
                         outcomes[0]
@@ -1434,9 +1437,9 @@ json.dump(traces, sys.stdout, ensure_ascii=True)
         // must fail, rather than silently reducing byte comparison coverage.
         let (codec, resource): (Vec<usize>, &[usize]) = match sources.len() {
             117 => (vec![], &[18, 36, 37, 40, 79, 80, 81, 82, 84, 110]),
-            71 => (vec![57, 58, 59, 70], &[]),
+            71 => (vec![], &[]),
             44 => (vec![], &[]),
-            112 => ((0..112).collect(), &[]),
+            112 => (vec![], &[]),
             20 => (vec![], &[3, 4, 7, 10, 12, 13, 17, 18, 19]),
             count => panic!("unreviewed positive oracle group: {count}"),
         };

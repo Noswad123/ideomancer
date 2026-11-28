@@ -1,4 +1,4 @@
-//! Bounded raw-UTF-8 byte admission for the private fact experiment.
+//! Bounded prepared-byte admission for the private fact experiment.
 use super::*;
 use ruff_python_parser::byte::{
     parse_module_checked, ByteParseFailure, ByteParseLimits, ByteSourceError, ParserStats,
@@ -20,17 +20,53 @@ pub(in crate::analysis) enum ByteInputFailure {
 #[derive(Debug)]
 pub(in crate::analysis) enum ByteOutcome {
     NotParsed(&'static str),
-    Failed(ByteInputFailure),
+    Failed {
+        domain: source::ByteSourceDomain,
+        error: ByteInputFailure,
+    },
     /// Fixed-size counts only: parser-owned diagnostic vectors/strings must not
     /// accumulate across files outside their per-parse allocation ledger.
     Rejected {
+        domain: source::ByteSourceDomain,
         syntax_errors: usize,
         unsupported_errors: usize,
         stats: ParserStats,
     },
     Parsed {
         stats: ParserStats,
+        domain: source::ByteSourceDomain,
     },
+}
+
+pub(super) struct ByteSourceLimits {
+    pub(super) file_bytes: usize,
+    pub(super) total_bytes: usize,
+}
+
+impl Default for ByteSourceLimits {
+    fn default() -> Self {
+        Self {
+            file_bytes: 2 * 1024 * 1024,
+            total_bytes: 32 * 1024 * 1024,
+        }
+    }
+}
+
+struct SourceBudget {
+    limits: ByteSourceLimits,
+    total: usize,
+}
+
+impl SourceBudget {
+    fn reserve(&mut self, bytes: usize) -> std::result::Result<(), source::Error> {
+        let next = self
+            .total
+            .checked_add(bytes)
+            .filter(|&next| bytes <= self.limits.file_bytes && next <= self.limits.total_bytes)
+            .ok_or(source::Error::ResourceLimit)?;
+        self.total = next;
+        Ok(())
+    }
 }
 
 pub(super) fn run_context<'src, F: FnMut(Checkpoint) -> bool>(
@@ -39,6 +75,24 @@ pub(super) fn run_context<'src, F: FnMut(Checkpoint) -> bool>(
     cancel: &mut Cancellation<F>,
     consumer: &mut ByteFactConsumer<'_>,
     outcomes: &mut Vec<ByteOutcome>,
+) -> std::result::Result<BatchReport<'src>, FrontEndError> {
+    run_context_with_source_limits(
+        sources,
+        limits,
+        cancel,
+        consumer,
+        outcomes,
+        ByteSourceLimits::default(),
+    )
+}
+
+pub(super) fn run_context_with_source_limits<'src, F: FnMut(Checkpoint) -> bool>(
+    sources: &'src [Source],
+    limits: Limits,
+    cancel: &mut Cancellation<F>,
+    consumer: &mut ByteFactConsumer<'_>,
+    outcomes: &mut Vec<ByteOutcome>,
+    source_limits: ByteSourceLimits,
 ) -> std::result::Result<BatchReport<'src>, FrontEndError> {
     // Source validation belongs to the caller, before its transactional sink.
     let mut report = BatchReport {
@@ -73,11 +127,23 @@ pub(super) fn run_context<'src, F: FnMut(Checkpoint) -> bool>(
     outcomes
         .try_reserve_exact(sources.len())
         .map_err(|_| FrontEndError::ReportLimit)?;
+    let mut source_budget = SourceBudget {
+        limits: source_limits,
+        total: 0,
+    };
     for (index, source) in sources.iter().enumerate() {
         let mut file = file_report(source);
         // Hash every original byte even after cancellation, including the BOM.
         file.sha256 = digest(&source.bytes, cancel, Checkpoint::Hash);
-        let outcome = classify(source, index, &mut file, limits, cancel, consumer);
+        let outcome = classify(
+            source,
+            index,
+            &mut file,
+            limits,
+            cancel,
+            consumer,
+            &mut source_budget,
+        );
         cancel.at(Checkpoint::PostDrop);
         report.files.push(file);
         outcomes.push(outcome);
@@ -101,6 +167,7 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
     limits: Limits,
     cancel: &mut Cancellation<F>,
     consumer: &mut ByteFactConsumer<'_>,
+    source_budget: &mut SourceBudget,
 ) -> ByteOutcome {
     let bytes = source.bytes.as_slice();
     if cancel.at(Checkpoint::Decode) {
@@ -117,13 +184,21 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
             return ByteOutcome::NotParsed(source::NULL_BYTE);
         }
     }
-    match source::raw_utf8_domain(bytes, &mut || cancel.at(Checkpoint::Decode)) {
-        Ok(true) => {}
-        Ok(false) | Err(source::Error::UnsupportedCodec) => {
+    // A committed source reservation is cumulative, even if preparation or any
+    // later parser/compatibility check fails. The prepared owner stays here until
+    // all parser controls, source views, AST borrows and the consumer have dropped.
+    let prepared = match source::prepare_byte_source(
+        bytes,
+        source_budget.limits.file_bytes,
+        &mut |bytes| source_budget.reserve(bytes),
+        &mut || cancel.at(Checkpoint::Decode),
+    ) {
+        Ok(prepared) => prepared,
+        Err(source::Error::UnsupportedCodec) => {
             file.admission = Admission::UnsupportedEncoding;
             file.diagnostic = Some(Diagnostic::EncodingCookieUnsupported);
-            file.failure_reason = Some("outside raw UTF-8 source profile");
-            return ByteOutcome::NotParsed("outside raw UTF-8 source profile");
+            file.failure_reason = Some("unsupported source codec");
+            return ByteOutcome::NotParsed("unsupported source codec");
         }
         Err(source::Error::UnresolvedCodec) => {
             file.admission = Admission::UnsupportedEncoding;
@@ -138,14 +213,39 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
             return ByteOutcome::NotParsed(reason);
         }
         Err(source::Error::ResourceLimit) => {
+            file.admission = Admission::ResourceLimit;
             file.diagnostic = Some(Diagnostic::DecodedLimit);
+            file.failure_reason = Some("source resource limit");
             return ByteOutcome::NotParsed("source resource limit");
         }
         Err(source::Error::Cancelled) => return ByteOutcome::NotParsed("deadline"),
+    };
+    if cancel.at(Checkpoint::Decode) {
+        return ByteOutcome::NotParsed("deadline");
+    }
+    debug_assert!(prepared.allocation_bytes() <= prepared.bytes().len());
+    if prepared.bytes().len() > limits.compatibility_working {
+        file.admission = Admission::ResourceLimit;
+        file.diagnostic = Some(Diagnostic::CompatibilityLimit);
+        file.failure_reason = Some("byte compatibility resource limit");
+        return ByteOutcome::NotParsed("byte compatibility resource limit");
     }
     if cancel.at(Checkpoint::PreParse) {
         return ByteOutcome::NotParsed("deadline");
     }
+    parse_prepared(&prepared, index, file, limits, cancel, consumer)
+}
+
+fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
+    prepared: &source::PreparedByteSource<'_>,
+    index: usize,
+    file: &mut FileReport<'_>,
+    limits: Limits,
+    cancel: &mut Cancellation<F>,
+    consumer: &mut ByteFactConsumer<'_>,
+) -> ByteOutcome {
+    let bytes = prepared.bytes();
+    let domain = prepared.domain();
     // The accepted module retains its parser callback. Interior mutability lets
     // subsequent compatibility/semantic checks share the same cancellation latch.
     let cancel = RefCell::new(cancel);
@@ -216,22 +316,27 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
                     unsupported,
                     stats,
                 } => ByteOutcome::Rejected {
+                    domain,
                     syntax_errors: errors.len(),
                     unsupported_errors: unsupported.len(),
                     stats,
                 },
-                ByteParseFailure::Input(error) => {
-                    ByteOutcome::Failed(ByteInputFailure::Input(error))
-                }
-                ByteParseFailure::View { range, error } => {
-                    ByteOutcome::Failed(ByteInputFailure::View { range, error })
-                }
-                ByteParseFailure::UnsupportedMode => {
-                    ByteOutcome::Failed(ByteInputFailure::UnsupportedMode)
-                }
-                ByteParseFailure::SourceIdExhausted => {
-                    ByteOutcome::Failed(ByteInputFailure::SourceIdExhausted)
-                }
+                ByteParseFailure::Input(error) => ByteOutcome::Failed {
+                    domain,
+                    error: ByteInputFailure::Input(error),
+                },
+                ByteParseFailure::View { range, error } => ByteOutcome::Failed {
+                    domain,
+                    error: ByteInputFailure::View { range, error },
+                },
+                ByteParseFailure::UnsupportedMode => ByteOutcome::Failed {
+                    domain,
+                    error: ByteInputFailure::UnsupportedMode,
+                },
+                ByteParseFailure::SourceIdExhausted => ByteOutcome::Failed {
+                    domain,
+                    error: ByteInputFailure::SourceIdExhausted,
+                },
             };
         }
     };
@@ -239,7 +344,9 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
     file.syntax = RuffSyntax::AcceptedByRuff;
     file.diagnostic = None;
     let mut check = || cancel.borrow_mut().at(Checkpoint::Compatibility);
-    let mut working = 0usize;
+    // Charge borrowed/raw source too, including a UTF-8 BOM. Guard allocations
+    // and the staged spelling table share the remainder of this per-file ledger.
+    let mut working = bytes.len();
     let mut budget = |bytes: usize| {
         working = working
             .checked_add(bytes)
@@ -308,8 +415,8 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
         .map_err(|_| resource)?;
         let mut strings = Vec::new();
         strings.try_reserve_exact(count).map_err(|_| resource)?;
-        // Tokens are in raw source order, including BOM offsets. Stage only
-        // checked borrowed spellings, not payload copies or cloned AST nodes.
+        // Tokens use prepared-source coordinates, including raw UTF-8 BOM offsets.
+        // Stage checked borrowed spellings, not payload copies or cloned AST nodes.
         for index in 0..accepted.tokens().len() {
             if check() {
                 return Err(deadline);
@@ -355,5 +462,113 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
     // checks. Parsed records parser acceptance, not compatibility/fact admission.
     let stats = accepted.stats();
     file.tokens_checked = stats.lexer.tokens;
-    ByteOutcome::Parsed { stats }
+    ByteOutcome::Parsed { stats, domain }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_reservations_reject_transactionally_including_overflow() {
+        let mut budget = SourceBudget {
+            limits: ByteSourceLimits {
+                file_bytes: 4,
+                total_bytes: 8,
+            },
+            total: 0,
+        };
+        for (bytes, expected, total) in [
+            (5, Err(source::Error::ResourceLimit), 0),
+            (4, Ok(()), 4),
+            (0, Ok(()), 4),
+            (3, Ok(()), 7),
+            (2, Err(source::Error::ResourceLimit), 7),
+            (1, Ok(()), 8),
+            (1, Err(source::Error::ResourceLimit), 8),
+            (0, Ok(()), 8),
+        ] {
+            assert_eq!(budget.reserve(bytes), expected);
+            assert_eq!(budget.total, total);
+        }
+        budget.limits.file_bytes = usize::MAX;
+        budget.limits.total_bytes = usize::MAX;
+        budget.total = usize::MAX - 1;
+        assert_eq!(budget.reserve(2), Err(source::Error::ResourceLimit));
+        assert_eq!(budget.total, usize::MAX - 1);
+        assert_eq!(budget.reserve(1), Ok(()));
+        assert_eq!(budget.total, usize::MAX);
+    }
+
+    #[test]
+    fn mixed_run_charges_rejected_parses_decoded_expansion_and_raw_bom() {
+        let inputs = [
+            b"x=(\n".as_slice(),
+            b"# coding: cp1252\nx='\x80'\n",
+            b"\xef\xbb\xbfx=1\n",
+            b"x=2\n",
+            b"",
+        ];
+        let sources: Vec<_> = inputs
+            .iter()
+            .enumerate()
+            .map(|(index, bytes)| Source {
+                path: format!("unit{index}.py"),
+                module: format!("unit{index}"),
+                bytes: bytes.to_vec(),
+                hex: bytes.iter().map(|byte| format!("{byte:02x}")).collect(),
+            })
+            .collect();
+        let mut outcomes = Vec::new();
+        let mut consumed = Vec::new();
+        let report = run_context_with_source_limits(
+            &sources,
+            Limits::default(),
+            &mut Cancellation {
+                expired: false,
+                check: |_| false,
+            },
+            &mut |index, source, _, _, _| {
+                let FactSource::Bytes { bytes, .. } = source else {
+                    panic!("expected prepared bytes");
+                };
+                let expected = match index {
+                    1 => "# coding: cp1252\nx='\u{20ac}'\n".as_bytes(),
+                    2 => inputs[2],
+                    4 => inputs[4],
+                    _ => panic!("unexpected consumer callback"),
+                };
+                assert_eq!(bytes, expected);
+                consumed.push(index);
+            },
+            &mut outcomes,
+            ByteSourceLimits {
+                file_bytes: 128,
+                total_bytes: inputs[0].len() + inputs[1].len() + 2 + inputs[2].len(),
+            },
+        )
+        .unwrap();
+        assert_eq!(consumed, [1, 2, 4]);
+        assert!(matches!(outcomes[0], ByteOutcome::Rejected { .. }));
+        assert!(matches!(
+            outcomes[1],
+            ByteOutcome::Parsed {
+                domain: source::ByteSourceDomain::DecodedUtf8,
+                ..
+            }
+        ));
+        assert!(matches!(
+            outcomes[2],
+            ByteOutcome::Parsed {
+                domain: source::ByteSourceDomain::OriginalBytes,
+                ..
+            }
+        ));
+        assert!(matches!(
+            outcomes[3],
+            ByteOutcome::NotParsed("source resource limit")
+        ));
+        assert_eq!(report.files[3].admission, Admission::ResourceLimit);
+        assert!(report.files.iter().all(|file| file.failure.is_none()));
+    }
 }

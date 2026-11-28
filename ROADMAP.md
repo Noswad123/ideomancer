@@ -23,7 +23,7 @@ or that a whole application is understood. There are no promised dates.
 | I2 | Read-only facts and validated class-model augmentation | Synthetic integration and a bounded real-source explicit-configuration slice accepted | Preserve immutability, identity checks and provenance; broader framework/runtime interpretation remains separate |
 | I3 | Harden and release the consumable engine | **Next: release and history review** | An approved immutable release works as an upstream or mirrored dependency |
 | P0 | Shared parser backend and native JS/TS Tree-sitter migration | Scoped source/facts, rendered-diagram usefulness and external explicit-configuration boundary accepted; release gates separate | Preserve fact/proof/output contracts; no Node discovery prerequisite; package/consumer checks and supported-platform release validation |
-| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; **all bounded private F3a implementation/delivery gates PASS**, including consumer / guarded cleanup; production helper retained | [F3a ledger](docs/python-analysis.md#f3a-captured-byte-fact-integration): separate normal/byte corpus receipts; resource non-parity, full F3/G4 admission/failure/debug/codec equivalence, version policy and G5/G6/cutover remain open; F2 receipts historical only; no future implementation authorized |
+| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; **all bounded private F3b implementation/delivery gates PASS**, including fresh consumer/guarded cleanup; production helper retained | [F3b ledger](docs/python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse): completed receipts and snapshot limits; 19 F2 resource cases, full F3/G4 failure/debug/type-comment/codec equivalence, version policy and G5/G6/cutover remain open; F3a receipts historical; no future implementation authorized |
 | P2 | Rust Tree-sitter backend and language facts | Next parser milestone; Rust analysis not implemented | Model Rust structs, enums, traits, impls, functions and modules honestly; no build scripts or macro execution |
 | I4 | Broader language/model capabilities | Later | Independent use cases justify each extension without weakening the boundary |
 
@@ -38,7 +38,23 @@ Node/Chromium tooling independently of JS/TS discovery.
 
 ### Parser Acceptance
 
-**Current F3a checkpoint:** the user authorized private captured-byte fact integration
+**Current F3b checkpoint:** “continue” authorizes bounded private reuse of existing
+decoders only, not new codecs/profiles/versions or public/production changes.
+User-reported HEAD `ce2ae27f3a` contains user-committed F3a, initially clean/ahead
+one. Byte policy is `python-ruff-private-byte-facts-2`; normal frontend-5/facts-7,
+production helper/Python >=3.12, API/schema, saved evidence and default remain.
+See the [central F3b ledger](docs/python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse)
+for architecture and **passed** preservation/API/oracles, formatting/Clippy,
+Python and integrity checks. Fresh consumer and guarded cleanup also **passed**;
+target absent, follow-up `already_clean`, no Cargo afterward. Exact snapshot and
+receipt limits are centralized; the snapshot does not attest later receipt prose
+or a Git commit. F3b is uncommitted/unstaged, no commit/push.
+Full F3/G4/version/cutover remain open;
+do not raise F2's 256 construction-entry bound or infer future authorization.
+
+**Historical F3a checkpoint follows:** byte-facts-1, 266-path source and all
+authorization/validation/cache statements describe that handoff only, not F3b.
+The user authorized private captured-byte fact integration
 via “continue” after the explicit proposal. One checked F2 byte parse feeds the
 shared fact Driver/projection/sink without source repair, whole-source UTF-8
 validation, transcoding or reparse. Private byte policy is
@@ -57,7 +73,7 @@ F2 consumer/cache receipts are historical only. Vendor unchanged;
 API/schema/evidence/default/cutover approval is not granted.
 
 **Historical F1 receipts follow.** Authorization, counts, hashes and cleanup below
-describe F1 handoff, not current F3a status.
+describe F1 handoff, not current F3b status.
 
 **Historical F1 checkpoint: bounded lexer goal COMPLETE / PROVED by tests.** One shared
 fallible byte core serves legacy `Lexer(&str)`

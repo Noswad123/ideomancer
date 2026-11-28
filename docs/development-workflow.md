@@ -81,9 +81,10 @@ closure is 89 files / 67 Rust sources / 2,219,373 bytes (65 upstream + two autho
 14 modified / 51 unchanged upstream; 264 source paths verified at F2.
 All 84 vendor tests passed after the final fix. Exact implementation hashes and
 ordered-reversal/checker receipts are in the F2 ledger; review both authored hashes
-and layer order. Vendor bytes are unchanged for F3a; its 266-path source inventory
-passed the checker. F2 consumer/cleanup receipts are historical only;
-current F3a receipts belong in the central ledger below, not inherited PASS labels.
+and layer order. Vendor bytes remain unchanged for F3b; source/vendor checks passed
+with 267 source paths. F3a's 266-path check and
+F3a/F2 consumer/cleanup receipts are historical only; current F3b receipts belong
+in the central ledger below, not inherited PASS labels.
 The following is the **historical F1 schema-2** layout,
 not current-tree integrity evidence: two disjoint reviewed four-file patches, the unchanged
 policy patch (`options.rs`, `expression.rs`, `pattern.rs`, `statement.rs`) and F1's
@@ -142,7 +143,32 @@ delete another session's data or silently claim cleanup succeeded.
 
 ## Edge Cases
 
-### Current direction: all bounded private F3a implementation/delivery gates PASS
+### Current direction: bounded private F3b existing-decoder reuse
+
+User “continue” authorizes this bounded next slice only: reuse existing decoders,
+not new codecs, profiles, versions, production/public changes or future work.
+User-reported HEAD `ce2ae27f3a` contains user-committed F3a, initially clean/ahead
+one. Byte policy is `python-ruff-private-byte-facts-2`; normal frontend-5/facts-7,
+production helper/Python >=3.12, API/schema, saved evidence and default remain.
+Use the central [F3b ledger](python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse)
+for prepared-source ownership/domains, cumulative budgets and actual receipts.
+Full preservation/API/oracles, formatting/Clippy, Python and integrity checks
+**passed**. Fresh consumer and guarded cleanup also **passed**: all bounded F3b
+implementation/delivery gates PASS. Target absent, follow-up `already_clean`, no
+Cargo afterward. The ledger records exact snapshot/cleanup receipts and limits;
+the snapshot does not attest later receipt prose or an actual Git commit.
+F3b is uncommitted/unstaged, no commit/push.
+F2's 256 construction-entry bound and 19 resource non-parity cases
+remain unchanged. Full F3/G4/version/public cutover remains open.
+
+This receipt-only slice runs no commands/scripts/builds/Cargo or cleanup. Main's
+final source/Git/helper checks are read-only, without rebuilding. Current cleanup
+has its own receipt; no historical PASS is inherited or future implementation authorized.
+
+### Historical F3a: bounded implementation/delivery gates passed
+
+All policy/source/authorization/validation/cache statements in this subsection
+describe F3a handoff only (byte-facts-1; 266 paths), not current F3b status.
 
 Bounded private captured-byte fact integration is validated after the user's explicit
 proposal/“continue” authorization. User-reported HEAD `1ef1f0c` contains complete

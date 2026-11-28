@@ -18,7 +18,29 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3a experimental source closure
+### Current F3b experimental source closure — bounded delivery PASS
+
+The bounded existing-decoder reuse slice adds `byte_codec_tests.rs` under
+`src/analysis/python_ruff/`; main updated the source inventory to **267 paths**.
+Source/vendor integrity, broad preservation/API/oracles, Python checks and
+formatting/Clippy **passed**. Fresh independent consumer and guarded cleanup also
+**passed**: all bounded F3b implementation/delivery gates PASS. Target absent,
+follow-up `already_clean`, no Cargo afterward. The tested snapshot does not attest
+later receipt prose or an actual Git commit; exact receipts/limits are centralized.
+Actual results and the full contract live in the [F3b ledger](python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse).
+User-reported HEAD `ce2ae27f3a` contains user-committed F3a, initially clean/ahead
+one. Byte policy is `python-ruff-private-byte-facts-2`; normal frontend-5/facts-7
+and production helper/Python >=3.12, API/schema, saved evidence and default remain.
+Vendor/scripts/data/manifests and notices are unchanged; the vendor closure is
+still **89 files / 67 Rust sources / 2,219,373 bytes**, verified by the current checker.
+F3b is uncommitted and unstaged, no commit/push.
+Authorization is only bounded reuse, not new codecs/profiles/versions,
+public/production changes, future implementation or release/cutover approval.
+
+### Historical F3a experimental source closure
+
+The 266-path, byte-facts-1, authorization, validation and cache statements below
+describe F3a handoff only. They do not validate F3b or attest current cache state.
 
 The authorized private byte-to-facts slice has **266 reviewed source paths**.
 The two new authored modules are `byte_facts.rs` and `byte_fact_tests.rs` under

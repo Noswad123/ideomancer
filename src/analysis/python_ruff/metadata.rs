@@ -172,8 +172,8 @@ impl Driver<'_> {
         }
         let reserved = literals::retention_work(limit);
         self.charge(reserved)?;
-        // Text offsets address the decoder view; byte offsets address the exact
-        // original capture, including BOM. Byte strings were checked/metered
+        // All offsets address the parser backing: decoder text for transcoded
+        // input, original bytes (including BOM) for raw UTF-8. Strings were checked/metered
         // before the AST callback; opaque comments never need a text view.
         let source = self.source_text;
         let Shape::Text(parts) = &self.arena[id].shape else {

@@ -103,8 +103,10 @@ guidance for coding agents, not an interpretation prompt for analyzed applicatio
     map remain unchanged. Review ordered reversals and both authored hashes, not
     three disjoint patches. Exact hashes/results are in the F2 ledger;
     historical F2 consumer/cleanup receipts are recorded there too. F3a leaves
-    vendor bytes unchanged; its 266-path inventory passed the checker.
-    Never inherit F2 source/consumer/cache PASS as F3a validation.
+     vendor bytes unchanged; its 266-path inventory passed the checker historically.
+     F3b keeps vendor/scripts/data/manifests unchanged; main updated the source
+     inventory to 267 paths (+`byte_codec_tests.rs`); source/vendor checks passed.
+     Never inherit F3a/F2 source/consumer/cache PASS as F3b validation.
     Historical F1 schema 2 tracked two disjoint four-file patches: unchanged AST-only policy
    (`options.rs`, `expression.rs`, `pattern.rs`, `statement.rs`) and F1 lexer
    (`lexer.rs`, `lexer/{cursor,indentation,interpolated_string}.rs`). Eight modified
@@ -148,7 +150,36 @@ evidence, CLI and default are unchanged. The same five local crates, dependency
 pins and Git delivery with `publish = false` remain; F1 extends the reviewed
 vendor patch closure. No public migration is approved.
 
-**Current direction: all bounded private F3a implementation/delivery gates PASS.**
+**Current direction: all bounded private F3b implementation/delivery gates PASS.**
+User “continue” authorizes only this next slice, not new codecs/tables/aliases,
+profiles, versions, public/production changes or future implementation.
+User-reported HEAD `ce2ae27f3a` contains user-committed F3a, initially clean/ahead
+one. Read the central [F3b ledger](../../../../docs/python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse)
+for Architecture/API/Data Flow/Edge Cases/Example/related paths and actual receipts.
+Byte policy is `python-ruff-private-byte-facts-2`; normal frontend-5/facts-7,
+production `python-static-8-generic-facts` / selected Python >=3.12 helper,
+API/schema, saved evidence and default remain unchanged.
+
+- Use one `prepare_byte_source` owner: raw UTF-8 retains exact BOM/malformed
+  ordinary bytes without whole-source validation; admitted non-UTF-8 reuses strict
+  existing decoders. All consumers use the same prepared bytes and explicit domain.
+- Preserve cumulative source reservations, unchanged F2/semantic budgets, sticky
+  cancellation and rollback. Do not raise/waive the 256 construction-entry bound;
+  19 known resource cases remain open non-parity. No byte exception/line guesses.
+- Full preservation/API/oracles, formatting/Clippy, Python and source/vendor checks
+  **passed**; actual counts and exact domain pins are recorded centrally, with no
+  pin rerun pending. Fresh consumer and guarded cleanup also **passed**; exact
+  receipts/snapshot limits are centralized. Target absent, follow-up `already_clean`,
+  no Cargo afterward. The snapshot does not attest later receipt prose or a Git
+  commit. F3b is uncommitted/unstaged, no commit/push. Do not inherit historical receipts.
+- Full failure/debug/type-comment/unadmitted-codec semantics, F3/G4, version policy,
+  public integration and cutover remain open. This docs-only task runs no commands,
+  scripts, Cargo, builds or cleanup. Main's final source/Git/helper checks are
+  read-only, without rebuilding; this closeout authorizes no future implementation.
+
+**Historical F3a handoff follows:** byte-facts-1, 266-path source, authorization,
+HEAD/uncommitted, test and cache statements describe F3a only, not current F3b.
+**At F3a handoff: all bounded private implementation/delivery gates PASS.**
 The user authorized this slice via
 “continue” after an explicit proposal. User-reported HEAD `1ef1f0c` contains complete
 F2, initially clean; F3a is uncommitted and unstaged, no commit/push. Use the central

@@ -178,7 +178,23 @@ modes/constructors; the AST-only predicate adds class-first and later-sequence
 child admission, not singleton-first admission. The independent
 missing-separator controls pass in both modes/constructors, not by weakening tests.
 
-**Current: all bounded private F3a implementation/delivery gates PASS.** A separate
+**Current: all bounded private F3b implementation/delivery gates PASS.**
+Byte policy is `python-ruff-private-byte-facts-2`; normal frontend-5/facts-7 and
+production `python-static-8-generic-facts` / selected Python >=3.12 helper,
+API/schema, saved evidence and default remain unchanged. See the central
+[F3b contract and validation ledger](docs/python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse)
+for prepared-source domains, cumulative budgets, actual results and open gates.
+User-reported HEAD `ce2ae27f3a` contains user-committed F3a, initially clean/ahead
+one; “continue” authorizes only this bounded reuse slice, not new codecs,
+profiles, versions, public/production changes or future implementation.
+Preservation/API/oracles, formatting/Clippy, Python and integrity checks **passed**.
+Fresh consumer and guarded cleanup **passed**; target absent, follow-up
+`already_clean`, no Cargo afterward. Exact receipts and snapshot limits are in
+the ledger; the tested snapshot does not attest later receipt prose or a Git commit.
+F3b is uncommitted/unstaged, no commit/push; no future implementation authorized.
+
+**Historical F3a handoff receipts follow, not current policy, authorization,
+validation or cache status (byte-facts-1; 266 source paths).** A separate
 private `extract_byte_fact_candidates` uses one checked F2 byte parse and the shared
 fact Driver/projection/sink, without whole-source UTF-8 validation, transcoding,
 repair or reparsing. Byte policy is `python-ruff-private-byte-facts-1`; normal
@@ -199,7 +215,7 @@ public API/schema, saved evidence and default remain unchanged. CPython
 compatibility stays Pending; full G4, version policy and cutover are not approved.
 
 **Historical F1 handoff receipts follow:** counts, hashes, cache and authorization
-statements describe F1 only, not current F3a validation or authorization.
+statements describe F1 only, not current F3b validation or authorization.
 
 **Historical direction: contract-preserving full replacement; bounded private F1
 lexer goal COMPLETE / PROVED by compiled tests; all delivery gates PASS.** One shared fallible
@@ -360,9 +376,9 @@ Historical F2 schema-3 provenance passed: **89 vendor files / 67 Rust sources / 
 (65 upstream + two authored; 14 modified / 51 unchanged upstream),
 with a third nine-file patch layered after the old policy patch. The old two
 patches and 65-source pristine map remain unchanged; **264 source paths** were
-verified at F2. Vendor bytes are unchanged for F3a; its 266-path source closure
-passed main's checker; independent consumer and guarded cleanup passed. See the
-[F3a ledger](docs/python-analysis.md#f3a-captured-byte-fact-integration).
+verified at F2. Vendor bytes remain unchanged for F3b; integrity checks passed
+with 267 source paths. Fresh consumer and guarded cleanup passed. See the
+[F3b ledger](docs/python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse).
 F2's historical snapshot, hashes and receipt limits are in the F2 ledger; they
 do not validate F3a. The snapshot does not attest these final
 receipt prose bytes. **Historical F1 schema-2 provenance** covered **87 vendor files / 66 Rust sources /

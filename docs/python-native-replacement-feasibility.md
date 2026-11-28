@@ -6,7 +6,26 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current: all bounded private F3a implementation/delivery gates PASS.**
+**Current: all bounded private F3b implementation/delivery gates PASS.**
+User “continue” authorizes this next slice only, not new codecs, profiles,
+versions, public/production changes or future implementation. User-reported HEAD
+`ce2ae27f3a` contains user-committed F3a, initially clean/ahead one. The central
+[F3b ledger](python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse)
+owns architecture, API, prepared-byte domains, budgets and actual validation receipts.
+Byte policy is `python-ruff-private-byte-facts-2`; normal frontend-5/facts-7,
+production `python-static-8-generic-facts` / selected Python >=3.12 helper,
+API/schema, saved evidence and default remain unchanged. Preservation/API/oracles,
+formatting/Clippy, Python and integrity checks **passed**. Fresh consumer and
+guarded cleanup also **passed**; target absent, follow-up `already_clean`, no Cargo
+afterward. Exact snapshot/cleanup receipts and their limits are centralized;
+the tested snapshot does not attest later receipt prose or an actual Git commit.
+F3b is uncommitted/unstaged, no commit/push. Full F3/G4,
+failure/debug/type-comment/unadmitted-codec closure, version policy and public
+cutover remain open; immutable profiles are still proposed, not approved.
+
+**Historical F3a handoff follows:** byte-facts-1, 266-path source, authorization,
+HEAD and validation/cache statements describe F3a only, not current F3b status.
+**At F3a handoff: all bounded private implementation/delivery gates PASS.**
 The user authorized this bounded integration via “continue” after an explicit
 proposal. User-reported HEAD `1ef1f0c` contains complete F2 and was initially clean;
 F3a is uncommitted and unstaged, no commit/push. See the central
@@ -44,7 +63,7 @@ replacement, source repair, tool installation, public profile/API changes,
 automatic fallback, a default switch or a narrower production contract. Existing
 frontend-5/facts-7 policies are preserved. Production remains
 `python-static-8-generic-facts` with the explicitly selected Python >=3.12 helper.
-F1, bounded private F2 parser/source/debug and private F3a fact changes are authorized;
+F1, bounded private F2 parser/source/debug, F3a facts and bounded F3b existing-decoder reuse are authorized;
 version/product policy still requires separate approval. The historical
 actual pre-F1 HEAD is `fdf4e58` (facts-6 commit, initially clean/ahead one), not the
 `523cd7b` checkpoint. F1 changes were then uncommitted and unstaged; they are now
@@ -250,9 +269,9 @@ string lexer loses lexical state and is not a byte-input solution.
 
 The full replacement pipeline below remains a design, not production approval.
 F1 implements the shared lexical seam, F2 the private checked Module parser/source/
-debug seam, and F3a integrates private raw-UTF-8 byte facts. Broader encoding,
-compatibility and delivery acceptance remain open; see the F3a ledger for its
-narrower implemented lane and pending validation:
+debug seam, F3a integrates private raw-UTF-8 byte facts, and F3b reuses existing
+strict decoders through one prepared owner. Broader compatibility and delivery
+acceptance remain open; see the F3b ledger for validated scope and completed bounded delivery:
 
 ```text
 captured immutable bytes + original digest
@@ -263,9 +282,11 @@ captured immutable bytes + original digest
   -> validated borrowed-AST consumer, transactional facts
 ```
 
-For the canonical/default UTF-8 lane, malformed comment bytes stay unchanged in
-the backing buffer. Strict ASCII, registry-path UTF-8 and other codecs do not gain
-that tolerance. Existing supported codecs retain legitimate strict transcoding;
+In current F3b, any selection resolved as UTF-8 keeps the original backing bytes,
+including malformed comment bytes; exact CPython registry-alias failure scheduling
+remains unproved. Generic `source::decode` still strictly validates UTF-8 and
+preserves its earlier alias-sensitive certification behavior. Strict ASCII and
+other admitted non-UTF-8 codecs retain legitimate strict decoding/transcoding;
 that is not permission to repair malformed UTF-8.
 
 ### Source And Lexer Requirements
@@ -385,7 +406,7 @@ implications, not locally tested additional interpreter profiles:
 | F0: this feasibility investigation | Source-driven design and reproducible reference observations; distinguish conditional feasibility from a native demonstration |
 | F1: separately bounded lexer experiment | Original malformed comment bytes retained; contextual tokenization, spans, lookahead/rewind/re-lex and ordinary UTF-8 differential preservation demonstrated without a reconstructed source string |
 | F2: historical completed parser/source/debug experiment | Bounded implementation/delivery passed at F2; exact historical receipts in the F2 ledger, not F3a consumer/cache validation. Byte-span/debug identity is explicit, no recovery-AST callback. Full CPython semantics/admission, debug constants, type comments/codecs, lazy failure priority and resource equivalence remain open |
-| F3: captured-byte fact integration | **All bounded private F3a implementation/delivery gates PASS**, including final domain pins, independent consumer and guarded cleanup. All 364 normal comparisons passed; the central ledger separates byte matches from codec/resource exclusions. Original hashes, distinct decoded/raw offsets, rollback, redaction, unchanged bounds and sticky cancellation remain. Not full F3/G4, public/version approval or future implementation authorization |
+| F3: captured-byte fact integration | **All bounded private F3b implementation/delivery gates PASS**, including fresh consumer and guarded cleanup in the central ledger. Original hashes, explicit prepared-coordinate domains, cumulative reservations, rollback, redaction, unchanged F2/semantic bounds and sticky cancellation remain. Not full F3/G4, public/version approval or future implementation authorization |
 | V: approved version contract | Explicit reference membership, patch policy, selection, maintenance and identity semantics; unknown-version behavior approved, no silent production narrowing |
 | G4 replacement acceptance | Remaining codecs, grammar, contextual errors, failures and resource obligations have no unexplained differences in the approved contract |
 | G5/G6 | Separately approved public integration, old-save/capability handling, platform/usefulness/resource acceptance and explicit cutover |
@@ -402,6 +423,114 @@ if byte validation/storage has no credible bounds; if failure scheduling is
 unexplained; or if replacement depends on silently equating PY312 with the legacy
 open-ended version contract. Parsing/destruction remain uninterruptible today;
 a byte adapter is not a hard deadline/RSS sandbox.
+
+## F3c Proposal: Width-Aware Construction Accounting
+
+### Status And Decision
+
+**Design investigation only; no parser/accounting implementation in this slice.**
+The user requested continuation after bounded F3b delivery. The source audit and
+independent architecture review support a **conditional GO for an explicitly
+audited sibling boundary**, not an unconditional change to generic list parsing.
+The existing uncommitted F3b implementation is preserved at HEAD `ce2ae27`
+(`f3a`); this investigation does not describe it as committed or initially clean.
+
+The next implementation proposal is **F3c1: call-argument accounting only**.
+It requires a new reviewed vendor delta and its own tests/delivery closeout.
+Do not increase the numeric depth/construction limit, disable guards, change
+production dispatch/version policy, or make accepting all 19 exclusions the goal.
+
+### Problem And Candidate Invariant
+
+F2's active-depth and construction-entry ceilings are both 256. Construction
+entries currently accumulate across an entire top-level statement, including
+independent siblings. F3b therefore records 19 explicit resource outcomes despite
+successful normal-text fact comparisons. All ten exclusions in the 117-case group
+are predominantly argument, parameter, decorator or shallow-container breadth.
+The nine visitor exclusions are mixed: several are breadth-heavy, but
+`g2_render_caps` and `g3_header_caps` also contain genuine nested composition.
+These are static structural classifications, not measured per-case quota traces.
+
+At a proven independent sibling collection, capture the already-charged outer
+context `B`. Parse each whole item from that baseline and retain its completed
+estimate `C_i`. Before returning the collection, publish:
+
+```text
+J = max(B, C_1, C_2, ...)
+```
+
+Only the current construction-path estimate may restart at `B` between successful
+independent items. Enclosing composition must continue from **`J`, never `B`**.
+Active depth, reduction guards, cumulative work/allocation/token/checkpoint/
+diagnostic charges, peaks and terminal failures must not be refunded or cleared.
+Speculative alternatives remain one complete item and stay charged across rewind.
+
+This maximum preserves a path bound only if no item adopts an earlier sibling as
+a descendant and no later transformation folds the collection into a chain
+without separate precharges. It does not independently prove the existing
+`4 * depth + 1` composed-node envelope. The implementation must supply a
+path-charging argument covering partial and recovery trees before claiming that
+envelope is preserved; it remains neither measured AST height nor a hard stack,
+RSS or deadline guarantee.
+
+### Narrow Implementation Boundary
+
+Start in concrete `Parser::parse_arguments` in `parser/expression.rs`, where
+positional values and keyword values populate sibling output groups. Keep a
+keyword name, its value, any generator parsing, diagnostics and discarded
+temporary expression inside the same item. The already-parsed callee and all
+enclosing composition remain included in the baseline.
+
+Do **not** add reset semantics or a caller-selectable reset flag to generic
+`parse_list`, `parse_comma_separated_list` or their vector helpers: their arbitrary
+callbacks do not establish AST independence. Parameters, decorators, suite bodies,
+case blocks and other containers require separately audited additions. For any
+later continuation list with an externally parsed first element, retain that
+element's charge in the baseline initially; never infer an earlier baseline by
+subtracting guessed charges.
+
+Preserve `recover_pattern_expr`'s precharged conversion. In particular, a flat OR
+pattern can become a left-deep binary expression during recovery; treating that
+conversion as sibling width would defeat the construction bound.
+
+### Acceptance And Stop Conditions
+
+- Prove baseline ownership, strict nesting, active-depth consistency, whole-item
+  accounting and retained maxima on successful and recovery exits. Error/drop
+  handling must never restore a permissive baseline or make a failed parse resumable.
+- Exercise deepest-first/middle/last arguments; nested sibling scopes; a deep
+  callee with shallow arguments; and a collection followed by attributes, calls,
+  subscripts and binary reductions. Retain both F2 composed-subtree regressions.
+- Exercise discarded invalid keyword names, missing separators/closers, logical
+  re-lex, speculative fallback, and one-shot cancellation at sibling transitions.
+  Preserve the large-OR recovery rejection before folding and zero admitted-AST
+  callbacks for malformed input.
+- Wide input must still reach unchanged work, token, allocation, checkpoint and
+  diagnostic limits. Replace any old width-only resource assertion deliberately,
+  retaining genuine-depth resource and transactional rollback controls.
+- Re-run all 364 normal comparisons and original-byte helper comparisons. Review
+  every changed resource-domain index individually; retain unexplained or remaining
+  exclusions explicitly. Do not promise all 19 will become matches.
+
+Stop implementation if sibling isolation or the partial-tree path proof cannot
+be established. A final AST-depth check alone is too late: failure may already
+need to destroy an excessive tree.
+
+### Provenance And Validation Boundary
+
+Freeze all three existing vendor patches and the 65-source pristine anchors.
+A future implementation should add a **fourth ordered delta** and explicit
+schema/checker support: reverse it first to exact F2 predecessor hashes, then use
+the existing ordered reversals. Track modifications to authored parser `byte.rs`
+as authored-code evolution, never as pristine upstream. Review exact patch
+membership, predecessor/current hashes, notices, source inventory and fingerprints
+together; no dependency, toolchain, manifest-policy or license expansion is needed.
+
+This investigation changed documentation only. No Cargo, new oracle execution or
+consumer build was justified; F3b's tested snapshot does not attest this later
+prose. Read-only source/vendor/Git checks and `feature_cache.py` verification belong
+to its closeout. The observed cache was already clean; no new build cache or owned
+test/debug artifacts were created.
 
 ## Reproduce The Reference Evidence
 

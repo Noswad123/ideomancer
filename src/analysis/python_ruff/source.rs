@@ -1,8 +1,8 @@
 //! Bounded captured-source decoding; no grammar repairs or newline rewriting.
 //!
-//! The caller hashes the original bytes and uses `text` for ALL subsequent byte
-//! ranges (lexer, parser, tokens, literal parts, line indices and Driver source).
-//! Decoded offsets must never index the original Latin-1 bytes.
+//! The caller hashes the original bytes. Strict decoding uses `text` for ALL
+//! subsequent ranges; byte preparation uses `bytes()` in its declared domain.
+//! Decoded UTF-8 offsets must never index the original encoded bytes.
 use super::codecs312::{self, Codec, Resolution};
 use std::borrow::Cow;
 
@@ -67,6 +67,80 @@ pub(super) struct DecodedSource<'a> {
     pub(super) allocation_bytes: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::analysis) enum ByteSourceDomain {
+    OriginalBytes,
+    DecodedUtf8,
+}
+
+#[derive(Debug)]
+pub(super) enum PreparedByteSource<'a> {
+    Original(&'a [u8]),
+    Decoded(DecodedSource<'a>),
+}
+
+impl PreparedByteSource<'_> {
+    /// The sole source view for subsequent ranges, in `domain()` coordinates.
+    pub(super) fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Original(bytes) => bytes,
+            Self::Decoded(source) => source.text.as_bytes(),
+        }
+    }
+
+    pub(super) fn domain(&self) -> ByteSourceDomain {
+        match self {
+            Self::Original(_) => ByteSourceDomain::OriginalBytes,
+            Self::Decoded(_) => ByteSourceDomain::DecodedUtf8,
+        }
+    }
+
+    /// Live owned decoded capacity, not the reservation: zero for raw/borrowed
+    /// views. Excludes original storage and caller-owned cumulative charges.
+    pub(super) fn allocation_bytes(&self) -> usize {
+        match self {
+            Self::Original(_) => 0,
+            Self::Decoded(source) => source.allocation_bytes,
+        }
+    }
+}
+
+/// Select the existing source codec once, without repairing source or newlines.
+/// UTF-8 keeps the exact original bytes, including BOM and malformed comment bytes;
+/// other admitted codecs use strict decoding and decoded UTF-8 range coordinates.
+/// NUL admission remains caller policy, as for `decode`.
+///
+/// The per-file limit and once-only reservation count raw bytes (including BOM)
+/// for UTF-8, decoded bytes otherwise. Non-UTF-8 validation/counting precedes the
+/// reservation and any allocation. Even borrowed views reserve their full length.
+/// `reserve` must reject transactionally; successful reservations belong to the
+/// caller even after later allocation failure/cancellation, with the same explicit
+/// rollback/drop rules as `decode`. `allocation_bytes()` is only live heap capacity,
+/// not the reserved amount. No whole-source UTF-8 validation is performed here.
+pub(super) fn prepare_byte_source<'a>(
+    bytes: &'a [u8],
+    decoded_limit: usize,
+    reserve: &mut impl FnMut(usize) -> Result<(), Error>,
+    cancel: &mut impl FnMut() -> bool,
+) -> Result<PreparedByteSource<'a>, Error> {
+    checkpoint(cancel)?;
+    let bom = bytes.starts_with(b"\xef\xbb\xbf");
+    let view = if bom { &bytes[3..] } else { bytes };
+    let cookie = cookie(view, cancel)?;
+    let encoding = select_encoding(cookie, bom, cancel)?;
+    if encoding == Encoding::Utf8 {
+        if bytes.len() > decoded_limit {
+            return Err(Error::ResourceLimit);
+        }
+        reserve(bytes.len())?;
+        checkpoint(cancel)?;
+        Ok(PreparedByteSource::Original(bytes))
+    } else {
+        decode_selected(view, encoding, false, decoded_limit, reserve, cancel)
+            .map(PreparedByteSource::Decoded)
+    }
+}
+
 /// Decode without retaining a second source tree or exposing raw diagnostics.
 ///
 /// `reserve(decoded_bytes)` is called at most once, after validation/counting and
@@ -103,6 +177,24 @@ pub(super) fn decode<'a>(
     let cookie = cookie(bytes, cancel)?;
     let encoding = select_encoding(cookie, bom, cancel)?;
     let canonical = cookie.map(normal_name);
+    decode_selected(
+        bytes,
+        encoding,
+        cookie.is_some() && canonical != Some(Some(Encoding::Utf8)),
+        decoded_limit,
+        reserve,
+        cancel,
+    )
+}
+
+fn decode_selected<'a>(
+    bytes: &'a [u8],
+    encoding: Encoding,
+    registry_utf8_alias: bool,
+    decoded_limit: usize,
+    reserve: &mut impl FnMut(usize) -> Result<(), Error>,
+    cancel: &mut impl FnMut() -> bool,
+) -> Result<DecodedSource<'a>, Error> {
     if bytes.len() > decoded_limit {
         return Err(Error::ResourceLimit);
     }
@@ -120,7 +212,7 @@ pub(super) fn decode<'a>(
                     }
                     Err(error) => {
                         let offset = start + error.valid_up_to();
-                        let line = if cookie.is_some() && canonical != Some(Some(Encoding::Utf8)) {
+                        let line = if registry_utf8_alias {
                             0
                         } else {
                             physical_line_number(bytes, offset, cancel)?
@@ -388,6 +480,298 @@ mod tests {
 
     fn decoded(bytes: &[u8]) -> Result<DecodedSource<'_>, Error> {
         decode(bytes, 2 * 1024 * 1024, &mut |_| Ok(()), &mut || false)
+    }
+
+    #[test]
+    fn prepared_utf8_keeps_original_malformed_bytes_and_bom() {
+        for bytes in [
+            b"".as_slice(),
+            b"\xef\xbb\xbf",
+            b"# opaque \xff\xc0\x80\nvalue=1\r\n\0",
+            b"\xef\xbb\xbf# coding: utf-8\r\n# \xff\rvalue=1\n",
+            b"# coding: utf8\n# \xff\n",
+        ] {
+            let mut reserved = None;
+            let source = prepare_byte_source(
+                bytes,
+                bytes.len(),
+                &mut |size| {
+                    assert!(reserved.replace(size).is_none());
+                    Ok(())
+                },
+                &mut || false,
+            )
+            .unwrap();
+            assert!(matches!(&source, PreparedByteSource::Original(_)));
+            assert_eq!(source.domain(), ByteSourceDomain::OriginalBytes);
+            assert_eq!(source.bytes(), bytes);
+            assert_eq!(source.bytes().as_ptr(), bytes.as_ptr());
+            assert_eq!(source.allocation_bytes(), 0);
+            assert_eq!(reserved, Some(bytes.len()));
+        }
+    }
+
+    #[test]
+    fn prepared_non_utf8_uses_decoded_offsets_and_capacity() {
+        for (bytes, expected, expansion) in [
+            (
+                b"# coding: latin-1\r\nvalue='\xe9'; next=1\r\0".as_slice(),
+                "# coding: latin-1\r\nvalue='\u{e9}'; next=1\r\0",
+                1,
+            ),
+            (
+                b"# coding: cp1252\nvalue='\x80'; next=1\n",
+                "# coding: cp1252\nvalue='\u{20ac}'; next=1\n",
+                2,
+            ),
+        ] {
+            let needed = bytes.len() + expansion;
+            let mut reserved = None;
+            let source = prepare_byte_source(
+                bytes,
+                needed,
+                &mut |size| {
+                    assert!(reserved.replace(size).is_none());
+                    Ok(())
+                },
+                &mut || false,
+            )
+            .unwrap();
+            assert_eq!(source.domain(), ByteSourceDomain::DecodedUtf8);
+            assert_eq!(source.bytes(), expected.as_bytes());
+            assert_ne!(source.bytes().as_ptr(), bytes.as_ptr());
+            assert_eq!(source.allocation_bytes(), needed);
+            assert_eq!(reserved, Some(needed));
+            let raw_offset = bytes.windows(4).position(|part| part == b"next").unwrap();
+            let offset = expected.find("next").unwrap();
+            assert_eq!(offset, raw_offset + expansion);
+            assert_eq!(&source.bytes()[offset..offset + 4], b"next");
+        }
+    }
+
+    #[test]
+    fn prepared_ascii_payloads_borrow_in_decoded_domain() {
+        for name in ["ascii", "latin-1", "cp1252"] {
+            let bytes = format!("# coding: {name}\r\nvalue=1\r\0").into_bytes();
+            let mut reserved = None;
+            let source = prepare_byte_source(
+                &bytes,
+                bytes.len(),
+                &mut |size| {
+                    assert!(reserved.replace(size).is_none());
+                    Ok(())
+                },
+                &mut || false,
+            )
+            .unwrap();
+            assert!(matches!(
+                &source,
+                PreparedByteSource::Decoded(DecodedSource {
+                    text: Cow::Borrowed(_),
+                    ..
+                })
+            ));
+            assert_eq!(source.domain(), ByteSourceDomain::DecodedUtf8);
+            assert_eq!(source.bytes().as_ptr(), bytes.as_ptr());
+            assert_eq!(source.bytes(), bytes);
+            assert_eq!(source.allocation_bytes(), 0);
+            assert_eq!(reserved, Some(bytes.len()));
+        }
+    }
+
+    #[test]
+    fn prepared_selection_runs_once_before_shared_decode_control() {
+        for bytes in [
+            b"# coding: utf8\n# \xff\n".as_slice(),
+            b"# first\n# coding: cp1252\nvalue='\x80'\n",
+        ] {
+            let mut selection_checks = 0;
+            let mut cancel = || {
+                selection_checks += 1;
+                false
+            };
+            checkpoint(&mut cancel).unwrap();
+            let cookie = cookie(bytes, &mut cancel).unwrap();
+            let encoding = select_encoding(cookie, false, &mut cancel).unwrap();
+            let mut decode_checks = 0;
+            if encoding != Encoding::Utf8 {
+                decode_selected(bytes, encoding, false, 1024, &mut |_| Ok(()), &mut || {
+                    decode_checks += 1;
+                    false
+                })
+                .unwrap();
+            } else {
+                decode_checks = 1;
+            }
+            let mut checks = 0;
+            prepare_byte_source(bytes, 1024, &mut |_| Ok(()), &mut || {
+                checks += 1;
+                false
+            })
+            .unwrap();
+            assert_eq!(checks, selection_checks + decode_checks);
+        }
+    }
+
+    #[test]
+    fn prepared_selection_preserves_cookie_and_error_boundaries() {
+        for (bytes, expected) in [
+            (b"# coding: shift_jis\n".as_slice(), Error::UnsupportedCodec),
+            (b"# coding: not_a_codec\n", Error::UnresolvedCodec),
+            (
+                b"# coding: rot13\n",
+                Error::Syntax {
+                    line: 0,
+                    reason: NON_TEXT_CODEC,
+                },
+            ),
+            (
+                b"# coding: undefined\n",
+                Error::Syntax {
+                    line: 0,
+                    reason: UNDEFINED_CODEC,
+                },
+            ),
+            (
+                b"\xef\xbb\xbf# coding: utf8\n",
+                Error::Syntax {
+                    line: 0,
+                    reason: BOM_CONFLICT,
+                },
+            ),
+            (
+                b"# coding: ascii\n# \xff\n",
+                Error::Syntax {
+                    line: 0,
+                    reason: CODEC_DECODE,
+                },
+            ),
+            (
+                b"# coding: cp1252\n# \x81\n",
+                Error::Syntax {
+                    line: 0,
+                    reason: CODEC_DECODE,
+                },
+            ),
+        ] {
+            assert_eq!(
+                prepare_byte_source(
+                    bytes,
+                    1024,
+                    &mut |_| panic!("invalid reservation"),
+                    &mut || false
+                )
+                .unwrap_err(),
+                expected
+            );
+            assert_eq!(decoded(bytes).unwrap_err(), expected);
+        }
+        for bytes in [
+            b"value=1\n# coding: latin-1\n# \xff\n".as_slice(),
+            b"# first\n# second\n# coding: latin-1\n# \xff\n",
+        ] {
+            let source = prepare_byte_source(bytes, 1024, &mut |_| Ok(()), &mut || false).unwrap();
+            assert_eq!(source.domain(), ByteSourceDomain::OriginalBytes);
+            assert_eq!(source.bytes(), bytes);
+        }
+    }
+
+    #[test]
+    fn prepared_limits_precede_reservation_including_bom_and_expansion() {
+        for (bytes, limit) in [
+            (b"abc".as_slice(), 2),
+            (b"\xef\xbb\xbfabc", 3),
+            (b"# coding: latin-1\n\xff\xff", 21),
+            (b"# coding: cp1252\n\x80\x80", 22),
+        ] {
+            assert_eq!(
+                prepare_byte_source(
+                    bytes,
+                    limit,
+                    &mut |_| panic!("over-limit reservation"),
+                    &mut || false
+                )
+                .unwrap_err(),
+                Error::ResourceLimit
+            );
+        }
+    }
+
+    #[test]
+    fn prepared_rejected_reservation_is_once_only_before_allocation() {
+        for bytes in [
+            b"# \xff\n".as_slice(),
+            b"# coding: ascii\nvalue=1\n",
+            b"# coding: cp1252\nvalue='\x80'\n",
+        ] {
+            let mut calls = 0;
+            assert_eq!(
+                prepare_byte_source(
+                    bytes,
+                    1024,
+                    &mut |_| {
+                        calls += 1;
+                        Err(Error::ResourceLimit)
+                    },
+                    &mut || false,
+                )
+                .unwrap_err(),
+                Error::ResourceLimit
+            );
+            assert_eq!(calls, 1);
+        }
+    }
+
+    #[test]
+    fn prepared_cancellation_preserves_caller_reservation_ownership() {
+        let mut long = b"# coding: cp1252\n".to_vec();
+        long.extend(std::iter::repeat_n(0x80, 2048));
+        for bytes in [b"# \xff\n".as_slice(), b"# coding: ascii\n", &long] {
+            assert_eq!(
+                prepare_byte_source(
+                    bytes,
+                    8192,
+                    &mut |_| panic!("cancelled reservation"),
+                    &mut || true
+                )
+                .unwrap_err(),
+                Error::Cancelled
+            );
+            let charged = std::cell::Cell::new(None);
+            let mut calls = 0;
+            assert_eq!(
+                prepare_byte_source(
+                    bytes,
+                    8192,
+                    &mut |size| {
+                        calls += 1;
+                        charged.set(Some(size));
+                        Ok(())
+                    },
+                    &mut || charged.get().is_some(),
+                )
+                .unwrap_err(),
+                Error::Cancelled
+            );
+            assert_eq!(calls, 1);
+            let expansion = if bytes == long.as_slice() { 4096 } else { 0 };
+            assert_eq!(charged.get(), Some(bytes.len() + expansion));
+        }
+        let mut checks = 0;
+        assert_eq!(
+            prepare_byte_source(
+                &long,
+                8192,
+                &mut |_| panic!("early cancellation"),
+                &mut || {
+                    checks += 1;
+                    checks == 4
+                }
+            )
+            .unwrap_err(),
+            Error::Cancelled
+        );
+        assert_eq!(checks, 4);
     }
 
     #[test]

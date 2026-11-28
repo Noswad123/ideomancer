@@ -23,14 +23,15 @@ local service/network candidate views, or the existing Python agent path.
 
 Production remains `python-static-8-generic-facts` with the trusted Python >=3.12
 helper. The user selected contract-preserving full replacement and authorized
-bounded private F3a captured-byte fact integration via “continue” after an explicit
+bounded private F3b reuse of existing decoders via “continue” after an explicit
 proposal. Start with the
-[current F3a ledger](#f3a-captured-byte-fact-integration) and
+[current F3b ledger](#f3b-prepared-byte-source-and-existing-decoder-reuse) and
 [feasibility ADR](python-native-replacement-feasibility.md); the
 [frontend-5/facts-7 visitor contract](#ruff-visitor-contract-batch-frontend-5--private-facts-7)
 and private G2/G3 closure are unchanged. Earlier results/cleanup receipts remain
 historical, not current-tree validation or cache status. User-reported HEAD is
-`1ef1f0c`: F2 is complete and committed, initially clean; F3a is uncommitted. Earlier
+`ce2ae27f3a`: F3a is user-committed, initially clean/ahead one. All bounded F3b
+implementation/delivery gates passed, including fresh consumer and guarded cleanup. Earlier
 HEAD/uncommitted-work statements below describe their checkpoints.
 
 Explicit `network`/`services` views stay local for one API or callable workflow
@@ -87,7 +88,7 @@ The finite completion ledger is:
 | P1-G1 | Generic expression and ordinary-body coverage: containers/operators/indexing, call-free defaults, conditions, loops and context managers; hidden calls/warnings, owner restoration, spans and one counted walk remain exact. | Implemented and locally validated for the bounded G1 subset below |
 | P1-G2 | Close the generic visitor inventory: remaining statements, targets/writes/imports, arbitrary callees/splats, comprehensions/lambdas/generators, await/yield/walrus, all headers and literal/identifier forms. Every target-version node has a normalization/traversal rule and cross-family oracle cases. | **PRIVATE IMPLEMENTATION COMPLETE/CLOSED** for current admitted Python 3.12 Module-AST lane: closed class/field inventory + full-output/raw-replay coverage, 364 matching positives and completed preservation checkpoint; not complete Python compatibility or G4–G6/cutover |
 | P1-G3 | Preserve every existing discovery/framework side output: decorators, CLI/job/API entry facts, route diagnostics and FastAPI host/prefix/include/mutation metadata, including aliases and literal-retention limits. | **PRIVATE IMPLEMENTATION COMPLETE/CLOSED** for the same admitted lane, including metadata/diagnostic/cap coverage and completed preservation: 108 Ruff (17 opt-in), 685 library (191 ignored), 18 adapter / 8 engine, 165 reference + 3 native; no new framework semantics or G4–G6/cutover approval |
-| P1-G4 | Close grammar/version/encoding/failure differences: original-byte digests, decoding/cookies, physical layout and exact observable parse diagnostics. No unexplained valid-file rejection or invalid-file acceptance in the approved compatibility suite. | Open: all bounded private F3a implementation/delivery gates PASS, including independent consumer and guarded cleanup; exact byte classifications and receipts are in the F3a ledger. F2 receipts historical only; full F3/G4 admission/failure/resource/version equivalence and production migration remain open |
+| P1-G4 | Close grammar/version/encoding/failure differences: original-byte digests, decoding/cookies, physical layout and exact observable parse diagnostics. No unexplained valid-file rejection or invalid-file acceptance in the approved compatibility suite. | Open: all bounded private F3b implementation/delivery gates PASS, including fresh consumer and guarded cleanup; exact receipts in the F3b ledger. F3a receipts are historical; 19 resource cases, full F3/G4 admission/failure/version equivalence and production migration remain open |
 | P1-G5 | Integrate distinct native identity, evidence/snapshots, CLI/library dispatch, workflow revalidation and capabilities. Preserve old-save reading/rendering; rediscovery invalidates stale claims. Native operation must not probe Python. | Pending; public migration design required |
 | P1-G6 | Existing-engine usefulness and operational/cutover acceptance: class/callable/API/network/services views, adapter proofs, saved-source reuse, supported platforms/toolchain/package/resource checks, then explicit replacement approval. | Pending |
 
@@ -1925,7 +1926,212 @@ rebuilding; the pre-documentation receipt does not self-attest these edited byte
 - `scripts/{generate,check,test}_python_codecs312.py`: offline isolated reproduction and profile gates
 - [Development workflow](development-workflow.md), [release boundary](releasing.md), [third-party notices](third-party-notices.md)
 
+#### F3b prepared-byte source and existing decoder reuse
+
+##### Overview
+
+**Current: all bounded private F3b implementation/delivery gates PASS.**
+The user's “continue” authorizes only this bounded next slice: reuse existing
+decoders in the private byte-fact lane, not new codecs, profiles, versions or
+production changes. User-reported HEAD `ce2ae27f3a` contains user-committed F3a;
+the checkout was initially clean/ahead one. F3b is uncommitted and unstaged;
+no commit or push is authorized here. Main's fresh consumer and guarded cleanup
+passed. Target is absent, follow-up `already_clean`, no Cargo afterward. The tested
+snapshot does not attest this later final-receipt prose or an actual Git commit.
+
+Byte policy is now **`python-ruff-private-byte-facts-2`**. Normal
+`python-ruff-private-5-py312-visitor-patterns` / `python-ruff-private-facts-7`
+names remain unchanged; implementation fingerprints change. Production
+`python-static-8-generic-facts`, the selected Python >=3.12 helper, public
+API/schema, default and saved evidence remain unchanged. CPython compatibility
+is Pending. F3a's byte-facts-1, 266-path source, consumer and cleanup receipts
+below are historical, not current authorization, validation or cache state.
+
+##### Architecture
+
+Shared `source.rs::prepare_byte_source` selects the BOM/cookie codec once.
+UTF-8 borrows the exact original bytes, including BOM and malformed ordinary
+comment bytes, without whole-source UTF-8 validation. Admitted non-UTF-8 input
+uses the existing strict ASCII, Latin-1 and 62 ASCII-identity table decoder
+profile (the Latin-1 family table is included in those 62). Validation/counting
+precedes a once-only successful reservation and any allocation. ASCII-only
+payloads may borrow even in the decoded domain. There are no new tables,
+aliases, grammar changes, codecs or native-version claims. Generic
+`source::decode` retains its strict decoding and certification behavior.
+
+One prepared owner encloses the unchanged F2 checked Module parser, token guards,
+type-comment attachment, staged literal views, metadata and shared semantic
+Driver/projection/transactional sink. There is no lexical preflight, AST clone,
+reparse, repaired source or second grammar. The owner drops only after the AST,
+views and consumer are finished. No owned source or parser diagnostic vectors
+escape through outcomes; summaries retain fixed-size counts/statistics.
+
+##### API / Interfaces
+
+- Private `python_ruff::extract_byte_fact_candidates(&[Source])` still returns
+  `Result<ByteCandidateReport<'_>, FrontEndError>` with `report` and `outcomes`;
+  it is not a public API/CLI selector or Evidence producer.
+- `PreparedByteSource::{Original, Decoded}` exposes `bytes()`, `domain()` and
+  live decoded `allocation_bytes()` internally. Capacity is not the cumulative
+  reservation, and borrowing does not imply original-byte coordinates.
+- `ByteSourceDomain::{OriginalBytes, DecodedUtf8}` is attached to
+  `ByteOutcome::{Parsed, Rejected, Failed}`. `NotParsed` contains a static reason.
+  `Parsed` means parser acceptance only: require the report's `AcceptedFacts`
+  status for fact admission. Decoded offsets must never index original bytes.
+- Byte outcomes add **no Python exception certificates or guessed failure lines**,
+  including decoder failures. Generic decoder certificates are not transferred
+  to this lane. Metadata reads only staged checked string-token spellings.
+
+##### Data Flow
+
+1. Validate captured input under unchanged 1 MiB/file and 16 MiB/run bounds;
+   hash original bytes, including BOM/cookies, even after cancellation. Captured
+   `Source.bytes`, not its auxiliary hex spelling, drives preparation and hashing.
+2. Reject raw NUL at the root, then prepare once with shared cookie/BOM selection.
+   Reserve raw UTF-8 length **including BOM**, or strict decoded UTF-8 length,
+   under **2 MiB/file / 32 MiB/run** source limits, including borrowed payloads.
+3. Pass **the same prepared bytes** to parser, tokens, compatibility guards,
+   type comments, literal views, metadata and Driver. Parse once with unchanged
+   F2 defaults; both parser diagnostic channels must be empty before AST use.
+4. Begin the **32 MiB per-file compatibility ledger at prepared length**, then
+   charge guards and staged views against its remainder. Semantic working/output,
+   node/edge/fact budgets remain unchanged and separately accounted.
+5. Consume the validated borrowed AST transactionally, preserving IDs, helper
+   replay order, ownership and redaction. Drop all parser/AST/view borrows before
+   the prepared owner. Successful source reservations remain cumulative even
+   after later allocation, parse or compatibility failure; they are not refunded.
+   A rejected reservation charges nothing. Cancellation stays sticky through
+   finalization; failed/cancelled fact work rolls back to module baselines.
+
+##### Edge Cases
+
+- UTF-8 aliases selected by the shared policy enter the raw byte domain without
+  global validation; this is not a claim of exact CPython alias failure scheduling.
+  BOM conflicts, unknown registry membership, unsupported multibyte/stateful or
+  excluded nonidentity codecs retain their existing selection boundaries.
+- Strict ASCII high bytes and undefined admitted-table positions reject before
+  parsing, without new byte-lane certificates. Legitimate strict transcoding is
+  not malformed-UTF-8 repair; newlines and grammar are not rewritten.
+- F2's default **256 construction-entry quota per top-level statement** is
+  unchanged. The **19 known resource cases remain open non-parity**, not a reason
+  to raise/waive bounds. Cooperative accounting is not a hard RSS/stack/deadline
+  sandbox; parsing and destruction remain uninterruptible.
+- Full failure semantics/precedence, synthesized debug constants, complete
+  type-comment payload semantics, unadmitted codecs, full F3/G4, approved version
+  policy, public integration and production cutover remain open. Source/range
+  debug identity is not semantic equality. No future implementation is authorized.
+
+##### Example usage
+
+Private synthetic test pattern only; not a public backend or independent oracle:
+
+```rust,ignore
+let sources = [Source {
+    path: "unit.py".into(),
+    module: "unit".into(),
+    bytes: b"# coding: cp1252\n@api.get('/\x80')\ndef f(): body()\n".to_vec(),
+    hex: String::new(), // Auxiliary spelling is not the source.
+}];
+let byte = extract_byte_fact_candidates(&sources)?;
+assert_eq!(byte.report.identity.policy, "python-ruff-private-byte-facts-2");
+assert_eq!(byte.report.files[0].status, FactStatus::AcceptedFacts);
+assert!(matches!(byte.outcomes[0], ByteOutcome::Parsed {
+    domain: ByteSourceDomain::DecodedUtf8, ..
+}));
+```
+
+Here `0x80` becomes the existing cp1252 Euro mapping in the prepared UTF-8
+buffer, while the digest still covers original cp1252 bytes. Conversely,
+`b"\xef\xbb\xbf#\xff\ncall()\n"` stays in `OriginalBytes`, BOM and all.
+
+##### Validation receipts — main-owned; all bounded delivery gates PASS
+
+These are main-reported actual results, not checks executed by this docs-only
+editor. No F3b test failures were reported. Fresh consumer and guarded cleanup
+passed after the documentation freeze; these are F3b receipts, not inherited passes.
+
+| Gate | Current F3b receipt |
+| --- | --- |
+| Focused byte-fact / preparation tests | **37 byte-fact ordinary + 8 preparation passed**; the focused byte-fact invocation ignored one opt-in, subsequently passed explicitly. **24 new ordinary** = 14 codec integration + 8 preparation + 2 pipeline budget; 21 retained F3a ordinary also passed focused |
+| Full Rust preservation / API regressions | **794 library passed / 192 ignored**, including all new F3b ordinary and retained F3a/F2/F1 tests; **18 adapter + 8 engine passed**. Ignored tests are not ordinary passes |
+| Explicit reference / native / Ruff oracles | **165 + 3 + 18 = 186 passed**, including known-limit assertions, **not all parity matches**. Private Ruff **218 total = 200 ordinary + 18 opt-ins**, across commands, not one invocation (194 prior + 24 new ordinary) |
+| Normal-text preservation | All **364** positive complete facts/IDs/diagnostics/raw-replay comparisons **passed** |
+| Byte corpus / exact inline domain pins | **345 matches + zero codec exclusions + 19 typed F2-default resource outcomes** out of 364, plus **63 retained original malformed-comment matches = 408 complete byte-positive comparisons**. Exact membership pins passed in the full explicit gate; no pin rerun is pending. Group receipts below |
+| Formatting / all-target product Clippy | Package formatting and all-target Clippy **`--no-deps -- -D warnings` PASS** |
+| Python scripts | **336 discovered: 323 passed / 13 isolation skips**; isolated byte / visitor / codec **23 / 43 / 24 passed**, no skips. Combined lanes cover **336 unique tests**, not 336 discovery-lane passes |
+| Reference / data checks | **PASS:** codec generator `--check` (**70 tables / 62 ASCII-identity / 326 aliases**, license checks); byte (**219 outcomes / 20 debug cases / 53 relationships**); visitor (**111 classes / 108 Module-domain / 147 node-bearing fields / 130 observable-input obligations / 17 structural witnesses / 10 ordering obligations**); Unicode-15 including **190,293 name probes** |
+| Source / vendor integrity | **267 source paths verified**, including `src/analysis/python_ruff/byte_codec_tests.rs`; vendor check **PASS: 89 files / 67 Rust sources / 2,219,373 bytes**. Vendor/scripts/data/manifests/lock/proof contracts unchanged against baseline `ce2ae27` |
+| First read-only review | No material P1/P2 findings; exact domains, reservations and source/AST/view lifetimes reviewed |
+| Independent checkout consumer / tested snapshot | **PASS:** fresh **105-package** consumer lock, one `native_typescript_public_api_offline` test, five contained Ruff crates, `tree_sitter_language` ABI **0.1.5**, source-hash rechecks. Exact snapshot and attestation limits below |
+| Guarded cleanup / retained artifacts | **PASS:** repository matched, **zero blocking processes / zero protected outputs**, normal `debug`/`tmp` only; apply removed **1,393,156,096 estimated allocated bytes (~1.30 GiB)**; target absent, follow-up **`already_clean`**, no Cargo afterward. No owned debug/test artifacts retained |
+| Final read-only review | No material P1/P2 findings or claim mismatch; Git diff whitespace check passed, privacy-term scan empty. Vendor/scripts/data/manifests/lock unchanged against `ce2ae27` |
+
+Actual existing-corpus byte classifications (indices local to each group):
+
+| Group size | Complete fact/ID/diagnostic/raw-replay matches | Codec exclusions | Typed F2-default `ResourceLimit` |
+| --- | ---: | ---: | --- |
+| 117 | 107 | 0 | 10: **18, 36, 37, 40, 79, 80, 81, 82, 84, 110** |
+| 71 | 71 | 0 | 0 |
+| 44 | 44 | 0 | 0 |
+| 112 codec | 112 | 0 | 0 |
+| 20 visitor | 11 | 0 | 9: **3, 4, 7, 10, 12, 13, 17, 18, 19** |
+| **364 total** | **345** | **0** | **19** |
+
+Both resource-index sets are unchanged from F3a and remain explicit non-parity;
+F2's default 256 construction-entry bound was not raised or waived. All **116
+F3a codec exclusions now compare and match using existing codec coverage**, not
+new codecs or closure of all Python encodings. With the retained 63 original
+malformed-comment comparisons, 408 byte positives matched complete outputs.
+Full F3/G4, failure/debug/type-comment/unadmitted-codec semantics, version policy
+and public/production cutover remain open.
+
+**Main-reported fresh F3b consumer receipt:**
+`python3.12 -B scripts/check_checkout_consumer.py --source-dir . --target-dir target --offline`
+passed with the fresh resolution, public-API test, containment, ABI and hash
+results above. Tested SHA-256
+`48e729babe18212e22e5ebf3c593ed251efde2fd1f9d76d96b23433faae9e88a`
+covers **267 paths / 12,146,834 bytes**, explicitly
+`source_snapshot_not_git_commit`. It is **not** an actual Git commit or an
+attestation of these later final-receipt prose bytes. The unique owned consumer
+`TMPDIR` was removed; its cache parent is empty.
+
+Main's guarded `feature_cache.py` preflight matched this repository with zero
+blockers/protected outputs and normal `debug`/`tmp` only. `--apply` removed the
+estimated allocation recorded above; target is absent and follow-up reported
+`already_clean`. **No Cargo ran after cleanup; no Cargo/build/test commands will
+run after these receipt-only edits.** No owned debug/test artifacts were retained;
+existing `.ideomancer/` JS artifacts, global caches and installed binaries were
+untouched. Main's final source/Git/helper verification is read-only, without rebuilding.
+
+This documentation-only update runs no commands, scripts, Cargo, builds or cleanup.
+User-reported HEAD remains `ce2ae27` (F3a committed); F3b remains uncommitted and
+unstaged, no commit/push. All bounded F3b delivery gates passed, **not** full
+F3/G4, resource equivalence, version policy, public integration or cutover. This
+closeout grants **no future implementation authorization**. Final documentation
+is frozen for main's read-only checks.
+
+##### Related files
+
+- `src/analysis/python_ruff.rs`, `src/analysis/python_ruff/{facts,byte_facts}.rs`:
+  private entry, reports, prepared-source budget and shared consumer integration.
+- `src/analysis/python_ruff/{source,codecs312}.rs`, `codecs312/` beneath that
+  directory: shared preparation/strict decoding and unchanged data/notices.
+- `src/analysis/python_ruff/{failures,type_comments,metadata,literals}.rs`:
+  guards, attachments and checked spelling consumers in prepared coordinates.
+- `src/analysis/python_ruff/{byte_codec_tests,byte_fact_tests}.rs`,
+  `src/analysis/python_parity/ruff_facts_batch.rs`: focused controls and passed
+  independent complete-output/raw-replay oracle.
+- `vendor/ruff/crates/ruff_python_parser/src/byte.rs`: unchanged F2 checked parser;
+  [feasibility ADR](python-native-replacement-feasibility.md),
+  [development workflow](development-workflow.md), [release boundary](releasing.md).
+
 #### F3a captured-byte fact integration
+
+**Historical F3a checkpoint in full:** byte-facts-1, 266-path source closure,
+authorization, HEAD/uncommitted observations, all tests, consumer and cleanup
+receipts below describe F3a handoff only. F3a is now user-committed at reported
+HEAD `ce2ae27f3a`. They neither authorize nor validate F3b or attest current cache
+state; use the F3b ledger above for current policy and completed receipts.
 
 ##### Overview
 

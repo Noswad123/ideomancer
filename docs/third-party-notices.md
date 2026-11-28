@@ -39,7 +39,28 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3a provenance and license boundary
+### Current F3b provenance and license boundary
+
+Bounded private F3b reuses existing decoders; no new codec tables, aliases,
+vendor source, scripts/data/manifests, dependencies or license terms are added.
+Main updated the source inventory to **267 paths**, including `byte_codec_tests.rs`;
+vendor closure remains **89 files / 67 Rust sources / 2,219,373 bytes**.
+Retain the existing root MIT, Ruff/RustPython, Unicode and full PSF/codec notices.
+See the [F3b ledger](python-analysis.md#f3b-prepared-byte-source-and-existing-decoder-reuse)
+for **passed** implementation validation and source/vendor integrity checks.
+Fresh consumer and guarded cleanup also **passed**: all bounded F3b implementation/
+delivery gates PASS. Target absent, follow-up `already_clean`, no Cargo afterward.
+The ledger records exact receipts/limits; the snapshot does not attest later
+receipt prose or an actual Git commit. F3b is uncommitted/unstaged, no commit/push.
+F3a's byte-facts-1 / 266-path receipts are historical, not current
+authorization, validation or cache state. No new profile/version, public or
+production change, future implementation, cutover or binary/legal clearance is
+authorized by this bounded reuse slice.
+
+### Historical F3a provenance and license boundary
+
+All policy/source/authorization/validation/cache statements below describe F3a
+handoff only, not current F3b status.
 
 Private byte-to-facts integration changes authored product code only. The
 266-path source closure retains the unchanged F2 vendor snapshot, dependency pins
