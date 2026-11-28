@@ -21,6 +21,9 @@ mod byte_parser_tests;
 
 #[cfg(test)]
 mod byte_argument_tests;
+
+#[cfg(test)]
+mod byte_parameter_tests;
 pub(super) use facts::CandidateReport;
 
 pub(super) fn extract_fact_candidates(

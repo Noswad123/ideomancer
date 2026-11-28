@@ -95,7 +95,13 @@ guidance for coding agents, not an interpretation prompt for analyzed applicatio
 - Vendored Ruff changes: run `python3.12 -B scripts/check_ruff_vendor.py`; review
   immutable pin, checker anchors, provenance, patch reversal, manifests and notices
   together. Never use `cargo fmt --all`: recursive formatting touches path dependencies.
-    Current F3c1 uses schema 4: reverse the fourth argument-construction delta to
+    Current F3c2 uses schema 5: reverse the fifth parameter-construction delta to
+    exact F3c1 hashes/bytes first, then the four older layers. All four old patches,
+    historical maps (including F2 `local_sources.previous_sha256`) and 65 pristine
+    anchors stay frozen. Exact membership/hashes and actual final bounded validation
+    PASS receipts live in the F3c2 ledger, including fresh post-freeze consumer and
+    guarded-cleanup PASS with snapshot limits.
+    Historical F3c1 uses schema 4: reverse the fourth argument-construction delta to
     exact F2 first (including authored `byte.rs`), then the three old layers.
     All old patches and 65 pristine anchors stay frozen. Exact three-file closure,
     hashes, checker/test results and pending final receipts live in the F3c1 ledger.
@@ -154,7 +160,32 @@ evidence, CLI and default are unchanged. The same five local crates, dependency
 pins and Git delivery with `publish = false` remain; F1 extends the reviewed
 vendor patch closure. No public migration is approved.
 
-**Current direction: narrow F3c1 call-argument accounting authorized and implemented
+**Current direction: all bounded private F3c2 implementation/delivery gates PASS.**
+User “continue” authorizes function/lambda parameters only,
+retaining call arguments—not decorators, suites, type parameters or containers.
+User-reported HEAD `39275cf` (`more f3 c1`) contains complete committed F3c1,
+initially clean; new F3c2 is uncommitted/unstaged, no commit/push. Byte policy is
+`python-ruff-private-byte-facts-4`; normal frontend-5/facts-7, production
+`python-static-8-generic-facts` / selected Python >=3.12 helper, public API/schema,
+saved evidence, default and versions remain unchanged. Use the
+[central F3c2 ledger](../../../../docs/python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting)
+for shared `SiblingConstructionScope` / distinct typed guards, API/data flow,
+unchanged 256 bounds/512-byte owner, conditional proof, cases and schema-5 closure.
+Final bounded Rust/API/oracles, exact domain pins, Python/Clippy and source/vendor
+checks passed; actual counts/caveats live centrally. Fresh post-freeze consumer
+and guarded cleanup also passed. Target absent, follow-up `already_clean`, no
+Cargo afterward. Exact receipts/snapshot limits are centralized; the snapshot
+attests neither later receipt prose nor a Git revision. Do not inherit F3c1 PASS.
+Docs are frozen for main's final read-only Python/source, Git and helper checks,
+without rebuilding. No further family/profile/
+production/version work or cutover is authorized. This docs-only task runs no
+commands/scripts/Cargo/builds/tests or cleanup.
+
+**Historical F3c1 handoff follows.** All policy, HEAD/uncommitted, authorization,
+test/consumer/cache and future-work statements below describe that checkpoint
+only, now committed at `39275cf`; they do not validate F3c2 or its cache state.
+
+**At F3c1 handoff: narrow call-argument accounting authorized and implemented
 privately; all bounded implementation/delivery gates PASS.** “Continue” after F3c design approved this slice
 only. User-reported HEAD `cefd157` (message `f3c1`) contains user-committed F3b plus
 design, **not** new accounting; initially clean. Main owns the uncommitted/unstaged

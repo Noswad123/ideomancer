@@ -75,8 +75,8 @@
       "sha256": "3209c0b7fb7257c05b16433728c1e974bac40000fef171b8e9e89f095623c954"
     },
     "README.md": {
-      "bytes": 11008,
-      "sha256": "8aff32e01346a497d44752a87f0fabdcc87a7506066605b6c4aeae986e81b3e2"
+      "bytes": 12812,
+      "sha256": "319ecc9d1716ef87555d0a0caf1102403e76fccc45934a94413a4ac978ddc5a5"
     },
     "crates/ruff_python_ast/Cargo.toml": {
       "bytes": 972,
@@ -195,8 +195,8 @@
       "sha256": "6b9e384120782776c65e67292bf1a851f4e6937b6e14e28e62c477e9af9102e5"
     },
     "crates/ruff_python_parser/src/byte.rs": {
-      "bytes": 19011,
-      "sha256": "34162bcf2c6f5179a38a787c9ce1bd49751dac7b243ababe24644ce01bee7df4"
+      "bytes": 20233,
+      "sha256": "622cb9de46cb660132353cf8be1df708b530bbeae25f2ce23b8347dbc1898de9"
     },
     "crates/ruff_python_parser/src/error.rs": {
       "bytes": 40515,
@@ -255,8 +255,8 @@
       "sha256": "9ed829ddc74180393658a42991ffd067f68f1cd7c2ee4ead29c16477cda2bd5a"
     },
     "crates/ruff_python_parser/src/parser/statement.rs": {
-      "bytes": 149993,
-      "sha256": "5c4d7af4d53ae9e8fa9eb37449e9891d648d65f0838e641f21c2aab8f9be63ca"
+      "bytes": 151817,
+      "sha256": "a702475a346a39fd5c48a4ad6c150d379585b2ae1d612ce31184afc32c37aad5"
     },
     "crates/ruff_python_parser/src/semantic_errors.rs": {
       "bytes": 67809,
@@ -275,8 +275,8 @@
       "sha256": "b9e0b92f7bbd24636ab6a7675e36371370a518f0f471a9b2ac969ee32c449ffe"
     },
     "crates/ruff_python_parser/src/token_source.rs": {
-      "bytes": 20895,
-      "sha256": "b8e6a1445656934916887f2917456d798a137d753df63e9b921e647d19207837"
+      "bytes": 22627,
+      "sha256": "b26e639339d40afc615fa2a98a68cccfe4df2af2a5563208e1bd83a41f41feee"
     },
     "crates/ruff_python_parser/src/typing.rs": {
       "bytes": 3073,
@@ -398,6 +398,10 @@
       "bytes": 185240,
       "sha256": "c4a65d811a5d8bd8d2aca121c75219e6a5f2c00a4b04957278dc02157d9daf45"
     },
+    "patches/parameter-construction-experiment.patch": {
+      "bytes": 8779,
+      "sha256": "5a98d1ccd3823c48037d4770200ba4c7145446a58fde4863ea83a0468f18ec98"
+    },
     "upstream/Cargo.lock": {
       "bytes": 114898,
       "sha256": "ccc843838d16f203d18a3410dd120e72e750a89ee42164145ae9cbf181fb6f47"
@@ -429,11 +433,11 @@
   },
   "local_sources": {
     "crates/ruff_python_parser/src/byte.rs": {
-      "bytes": 19011,
+      "bytes": 20233,
       "license": "MIT",
       "origin": "Ideomancer-authored",
       "previous_sha256": "3ff0ea87b77a23f7a594477007d6c8e180456dca0467dafb7012165b6f635e86",
-      "sha256": "34162bcf2c6f5179a38a787c9ce1bd49751dac7b243ababe24644ce01bee7df4"
+      "sha256": "622cb9de46cb660132353cf8be1df708b530bbeae25f2ce23b8347dbc1898de9"
     },
     "crates/ruff_python_parser/src/lexer/byte.rs": {
       "bytes": 20182,
@@ -441,6 +445,23 @@
       "origin": "Ideomancer-authored",
       "previous_sha256": "d8e617b7bb9401e96263997b99151cfa02e3dd0af1254a384c7569e12d2fec94",
       "sha256": "51e1a17a6f917b099e2f418286a1e9dea1a44630ccb0e2adc9c8a96223c6e40f"
+    }
+  },
+  "parameter_construction_experiment": {
+    "crates/ruff_python_parser/src/byte.rs": {
+      "original_bytes": 19011,
+      "original_sha256": "34162bcf2c6f5179a38a787c9ce1bd49751dac7b243ababe24644ce01bee7df4",
+      "patched_sha256": "622cb9de46cb660132353cf8be1df708b530bbeae25f2ce23b8347dbc1898de9"
+    },
+    "crates/ruff_python_parser/src/parser/statement.rs": {
+      "original_bytes": 149993,
+      "original_sha256": "5c4d7af4d53ae9e8fa9eb37449e9891d648d65f0838e641f21c2aab8f9be63ca",
+      "patched_sha256": "a702475a346a39fd5c48a4ad6c150d379585b2ae1d612ce31184afc32c37aad5"
+    },
+    "crates/ruff_python_parser/src/token_source.rs": {
+      "original_bytes": 20895,
+      "original_sha256": "b8e6a1445656934916887f2917456d798a137d753df63e9b921e647d19207837",
+      "patched_sha256": "b26e639339d40afc615fa2a98a68cccfe4df2af2a5563208e1bd83a41f41feee"
     }
   },
   "policy": {
@@ -723,7 +744,7 @@
       "sha256": "3aef3ac8ac0f1dad4cfa1ccbe1469b2b4a1fcf684f97a985bbe88a0a3d2b0fb3"
     }
   },
-  "schema_version": 4,
+  "schema_version": 5,
   "upstream": {
     "archive_sha256": "e4613ad9fe6f7293510586649aab788e10610ab80fe9dd509ba7ac2364413631",
     "archive_url": "https://codeload.github.com/astral-sh/ruff/tar.gz/87f0feb21a1af67195bebf94d811770393f9f447",

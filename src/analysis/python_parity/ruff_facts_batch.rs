@@ -1436,11 +1436,11 @@ json.dump(traces, sys.stdout, ensure_ascii=True)
         // Freeze reviewed domain membership: newly resource-limiting a positive
         // must fail, rather than silently reducing byte comparison coverage.
         let (codec, resource): (Vec<usize>, &[usize]) = match sources.len() {
-            117 => (vec![], &[36, 110]),
+            117 => (vec![], &[110]),
             71 => (vec![], &[]),
             44 => (vec![], &[]),
             112 => (vec![], &[]),
-            20 => (vec![], &[3, 7, 12, 13, 18, 19]),
+            20 => (vec![], &[3, 12, 13, 18, 19]),
             count => panic!("unreviewed positive oracle group: {count}"),
         };
         assert_eq!(outcodec, codec, "byte codec domain membership");

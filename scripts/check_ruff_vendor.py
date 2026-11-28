@@ -19,9 +19,11 @@ import tomllib
 COMMIT = "87f0feb21a1af67195bebf94d811770393f9f447"
 ARCHIVE_SHA256 = "e4613ad9fe6f7293510586649aab788e10610ab80fe9dd509ba7ac2364413631"
 LOCK_SHA256 = "ccc843838d16f203d18a3410dd120e72e750a89ee42164145ae9cbf181fb6f47"
-PROVENANCE_SHA256 = "e38ecd2d8af999c14b0a8bedfcd3f0122ca05234d1e959577e820314aea4ac26"
+PROVENANCE_SHA256 = "22ead0c38525883dc0a44c3e3097e3085ee5212ca4aa9d97184aac67680958f7"
 ARGUMENT_PATCH_SHA256 = "86adf7b07725e475632949159eeb895eceb7d89d9bc9c1ca5503b624d1c1fc3f"
 ARGUMENT_SOURCE_SHA256 = "34162bcf2c6f5179a38a787c9ce1bd49751dac7b243ababe24644ce01bee7df4"
+PARAMETER_PATCH_SHA256 = "5a98d1ccd3823c48037d4770200ba4c7145446a58fde4863ea83a0468f18ec98"
+PARAMETER_SOURCE_SHA256 = "622cb9de46cb660132353cf8be1df708b530bbeae25f2ce23b8347dbc1898de9"
 PRISTINE_SHA256 = "7e25402b858763700567914d71410161c80128b29605de3cdb29c8f03eafe44b"
 POLICY_PATCH_SHA256 = "e79a66530f58f63371c0423f5f0469ff82f9b0193f57b6ba8672c3c33aa4e90e"
 BYTE_PATCH_SHA256 = "4f4d3a244236a3e730ab805716f23f581483fa6e7a38060b1ea10c344fe5aac5"
@@ -42,6 +44,18 @@ F2_PREDECESSORS = dict(zip(ARGUMENT_FILES, (
     {"bytes": 15510, "sha256": BYTE_PARSER_SOURCE_SHA256},
     {"bytes": 19172, "sha256": "10299d30e835a0ce411bba04f46855a485a65bb16f3ac763312d00d5f6113408"},
     {"bytes": 119294, "sha256": "4448214cf4761208e892005f0c8c542ab00af7e810f498de5c461316387143cc"},
+), strict=True))
+PARAMETER_PATCH = "patches/parameter-construction-experiment.patch"
+PARAMETER_FILES = (
+    BYTE_PARSER_SOURCE,
+    "crates/ruff_python_parser/src/token_source.rs",
+    "crates/ruff_python_parser/src/parser/statement.rs",
+)
+# Exact 39275cf/F3c1 outputs; statement.rs is unchanged since F2.
+F3C1_PREDECESSORS = dict(zip(PARAMETER_FILES, (
+    {"bytes": 19011, "sha256": ARGUMENT_SOURCE_SHA256},
+    {"bytes": 20895, "sha256": "b8e6a1445656934916887f2917456d798a137d753df63e9b921e647d19207837"},
+    {"bytes": 149993, "sha256": "5c4d7af4d53ae9e8fa9eb37449e9891d648d65f0838e641f21c2aab8f9be63ca"},
 ), strict=True))
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_TOTAL_BYTES = 4 * 1024 * 1024
@@ -158,9 +172,9 @@ def parse_provenance(data):
     require(isinstance(value, dict) and set(value) == {
         "schema_version", "upstream", "pristine_sources", "policy", "files",
         "byte_lexer_experiment", "byte_parser_experiment", "local_sources",
-        "argument_construction_experiment",
+        "argument_construction_experiment", "parameter_construction_experiment",
     }, "unknown or missing provenance fields")
-    require(type(value["schema_version"]) is int and value["schema_version"] == 4, "unknown schema version")
+    require(type(value["schema_version"]) is int and value["schema_version"] == 5, "unknown schema version")
     require(value["upstream"] == {
         "repository": "https://github.com/astral-sh/ruff", "tag": "0.12.0",
         "commit": COMMIT,
@@ -181,12 +195,22 @@ def parse_provenance(data):
     require("provenance.json" not in files, "provenance must not inventory itself")
     for group, names in (("policy", POLICY_FILES), ("byte_lexer_experiment", BYTE_LEXER_FILES),
                          ("byte_parser_experiment", BYTE_PARSER_FILES),
-                         ("argument_construction_experiment", ARGUMENT_FILES)):
+                         ("argument_construction_experiment", ARGUMENT_FILES),
+                         ("parameter_construction_experiment", PARAMETER_FILES)):
         require(isinstance(value[group], dict) and set(value[group]) == set(names), f"unexpected {group} files")
-        if group != "argument_construction_experiment":
+        if group not in ("argument_construction_experiment", "parameter_construction_experiment"):
             require(set(names) <= set(pristine), f"non-upstream {group} files")
         for name in names:
             require(name in files, f"missing {group} inventory: {name}")
+            if group == "parameter_construction_experiment":
+                require(value[group][name] == {
+                    "original_bytes": F3C1_PREDECESSORS[name]["bytes"],
+                    "original_sha256": F3C1_PREDECESSORS[name]["sha256"],
+                    "patched_sha256": files[name]["sha256"],
+                }, f"{group} hash mapping changed: {name}")
+                require(type(value[group][name]["original_bytes"]) is int,
+                        f"{group} predecessor size changed: {name}")
+                continue
             original = (F2_PREDECESSORS[name]["sha256"] if group == "argument_construction_experiment"
                         else pristine[name]["sha256"])
             patched = files[name]["sha256"]
@@ -199,6 +223,10 @@ def parse_provenance(data):
                     original = POLICY_OUTPUT_SHA256[name]
                 if name in F2_PREDECESSORS:
                     patched = F2_PREDECESSORS[name]["sha256"]
+                elif name in F3C1_PREDECESSORS:
+                    patched = F3C1_PREDECESSORS[name]["sha256"]
+            elif group == "argument_construction_experiment" and name in F3C1_PREDECESSORS:
+                patched = F3C1_PREDECESSORS[name]["sha256"]
             require(value[group][name] == {
                 "original_sha256": original,
                 "patched_sha256": patched,
@@ -207,7 +235,7 @@ def parse_provenance(data):
     require(isinstance(local, dict) and set(local) == {BYTE_SOURCE, BYTE_PARSER_SOURCE}, "unexpected local source files")
     require(set(local).isdisjoint(pristine), "local source claimed as upstream pristine")
     for name, expected in ((BYTE_SOURCE, BYTE_SOURCE_SHA256),
-                           (BYTE_PARSER_SOURCE, ARGUMENT_SOURCE_SHA256)):
+                           (BYTE_PARSER_SOURCE, PARAMETER_SOURCE_SHA256)):
         require(name in files, f"missing local source inventory: {name}")
         metadata = {**files[name], "origin": "Ideomancer-authored", "license": "MIT"}
         if name == BYTE_SOURCE:
@@ -222,9 +250,10 @@ def parse_provenance(data):
     for name, expected in (("patches/ast-only-policy.patch", POLICY_PATCH_SHA256),
                            ("patches/byte-lexer-experiment.patch", BYTE_PATCH_SHA256),
                            ("patches/byte-parser-experiment.patch", BYTE_PARSER_PATCH_SHA256),
-                           (ARGUMENT_PATCH, ARGUMENT_PATCH_SHA256)):
+                           (ARGUMENT_PATCH, ARGUMENT_PATCH_SHA256),
+                           (PARAMETER_PATCH, PARAMETER_PATCH_SHA256)):
         require(name in files and files[name]["sha256"] == expected, f"reviewed patch hash changed: {name}")
-    require(len(files) == 89, "unexpected reviewed file count")
+    require(len(files) == 90, "unexpected reviewed file count")
     # Pin the whole reviewed inventory, not hashes supplied by a mutable sidecar.
     require(digest(data) == PROVENANCE_SHA256, "reviewed provenance digest changed")
     return value
@@ -436,6 +465,23 @@ def reverse_argument_patch(patch, sources, mappings):
     return intermediate
 
 
+def reverse_parameter_patch(patch, sources, mappings):
+    """Remove only F3c2, including authored evolution, before the frozen layers."""
+    require(set(sources) == set(mappings) == set(PARAMETER_FILES), "unexpected parameter source files")
+    for name, content in sources.items():
+        require(set(mappings[name]) == {"original_bytes", "original_sha256", "patched_sha256"},
+                f"parameter F3c1 mapping mismatch: {name}")
+        require(digest(content) == mappings[name]["patched_sha256"], f"parameter output source mismatch: {name}")
+        require(type(mappings[name]["original_bytes"]) is int and {
+            "bytes": mappings[name]["original_bytes"], "sha256": mappings[name]["original_sha256"],
+        } == F3C1_PREDECESSORS[name], f"parameter F3c1 mapping mismatch: {name}")
+    intermediate = reverse_policy_patch(patch, sources)
+    for name, content in intermediate.items():
+        require({"bytes": len(content), "sha256": digest(content)} == F3C1_PREDECESSORS[name],
+                f"parameter F3c1 predecessor mismatch: {name}")
+    return intermediate
+
+
 def check_vendor(root):
     root = Path(root)
     require(not root.is_symlink() and not root.parent.is_symlink(), "symlink vendor boundary")
@@ -447,11 +493,16 @@ def check_vendor(root):
     files = {**provenance["files"], "provenance.json": {"bytes": len(data), "sha256": digest(data)}}
     validate_inventory(root, files)
     pristine = provenance["pristine_sources"]
+    f3c1 = reverse_parameter_patch(
+        (root / PARAMETER_PATCH).read_bytes().decode("utf-8"),
+        {name: (root / name).read_bytes() for name in PARAMETER_FILES},
+        provenance["parameter_construction_experiment"])
     f2 = reverse_argument_patch(
         (root / ARGUMENT_PATCH).read_bytes().decode("utf-8"),
-        {name: (root / name).read_bytes() for name in ARGUMENT_FILES},
+        {name: f3c1[name] if name in f3c1 else (root / name).read_bytes() for name in ARGUMENT_FILES},
         provenance["argument_construction_experiment"])
-    parser_patched = {name: f2[name] if name in f2 else (root / name).read_bytes()
+    restored = {**f3c1, **f2}
+    parser_patched = {name: restored[name] if name in restored else (root / name).read_bytes()
                       for name in BYTE_PARSER_FILES}
     originals = reverse_parser_patch(
         (root / "patches/byte-parser-experiment.patch").read_bytes().decode("utf-8"),

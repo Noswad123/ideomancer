@@ -278,13 +278,8 @@ fn f3c1_generator_head_and_clauses_continue_charging_one_argument() {
 }
 
 #[test]
-fn f3c1_parameters_decorators_suites_and_general_containers_do_not_fork() {
-    let parameters = (0..40)
-        .map(|i| format!("p{i}=child()"))
-        .collect::<Vec<_>>()
-        .join(",");
+fn f3c2_decorators_suites_and_general_containers_still_do_not_fork() {
     for source in [
-        format!("def function({parameters}):pass\n"),
         format!("{}def function():pass\n", "@decorate\n".repeat(40)),
         format!("if ready:\n{}", "    child()\n".repeat(40)),
         format!("x=[{}]\n", vec!["child()"; 40].join(",")),

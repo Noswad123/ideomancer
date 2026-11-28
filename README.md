@@ -178,7 +178,27 @@ modes/constructors; the AST-only predicate adds class-first and later-sequence
 child admission, not singleton-first admission. The independent
 missing-separator controls pass in both modes/constructors, not by weakening tests.
 
-**Current: all bounded private F3c1 implementation/delivery gates PASS.**
+**Current: all bounded private F3c2 implementation/delivery gates PASS.**
+Call arguments are retained alongside function/lambda parameters; decorators,
+suites, type parameters and containers are not enabled. Byte policy is
+`python-ruff-private-byte-facts-4`; normal frontend-5/facts-7, production
+`python-static-8-generic-facts` / selected Python >=3.12 helper, public API/schema,
+saved evidence, versions and default are unchanged. User-reported HEAD `39275cf`
+(`more f3 c1`) contains complete user-committed F3c1, initially clean; F3c2 is
+uncommitted/unstaged, no commit/push. The [central F3c2 ledger](docs/python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting)
+owns typed-scope API/data flow, conditional proof, schema-5 provenance and actual
+final Rust/API/oracle, domain-pin, Python/Clippy and source/vendor PASS receipts.
+Fresh post-freeze consumer and guarded cleanup also passed; target absent,
+follow-up `already_clean`, no Cargo afterward. Exact receipts and snapshot limits
+are centralized; the snapshot attests neither later receipt prose nor a Git revision.
+Docs are frozen for main's final read-only checks, without rebuilding. No further
+family/profile/production/version work or cutover is authorized.
+
+**Historical F3c1 handoff follows.** Policy, HEAD/uncommitted, authorization,
+validation and cache statements below describe that checkpoint only; F3c1 is now
+user-committed at `39275cf`. No old PASS or absent-target receipt validates F3c2.
+
+**At F3c1 handoff: all bounded private implementation/delivery gates PASS.**
 Byte policy is `python-ruff-private-byte-facts-3`; normal
 frontend-5/facts-7 and production `python-static-8-generic-facts` / selected
 Python >=3.12 helper, API/schema, saved evidence, versions and default remain.

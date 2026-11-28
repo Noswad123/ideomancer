@@ -23,7 +23,7 @@ or that a whole application is understood. There are no promised dates.
 | I2 | Read-only facts and validated class-model augmentation | Synthetic integration and a bounded real-source explicit-configuration slice accepted | Preserve immutability, identity checks and provenance; broader framework/runtime interpretation remains separate |
 | I3 | Harden and release the consumable engine | **Next: release and history review** | An approved immutable release works as an upstream or mirrored dependency |
 | P0 | Shared parser backend and native JS/TS Tree-sitter migration | Scoped source/facts, rendered-diagram usefulness and external explicit-configuration boundary accepted; release gates separate | Preserve fact/proof/output contracts; no Node discovery prerequisite; package/consumer checks and supported-platform release validation |
-| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; **all bounded private F3c1 implementation/delivery gates PASS**, including fresh consumer/guarded cleanup; production helper retained | [F3c1 ledger](docs/python-analysis.md#f3c1-narrow-call-argument-construction-accounting): conditional proof, final exact domain pins, completed receipts and snapshot limits; full F3/G4, version policy and G5/G6/cutover remain open; no further implementation authorized |
+| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; **all bounded private F3c2 implementation/delivery gates PASS**, including fresh consumer/guarded cleanup; production helper retained | [F3c2 ledger](docs/python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting): actual final receipts/domain pins and snapshot limits; full F3/G4, version policy and G5/G6/cutover remain open; no further family/profile/production/version work authorized |
 | P2 | Rust Tree-sitter backend and language facts | Next parser milestone; Rust analysis not implemented | Model Rust structs, enums, traits, impls, functions and modules honestly; no build scripts or macro execution |
 | I4 | Broader language/model capabilities | Later | Independent use cases justify each extension without weakening the boundary |
 
@@ -38,7 +38,27 @@ Node/Chromium tooling independently of JS/TS discovery.
 
 ### Parser Acceptance
 
-**Current F3c1 checkpoint:** “continue” after F3c design authorized narrow private
+**Current F3c2 checkpoint:** user “continue” approves only narrow function/lambda
+parameters, retaining call arguments—not decorators, suites, type parameters or
+containers. User-reported HEAD `39275cf` (`more f3 c1`) contains complete committed
+F3c1, initially clean. New F3c2 is uncommitted/unstaged, no commit/push.
+Byte policy is `python-ruff-private-byte-facts-4`; normal frontend-5/facts-7 and
+production helper/Python >=3.12, public API/schema/evidence/default/versions remain.
+The [central F3c2 ledger](docs/python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting)
+owns typed scopes, conditional proof, schema-5 closure and actual final bounded
+Rust/API/oracle, domain-pin, Python/Clippy and source/vendor PASS receipts.
+Fresh post-freeze consumer and guarded cleanup also passed; target absent,
+follow-up `already_clean`, no Cargo afterward. Exact receipts/snapshot limits are
+centralized; no later-prose/Git-revision attestation is implied. Docs are frozen
+for main's final read-only checks, without rebuilding.
+Full F3/G4 and cutover remain open; no further family/profile/
+production/version work is authorized.
+
+**Historical F3c1 handoff follows:** all HEAD, authorization, policy, test/consumer/
+cache and future-work statements below describe that checkpoint only. F3c1 is now
+committed at `39275cf`; its PASS and absent-target receipts do not validate F3c2.
+
+**At F3c1 checkpoint:** “continue” after F3c design authorized narrow private
 call-argument accounting; all bounded implementation/delivery gates PASS. User-reported HEAD
 `cefd157` (message `f3c1`) contains user-committed F3b plus design, **not** new
 accounting; initially clean. Main owns the uncommitted/unstaged implementation,

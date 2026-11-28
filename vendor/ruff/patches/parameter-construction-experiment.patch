@@ -1,0 +1,179 @@
+--- a/crates/ruff_python_parser/src/byte.rs
++++ b/crates/ruff_python_parser/src/byte.rs
+@@ -64,4 +64,5 @@
+-    /// Only whole call arguments fork from a shared baseline and join their maximum;
+-    /// other regions accumulate per top-level statement, including nested suites
+-    /// and speculative alternatives within an item. This is not measured AST height:
+-    /// fixed wrapper groups give a composed-node envelope of `4 * parser_depth + 1`.
++    /// Only whole sibling call arguments and function/lambda parameters fork from
++    /// a shared baseline and join their maximum; other regions accumulate per
++    /// top-level statement, including nested suites and speculative alternatives
++    /// within an item. This is not measured AST height: conditional on the existing
++    /// four-wrappers-per-entry bound, the envelope is `4 * parser_depth + 1`.
+@@ -176,2 +177,2 @@
+-    argument_scope_next: usize,
+-    argument_scope_top: usize,
++    sibling_scope_next: usize,
++    sibling_scope_top: usize,
+@@ -187 +188 @@
+-// The fixed owner precharge includes the Rc strong/weak counters. Per-argument
++// The fixed owner precharge includes the Rc strong/weak counters. Per-item
+@@ -267,0 +269,8 @@
++        Ok(ArgumentConstructionScope(self.begin_sibling_construction()?))
++    }
++
++    pub(crate) fn begin_parameter_construction(&self) -> PResult<ParameterConstructionScope> {
++        Ok(ParameterConstructionScope(self.begin_sibling_construction()?))
++    }
++
++    fn begin_sibling_construction(&self) -> PResult<SiblingConstructionScope> {
+@@ -271,4 +280,4 @@
+-            id = state.argument_scope_next.checked_add(1)?;
+-            parent = state.argument_scope_top;
+-            state.argument_scope_next = id;
+-            state.argument_scope_top = id;
++            id = state.sibling_scope_next.checked_add(1)?;
++            parent = state.sibling_scope_top;
++            state.sibling_scope_next = id;
++            state.sibling_scope_top = id;
+@@ -278 +287 @@
+-        Ok(ArgumentConstructionScope {
++        Ok(SiblingConstructionScope {
+@@ -288 +297 @@
+-            if state.argument_scope_top != 0 { return None; }
++            if state.sibling_scope_top != 0 { return None; }
+@@ -297 +306,29 @@
+-/// A non-cloneable, session-owned fork/join for concrete whole call arguments only.
++/// Closed, non-cloneable whole-call-argument scope; not a general list reset.
++#[derive(Debug)]
++pub(crate) struct ArgumentConstructionScope(SiblingConstructionScope);
++
++impl ArgumentConstructionScope {
++    pub(crate) fn next_argument(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.next_sibling(budget)
++    }
++
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.finish(budget)
++    }
++}
++
++/// Closed, non-cloneable whole-function/lambda-parameter scope.
++#[derive(Debug)]
++pub(crate) struct ParameterConstructionScope(SiblingConstructionScope);
++
++impl ParameterConstructionScope {
++    pub(crate) fn next_parameter(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.next_sibling(budget)
++    }
++
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.finish(budget)
++    }
++}
++
++/// Private engine shared only by the two closed whole-item scope families above.
+@@ -300 +337 @@
+-pub(crate) struct ArgumentConstructionScope {
++struct SiblingConstructionScope {
+@@ -310,2 +347,2 @@
+-impl ArgumentConstructionScope {
+-    pub(crate) fn next_argument(&mut self, budget: &ParserBudget) -> PResult<()> {
++impl SiblingConstructionScope {
++    fn next_sibling(&mut self, budget: &ParserBudget) -> PResult<()> {
+@@ -314 +351 @@
+-            if !owned || state.argument_scope_top != self.id
++            if !owned || state.sibling_scope_top != self.id
+@@ -329 +366 @@
+-    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++    fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+@@ -332 +369 @@
+-            if !owned || state.argument_scope_top != self.id || state.depth != self.depth {
++            if !owned || state.sibling_scope_top != self.id || state.depth != self.depth {
+@@ -336 +373 @@
+-            state.argument_scope_top = self.parent;
++            state.sibling_scope_top = self.parent;
+@@ -344 +381 @@
+-impl Drop for ArgumentConstructionScope {
++impl Drop for SiblingConstructionScope {
+@@ -351,2 +388,2 @@
+-        if state.argument_scope_top == self.id && state.depth == self.depth {
+-            state.argument_scope_top = self.parent;
++        if state.sibling_scope_top == self.id && state.depth == self.depth {
++            state.sibling_scope_top = self.parent;
+--- a/crates/ruff_python_parser/src/token_source.rs
++++ b/crates/ruff_python_parser/src/token_source.rs
+@@ -4 +4 @@
+-use crate::byte::{ArgumentConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
++use crate::byte::{ArgumentConstructionScope, ParameterConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
+@@ -351,0 +352,40 @@
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.finish(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn begin_parameter_construction(&mut self) -> PResult<Option<ParameterConstructionScope>> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.begin_parameter_construction() {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    pub(crate) fn next_parameter_construction(&mut self, scope: &mut ParameterConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                // Source cancellation and sticky budget failure precede any decrease.
++                lexer.parser_work(0)?;
++                if scope.next_parameter(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn finish_parameter_construction(&mut self, scope: &mut ParameterConstructionScope) -> PResult<()> {
+--- a/crates/ruff_python_parser/src/parser/statement.rs
++++ b/crates/ruff_python_parser/src/parser/statement.rs
+@@ -3259,0 +3260,15 @@
++        // Begin at this frame's depth D, retaining the enclosing/cached prefix and
++        // Parameters wrapper. The first callback at D+1 captures B only after the
++        // comma helper's guard is charged. Each WHOLE callback starts from B:
++        // annotation plus default, star/slash bookkeeping, recovery, speculation
++        // and discarded/overwritten repeated vararg/kwarg all remain one item.
++        // posonlyargs/args/vararg/kwonlyargs/kwarg are independent siblings; slash
++        // only swaps sibling vectors, never adopts them. Annotation and default
++        // charges conservatively sum even though their AST children are siblings.
++        // The retained-path bound is max(current, every active saved maximum),
++        // including nested lambda-parameter and call-argument scopes on one LIFO
++        // owner stack. Conditional on the existing four-wrappers-per-entry bound,
++        // this preserves 4 * parser_depth + 1, not measured height/stack/RSS/time.
++        // Closed family: only whole call arguments and function/lambda parameters;
++        // no generic-list reset or future family expansion is authorized here.
++        let mut construction_scope = self.tokens.begin_parameter_construction()?;
+@@ -3260,0 +3276,5 @@
++            if let Some(scope) = &mut construction_scope {
++                // Even separator-only callbacks keep all work/diagnostic charges.
++                // A failed callback unwinds through maximum-only Drop, not B.
++                parser.tokens.next_parameter_construction(scope)?;
++            }
+@@ -3495,0 +3516,5 @@
++        // Join at D before diagnostics/closer and any return annotation or body;
++        // all enclosing continuation must retain the maximum, never baseline B.
++        if let Some(scope) = &mut construction_scope {
++            self.tokens.finish_parameter_construction(scope)?;
++        }

@@ -61,10 +61,11 @@ pub struct ByteParseLimits {
     pub lexer: ByteLexerLimits,
     pub parser_work: usize,
     /// Active grammar/reduction depth AND conservative construction-path entries.
-    /// Only whole call arguments fork from a shared baseline and join their maximum;
-    /// other regions accumulate per top-level statement, including nested suites
-    /// and speculative alternatives within an item. This is not measured AST height:
-    /// fixed wrapper groups give a composed-node envelope of `4 * parser_depth + 1`.
+    /// Only whole sibling call arguments and function/lambda parameters fork from
+    /// a shared baseline and join their maximum; other regions accumulate per
+    /// top-level statement, including nested suites and speculative alternatives
+    /// within an item. This is not measured AST height: conditional on the existing
+    /// four-wrappers-per-entry bound, the envelope is `4 * parser_depth + 1`.
     pub parser_depth: usize,
     pub parser_diagnostics: usize,
     /// Conservative cumulative charges, not live AST residency.
@@ -173,8 +174,8 @@ struct BudgetState {
     stats: ParserStats,
     depth: usize,
     construction_entries: usize,
-    argument_scope_next: usize,
-    argument_scope_top: usize,
+    sibling_scope_next: usize,
+    sibling_scope_top: usize,
     failed: bool,
 }
 
@@ -184,7 +185,7 @@ struct Budget {
     state: Cell<BudgetState>,
 }
 
-// The fixed owner precharge includes the Rc strong/weak counters. Per-argument
+// The fixed owner precharge includes the Rc strong/weak counters. Per-item
 // scopes only clone that owner and keep fixed-size bookkeeping on the stack.
 const _: () = assert!(std::mem::size_of::<Budget>() + 2 * std::mem::size_of::<usize>() <= 512);
 
@@ -265,17 +266,25 @@ impl ParserBudget {
     }
 
     pub(crate) fn begin_argument_construction(&self) -> PResult<ArgumentConstructionScope> {
+        Ok(ArgumentConstructionScope(self.begin_sibling_construction()?))
+    }
+
+    pub(crate) fn begin_parameter_construction(&self) -> PResult<ParameterConstructionScope> {
+        Ok(ParameterConstructionScope(self.begin_sibling_construction()?))
+    }
+
+    fn begin_sibling_construction(&self) -> PResult<SiblingConstructionScope> {
         let mut id = 0;
         let mut parent = 0;
         self.update(|state, _| {
-            id = state.argument_scope_next.checked_add(1)?;
-            parent = state.argument_scope_top;
-            state.argument_scope_next = id;
-            state.argument_scope_top = id;
+            id = state.sibling_scope_next.checked_add(1)?;
+            parent = state.sibling_scope_top;
+            state.sibling_scope_next = id;
+            state.sibling_scope_top = id;
             Some(())
         })?;
         let state = self.0.state.get();
-        Ok(ArgumentConstructionScope {
+        Ok(SiblingConstructionScope {
             budget: self.clone(), id, parent, depth: state.depth,
             baseline: None, maximum: state.construction_entries, active: true,
         })
@@ -285,7 +294,7 @@ impl ParserBudget {
     /// Preserve the still-active module frames and every cumulative quota/stat.
     pub(crate) fn finish_top_level_statement(&self) -> PResult<()> {
         self.update(|state, _| {
-            if state.argument_scope_top != 0 { return None; }
+            if state.sibling_scope_top != 0 { return None; }
             state.construction_entries = state.depth;
             Some(())
         })
@@ -294,10 +303,38 @@ impl ParserBudget {
     pub(crate) fn stats(&self) -> ParserStats { self.0.state.get().stats }
 }
 
-/// A non-cloneable, session-owned fork/join for concrete whole call arguments only.
+/// Closed, non-cloneable whole-call-argument scope; not a general list reset.
+#[derive(Debug)]
+pub(crate) struct ArgumentConstructionScope(SiblingConstructionScope);
+
+impl ArgumentConstructionScope {
+    pub(crate) fn next_argument(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.next_sibling(budget)
+    }
+
+    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.finish(budget)
+    }
+}
+
+/// Closed, non-cloneable whole-function/lambda-parameter scope.
+#[derive(Debug)]
+pub(crate) struct ParameterConstructionScope(SiblingConstructionScope);
+
+impl ParameterConstructionScope {
+    pub(crate) fn next_parameter(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.next_sibling(budget)
+    }
+
+    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.finish(budget)
+    }
+}
+
+/// Private engine shared only by the two closed whole-item scope families above.
 /// No checkpoint owns this state; speculation inside an item remains charged.
 #[derive(Debug)]
-pub(crate) struct ArgumentConstructionScope {
+struct SiblingConstructionScope {
     budget: ParserBudget,
     id: usize,
     parent: usize,
@@ -307,11 +344,11 @@ pub(crate) struct ArgumentConstructionScope {
     active: bool,
 }
 
-impl ArgumentConstructionScope {
-    pub(crate) fn next_argument(&mut self, budget: &ParserBudget) -> PResult<()> {
+impl SiblingConstructionScope {
+    fn next_sibling(&mut self, budget: &ParserBudget) -> PResult<()> {
         let owned = self.active && Rc::ptr_eq(&self.budget.0, &budget.0);
         budget.update(|state, _| {
-            if !owned || state.argument_scope_top != self.id
+            if !owned || state.sibling_scope_top != self.id
                 || self.depth.checked_add(1) != Some(state.depth) {
                 return None;
             }
@@ -326,14 +363,14 @@ impl ArgumentConstructionScope {
         })
     }
 
-    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+    fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
         let owned = self.active && Rc::ptr_eq(&self.budget.0, &budget.0);
         budget.update(|state, _| {
-            if !owned || state.argument_scope_top != self.id || state.depth != self.depth {
+            if !owned || state.sibling_scope_top != self.id || state.depth != self.depth {
                 return None;
             }
             state.construction_entries = state.construction_entries.max(self.maximum);
-            state.argument_scope_top = self.parent;
+            state.sibling_scope_top = self.parent;
             Some(())
         })?;
         self.active = false;
@@ -341,15 +378,15 @@ impl ArgumentConstructionScope {
     }
 }
 
-impl Drop for ArgumentConstructionScope {
+impl Drop for SiblingConstructionScope {
     fn drop(&mut self) {
         if !self.active { return; }
         // Unwind cannot poll source control or resume parsing. Even terminal failure
         // must retain every completed sibling's maximum, never a permissive baseline.
         let mut state = self.budget.0.state.get();
         state.construction_entries = state.construction_entries.max(self.maximum);
-        if state.argument_scope_top == self.id && state.depth == self.depth {
-            state.argument_scope_top = self.parent;
+        if state.sibling_scope_top == self.id && state.depth == self.depth {
+            state.sibling_scope_top = self.parent;
         } else {
             state.failed = true;
         }

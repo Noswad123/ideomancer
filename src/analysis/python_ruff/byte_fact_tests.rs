@@ -158,7 +158,7 @@ fn f3a_identity_is_separate_from_unchanged_text_policy() {
     let text = extract_fact_candidates(&sources).unwrap();
     assert_eq!(
         byte.report.identity.policy,
-        "python-ruff-private-byte-facts-3"
+        "python-ruff-private-byte-facts-4"
     );
     assert_eq!(text.identity.policy, "python-ruff-private-facts-7");
     assert_ne!(byte.report.identity.sha256, text.identity.sha256);
@@ -746,6 +746,32 @@ fn f3c1_wide_original_byte_facts_match_trusted_helper() {
         source(call.as_bytes()),
         source(&[b"#\xff\r\n".as_slice(), call.as_bytes()].concat()),
         source(&[b"# coding: cp1252\r\n#\xe9\r\n".as_slice(), call.as_bytes()].concat()),
+    ];
+    super::ruff_facts_batch::assert_byte_oracle_sources(cases.into());
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires explicitly selected trusted Python 3.12; wide parameter original-byte facts and raw replay"]
+fn f3c2_wide_parameter_original_byte_facts_match_trusted_helper() {
+    let simple = (0..300)
+        .map(|index| format!("p{index}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let defaults = (0..129)
+        .map(|index| format!("p{index}=child()"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let cases = [
+        source(format!("def wide({simple}): body()\n").as_bytes()),
+        source(format!("x=lambda {defaults}: body()\n").as_bytes()),
+        source(
+            &[
+                b"# coding: cp1252\r\n#\xe9\r\n".as_slice(),
+                format!("def wide({defaults}): body()\r\n").as_bytes(),
+            ]
+            .concat(),
+        ),
     ];
     super::ruff_facts_batch::assert_byte_oracle_sources(cases.into());
 }

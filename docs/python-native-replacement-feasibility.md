@@ -6,7 +6,30 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current: F3c1 narrow call-argument accounting authorized and implemented
+**Current: all bounded private F3c2 implementation/delivery gates PASS.**
+User “continue” approves function/lambda parameters only,
+retaining call arguments—not decorators, suites, type parameters or containers.
+User-reported HEAD `39275cf` (`more f3 c1`) contains complete user-committed F3c1,
+initially clean; new F3c2 is uncommitted/unstaged, no commit/push. Byte policy is
+`python-ruff-private-byte-facts-4`; normal frontend-5/facts-7, production
+`python-static-8-generic-facts` / selected Python >=3.12 helper, public API/schema,
+saved evidence, default and versions remain unchanged. The
+[central F3c2 ledger](python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting)
+owns shared-engine/distinct-typed-scope interfaces, data flow, conditional proof,
+schema-5 provenance and actual final Rust/API/oracle, domain-pin, Python/Clippy and
+source/vendor PASS receipts, plus fresh post-freeze consumer and guarded-cleanup
+PASS. Target absent, follow-up `already_clean`, no Cargo afterward. Exact receipts
+and snapshot limits are centralized; the snapshot attests neither later receipt
+prose nor a Git revision. Docs are frozen for final read-only checks, without
+rebuilding. Full F3/G4, immutable-profile policy and production cutover remain open;
+no further family/profile/production/version work is authorized.
+
+**Historical F3c1 handoff follows.** Its HEAD, authorization, byte-facts-3,
+test/consumer/cache and future-work statements describe that checkpoint only.
+Complete F3c1 is now committed at `39275cf`; no old PASS or absent-target receipt
+validates F3c2.
+
+**At F3c1 handoff: narrow call-argument accounting authorized and implemented
 privately; all bounded implementation/delivery gates PASS.** User “continue” after F3c design approved this
 slice only. User-reported HEAD `cefd157` (message `f3c1`) contains user-committed
 F3b plus design, **not** the new accounting implementation; initially clean.
@@ -66,7 +89,8 @@ automatic fallback, a default switch or a narrower production contract. Existing
 frontend-5/facts-7 policies are preserved. Production remains
 `python-static-8-generic-facts` with the explicitly selected Python >=3.12 helper.
 F1, bounded private F2 parser/source/debug, F3a facts, bounded F3b existing-decoder
-reuse and narrow F3c1 call-argument accounting are authorized;
+reuse, narrow F3c1 call-argument accounting and narrow F3c2 function/lambda
+parameter accounting are authorized;
 version/product policy still requires separate approval. The historical
 actual pre-F1 HEAD is `fdf4e58` (facts-6 commit, initially clean/ahead one), not the
 `523cd7b` checkpoint. F1 changes were then uncommitted and unstaged; they are now
@@ -431,7 +455,19 @@ a byte adapter is not a hard deadline/RSS sandbox.
 
 ### Status And Decision
 
-**Proposal now authorized narrowly: F3c1 call-argument accounting is implemented
+Current implementation status is in the
+[F3c2 ledger](python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting):
+parameters are the separately approved boundary, with call arguments retained;
+all bounded implementation/delivery gates passed, including final pins, fresh
+consumer and guarded cleanup. Exact receipts/snapshot limits are centralized;
+no other family is authorized.
+
+**Historical F3c1 design/handoff follows in full.** Its HEAD, authorization,
+schema-4, test/consumer/cache and future-work statements describe that checkpoint
+only, now committed at `39275cf`; none validates F3c2 or attests its cache state.
+The invariant/stop conditions remain design constraints, not current PASS receipts.
+
+**At F3c1 handoff, proposal authorized narrowly: call-argument accounting is implemented
 privately, with all bounded implementation/delivery gates PASS.**
 The user approved via “continue” after this design.
 The source audit and independent architecture review support a **conditional GO

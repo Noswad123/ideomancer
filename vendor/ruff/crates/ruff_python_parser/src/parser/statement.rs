@@ -3257,7 +3257,27 @@ impl<'src, 'check> Parser<'src, 'check> {
         // Range of the keyword only separator if it's the last parameter in the list.
         let mut last_keyword_only_separator_range = None;
 
+        // Begin at this frame's depth D, retaining the enclosing/cached prefix and
+        // Parameters wrapper. The first callback at D+1 captures B only after the
+        // comma helper's guard is charged. Each WHOLE callback starts from B:
+        // annotation plus default, star/slash bookkeeping, recovery, speculation
+        // and discarded/overwritten repeated vararg/kwarg all remain one item.
+        // posonlyargs/args/vararg/kwonlyargs/kwarg are independent siblings; slash
+        // only swaps sibling vectors, never adopts them. Annotation and default
+        // charges conservatively sum even though their AST children are siblings.
+        // The retained-path bound is max(current, every active saved maximum),
+        // including nested lambda-parameter and call-argument scopes on one LIFO
+        // owner stack. Conditional on the existing four-wrappers-per-entry bound,
+        // this preserves 4 * parser_depth + 1, not measured height/stack/RSS/time.
+        // Closed family: only whole call arguments and function/lambda parameters;
+        // no generic-list reset or future family expansion is authorized here.
+        let mut construction_scope = self.tokens.begin_parameter_construction()?;
         self.parse_comma_separated_list(RecoveryContextKind::Parameters(function_kind), |parser| {
+            if let Some(scope) = &mut construction_scope {
+                // Even separator-only callbacks keep all work/diagnostic charges.
+                // A failed callback unwinds through maximum-only Drop, not B.
+                parser.tokens.next_parameter_construction(scope)?;
+            }
             let param_start = parser.node_start();
 
             if parameters.kwarg.is_some() {
@@ -3493,6 +3513,11 @@ impl<'src, 'check> Parser<'src, 'check> {
             Ok(())
         })?;
 
+        // Join at D before diagnostics/closer and any return annotation or body;
+        // all enclosing continuation must retain the maximum, never baseline B.
+        if let Some(scope) = &mut construction_scope {
+            self.tokens.finish_parameter_construction(scope)?;
+        }
         if let Some(star_range) = last_keyword_only_separator_range {
             // test_err params_expected_after_star_separator
             // def foo(*): ...

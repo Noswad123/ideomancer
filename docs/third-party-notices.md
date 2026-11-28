@@ -39,7 +39,37 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3c1 provenance and license boundary
+### Current F3c2 provenance and license boundary
+
+Authorized narrow function/lambda parameter accounting retains call arguments,
+not decorators, suites, type parameters or containers. Schema **5** adds the fifth
+parameter-construction delta: authored parser `src/byte.rs`, `src/token_source.rs`
+and `src/parser/statement.rs` only. Reverse it first to exact F3c1 hashes/bytes,
+then the four old layers. All four old patches, historical maps (including F2
+`local_sources.previous_sha256`) and 65 pristine anchors stay frozen. The
+[central F3c2 ledger](python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting)
+owns exact hashes/closure, authored predecessor rules and actual final bounded
+validation PASS receipts. Retain root MIT, full Ruff/RustPython, Unicode and full
+PSF/codec notices; no dependency, data, manifest-policy or license expansion.
+
+User-reported HEAD `39275cf` (`more f3 c1`) contains complete committed F3c1,
+initially clean; F3c2 is uncommitted/unstaged, no commit/push. Byte-facts-4 leaves
+normal frontend-5/facts-7 and production helper/Python >=3.12, public API/schema,
+saved evidence, versions and default unchanged. Final pins, broad Rust/API/oracles,
+Python/Clippy and source/vendor checks passed. Fresh post-freeze consumer and
+guarded cleanup also passed: all bounded F3c2 implementation/delivery gates PASS.
+Target absent, follow-up `already_clean`, no Cargo afterward. Exact receipts and
+snapshot limits are centralized; the snapshot attests neither later receipt prose
+nor a Git revision. No historical PASS is inherited. Docs are frozen for final
+read-only checks, without rebuilding. No further family/
+profile/production/version implementation, cutover or binary/legal clearance is
+authorized.
+
+### Historical F3c1 provenance and license boundary
+
+All policy, HEAD/uncommitted, authorization, test/consumer/cache and future-work
+statements below describe that handoff only, now committed at `39275cf`. They do
+not validate F3c2 or attest its cache state.
 
 Authorized narrow call-argument accounting has all bounded private implementation/
 delivery gates PASS, including fresh consumer/guarded cleanup. Schema 4 adds a

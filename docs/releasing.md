@@ -18,7 +18,33 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3c1 experimental source closure — bounded delivery PASS
+### Current F3c2 experimental source closure — bounded delivery PASS
+
+Narrow function/lambda parameters are authorized, retaining call arguments only;
+decorators, suites, type parameters and containers are outside this slice.
+User-reported HEAD `39275cf` (`more f3 c1`) contains complete committed F3c1,
+initially clean; new F3c2 is uncommitted/unstaged, no commit/push. Schema **5** adds
+the fifth parameter-construction patch. Reverse it to exact F3c1 first, then the
+four old layers; all old patches/maps and 65 pristine anchors stay frozen.
+The [central F3c2 ledger](python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting)
+owns exact membership/hashes, authored predecessor rules and actual final bounded
+validation PASS receipts, including source/vendor checks and final domain pins.
+
+Byte-facts-4 changes neither normal frontend-5/facts-7 nor production helper/
+Python >=3.12, public API/schema/evidence/default/versions. Rust/API/oracles and
+Python/Clippy passed. Fresh post-freeze consumer and guarded cleanup also passed:
+**all bounded F3c2 implementation/delivery gates PASS**. Target absent, follow-up
+`already_clean`, no Cargo afterward. Exact receipts/snapshot limits are centralized;
+the snapshot attests neither later receipt prose nor a Git revision. No F3c1 PASS
+is inherited. Docs are frozen for final read-only checks, without rebuilding.
+No dependency/manifest-policy/license expansion, further family/profile/production/
+version implementation, release or cutover is authorized.
+
+### Historical F3c1 experimental source closure — bounded delivery PASS
+
+All policy, HEAD/uncommitted, authorization, test/consumer/cache and future-work
+statements below describe that handoff only. F3c1 is now committed at `39275cf`;
+these receipts do not validate F3c2 or attest its cache state.
 
 Narrow call-argument accounting is authorized via “continue” after F3c design and
 implemented and validated privately; all bounded delivery gates PASS. User-reported HEAD

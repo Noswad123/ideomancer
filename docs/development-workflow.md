@@ -74,7 +74,16 @@ Never use `cargo fmt --all`, which recursively touches local path dependencies.
 Scope Clippy to product code with `--all-targets --no-deps -- -D warnings`.
 The preserved Ruff sources are verified by hash and patch provenance instead of
 product formatting/Clippy policy; upstream compiler warnings remain visible.
-Current F3c1 uses schema 4 and a fourth ordered argument-construction delta;
+Current F3c2 uses **schema 5**: reverse the fifth parameter-construction delta to
+exact F3c1 hashes/bytes first, then the four old layers. All four old patches,
+historical maps (including F2 `local_sources.previous_sha256`) and 65 pristine
+anchors stay frozen. The [F3c2 ledger](python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting)
+owns exact three-path membership, hashes and actual final bounded validation PASS
+receipts, including fresh post-freeze consumer and guarded-cleanup PASS with
+snapshot limits. Do not inherit F3c1 PASS.
+
+**Historical F3c1 provenance/delivery receipt follows; not F3c2 validation.**
+F3c1 uses schema 4 and a fourth ordered argument-construction delta;
 reverse it to exact F2 before the three old layers. The old patches and 65-source
 pristine map stay frozen. Exact three-file membership, authored evolution,
 checker results and hashes belong in the [F3c1 ledger](python-analysis.md#f3c1-narrow-call-argument-construction-accounting).
@@ -149,7 +158,31 @@ delete another session's data or silently claim cleanup succeeded.
 
 ## Edge Cases
 
-### Current direction: narrow private F3c1 call-argument accounting
+### Current direction: narrow private F3c2 parameter accounting
+
+User “continue” approves function/lambda parameters only, retaining call arguments;
+no decorators, suites, type parameters or containers. User-reported HEAD `39275cf`
+(`more f3 c1`) contains complete committed F3c1, initially clean; F3c2 is
+uncommitted/unstaged, no commit/push. Byte-facts-4 leaves normal frontend-5/facts-7,
+production helper/Python >=3.12, public API/schema/evidence/default/versions unchanged.
+Use the [central F3c2 ledger](python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting)
+for typed-scope API/data flow, unchanged bounds/conditional proof, cases and receipts.
+Bounded implementation validation PASS includes final pins, broad Rust/API/oracles,
+Python/Clippy and source/vendor checks; actual counts/caveats are centralized.
+Fresh post-freeze consumer and guarded cleanup also passed: all bounded F3c2
+implementation/delivery gates PASS. Target absent, follow-up `already_clean`, no
+Cargo afterward. Exact receipts and snapshot limits are centralized; the snapshot
+attests neither later receipt prose nor a Git revision. No historical PASS is
+inherited. This docs-only task runs no commands/scripts/Cargo/builds or cleanup.
+Docs are frozen for main's final read-only Python/source, Git and helper checks,
+without rebuilding. No further family/profile/production/version work or cutover
+is authorized.
+
+### Historical F3c1 call-argument accounting handoff
+
+All policy, HEAD/uncommitted, authorization, test/consumer/cache and future-work
+statements below describe F3c1 only, now committed at `39275cf`. They do not
+validate F3c2 or attest its cache state.
 
 User “continue” after F3c design authorized this narrow slice; all bounded
 implementation/delivery gates PASS. User-reported HEAD `cefd157` (message `f3c1`) contains
