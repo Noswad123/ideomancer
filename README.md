@@ -178,20 +178,30 @@ modes/constructors; the AST-only predicate adds class-first and later-sequence
 child admission, not singleton-first admission. The independent
 missing-separator controls pass in both modes/constructors, not by weakening tests.
 
-**Current F3c6: narrow match-case list accounting**, retaining five prior families.
-The [central F3c6 ledger](docs/python-analysis.md#f3c6-narrow-match-case-list-construction-accounting)
-owns exact typed API/guard timing, conditional proof, schema-9 provenance and final
-bounded implementation/delivery **PASS** receipts, including fresh consumer/
-guarded cleanup with snapshot limits. User-reported HEAD `7f1fc11`
-(`f3 c3 complete`) contains user-committed F3c4+F3c5; the initial tree before F3c6
-was clean. F3c6 is uncommitted/unstaged. Byte-facts-8 leaves normal facts-7/frontend-5,
-production static-8 / selected Python >=3.12 helper, public API/schema/evidence/
-default/versions unchanged. Target absent, follow-up `already_clean`, no Cargo after
-cleanup. **Docs frozen** for main's final read-only Python/source, Git and helper
-checks, without rebuilding; no inherited F3c5 delivery PASS. No pattern-width/class-pattern-
-argument/map/dict/comprehension/type/generic reset, further families/public/version
-work or full F3/G4 cutover. This eight-file docs-only task runs no commands/scripts/
-Cargo/builds/tests/cleanup or staging/commit/push.
+**Current F3c8: function-only whole fields and prospective decorator handoff.** The
+[central F3c8 ledger](docs/python-analysis.md#f3c8-function-only-fields-and-prospective-decorator-handoff)
+owns exact ordered APIs, pre-phase baselines, conditional proof, schema-11 WORKTREE
+provenance and actual final bounded implementation/delivery **PASS** receipts,
+including fresh consumer/guarded cleanup with snapshot limits. HEAD is
+still F3c6 `bd6d0a4`: F3c8 started **dirty with completed uncommitted F3c7**, including
+the untracked tenth patch; F3c8 is additional uncommitted/unstaged work. No F3c7 Git
+commit or clean F3c8 start. Byte-facts-10 leaves normal facts-7/frontend-5, production
+static-8 / selected Python >=3.12 helper, API/wire schema/evidence/default unchanged.
+Full preservation passed with exact resource pin [18], not a match. Target absent,
+follow-up `already_clean`, no Cargo after cleanup; no inherited F3c7
+consumer/cache PASS. No class-field/generic-type/comprehension/pattern/default-
+annotation split, further families/public/version work or full F3/G4 cutover.
+**Docs frozen** for main's final read-only Python/source, Git and helper checks,
+without rebuilding. No commands/gates/cleanup or Git writes by this docs editor.
+
+**Historical F3c7 WORKTREE:** exact completed receipts remain centrally, still
+uncommitted; prior clean pre-F3c7/absent-target statements are historical, not F3c8
+validation. Preserve all working bytes and old patch history.
+
+**Historical F3c6:** exact completed receipts remain in the central F3c6 ledger,
+now user-committed at `bd6d0a4`; its former `7f1fc11`/uncommitted/cache statements
+are historical only. All old patch history, including the eighth WORKTREE input,
+remains unchanged.
 
 **Historical F3c5:** exact completed receipts remain in the
 [F3c5 ledger](docs/python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting),

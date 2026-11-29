@@ -61,11 +61,14 @@ pub struct ByteParseLimits {
     pub lexer: ByteLexerLimits,
     pub parser_work: usize,
     /// Active grammar/reduction depth AND conservative construction-path entries.
-    /// Only six audited whole-sibling families (call arguments, function/lambda
+    /// Only seven audited whole-sibling families (call arguments, function/lambda
     /// parameters, decorators, plain list/tuple/set expression continuations,
-    /// statement suites in indented and inline forms, whole match cases)
+    /// statement suites in indented and inline forms, whole match cases,
+    /// plain dictionary-display item continuations)
     /// fork from a shared baseline and join their maximum;
-    /// other regions accumulate per top-level statement, including headers,
+    /// Fixed-phase function-only scopes also separate whole declaration fields
+    /// and prospectively captured decorators; classes and recovery do not reset.
+    /// Other regions accumulate per top-level statement, including non-function headers,
     /// branches and speculative alternatives
     /// within an item. During a fork the retained-path bound is the maximum of
     /// current entries and all active scopes' saved maxima, not current alone.
@@ -77,6 +80,8 @@ pub struct ByteParseLimits {
     /// branch maxima; whole statements are independent flat Vec children.
     /// Match-case baselines retain the full subject/match-body/enclosing prefix;
     /// each independent Vec child includes its entire pattern, guard and body.
+    /// Dictionary baselines retain the full first item and enclosing path;
+    /// each fresh DictItem keeps its whole key/value or unpack value charged.
     /// This retains the conditional wrapper bound, not a new full-AST height
     /// proof, measured AST height or hard stack bound.
     pub parser_depth: usize,
@@ -306,6 +311,22 @@ impl ParserBudget {
         Ok(MatchCaseConstructionScope(self.begin_sibling_construction()?))
     }
 
+    pub(crate) fn begin_dictionary_item_construction(&self) -> PResult<DictionaryItemConstructionScope> {
+        Ok(DictionaryItemConstructionScope(self.begin_sibling_construction()?))
+    }
+
+    pub(crate) fn begin_decorated_function_handoff(&self) -> PResult<DecoratedFunctionHandoffScope> {
+        let mut engine = self.begin_sibling_construction()?;
+        engine.next_sibling_at(self, Some(engine.depth))?;
+        Ok(DecoratedFunctionHandoffScope { engine, phase: DecoratedFunctionHandoffPhase::Decorators })
+    }
+
+    pub(crate) fn begin_function_field_construction(&self) -> PResult<FunctionFieldConstructionScope> {
+        let mut engine = self.begin_sibling_construction()?;
+        engine.next_sibling_at(self, Some(engine.depth))?;
+        Ok(FunctionFieldConstructionScope { engine, phase: FunctionFieldConstructionPhase::Header })
+    }
+
     fn begin_sibling_construction(&self) -> PResult<SiblingConstructionScope> {
         let mut id = 0;
         let mut parent = 0;
@@ -435,7 +456,117 @@ impl MatchCaseConstructionScope {
     }
 }
 
-/// Private engine shared only by the six closed whole-item families above
+/// Closed, non-cloneable whole-item continuation scope for plain dictionary displays.
+#[derive(Debug)]
+pub(crate) struct DictionaryItemConstructionScope(SiblingConstructionScope);
+
+impl DictionaryItemConstructionScope {
+    pub(crate) fn next_dictionary_item(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.next_sibling(budget)
+    }
+
+    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.finish(budget)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum DecoratedFunctionHandoffPhase {
+    Decorators,
+    FunctionRemainder,
+    Finished,
+}
+
+/// Captures the enclosing prefix before the declaration kind is known. Classes
+/// and recovery only join; a verified function alone may restart from that prefix.
+#[derive(Debug)]
+pub(crate) struct DecoratedFunctionHandoffScope {
+    engine: SiblingConstructionScope,
+    phase: DecoratedFunctionHandoffPhase,
+}
+
+impl DecoratedFunctionHandoffScope {
+    pub(crate) fn transition_to_function(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase != DecoratedFunctionHandoffPhase::Decorators { return None; }
+            Some(())
+        })?;
+        self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
+        self.phase = DecoratedFunctionHandoffPhase::FunctionRemainder;
+        Ok(())
+    }
+
+    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase == DecoratedFunctionHandoffPhase::Finished { return None; }
+            Some(())
+        })?;
+        self.engine.finish(budget)?;
+        self.phase = DecoratedFunctionHandoffPhase::Finished;
+        Ok(())
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum FunctionFieldConstructionPhase {
+    Header,
+    Parameters,
+    Return,
+    Body,
+    Finished,
+}
+
+/// Whole function fields share the charged entry prefix, never partial children.
+#[derive(Debug)]
+pub(crate) struct FunctionFieldConstructionScope {
+    engine: SiblingConstructionScope,
+    phase: FunctionFieldConstructionPhase,
+}
+
+impl FunctionFieldConstructionScope {
+    pub(crate) fn begin_parameters(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase != FunctionFieldConstructionPhase::Header { return None; }
+            Some(())
+        })?;
+        self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
+        self.phase = FunctionFieldConstructionPhase::Parameters;
+        Ok(())
+    }
+
+    pub(crate) fn begin_return(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase != FunctionFieldConstructionPhase::Parameters { return None; }
+            Some(())
+        })?;
+        self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
+        self.phase = FunctionFieldConstructionPhase::Return;
+        Ok(())
+    }
+
+    pub(crate) fn begin_body(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase != FunctionFieldConstructionPhase::Return { return None; }
+            Some(())
+        })?;
+        self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
+        self.phase = FunctionFieldConstructionPhase::Body;
+        Ok(())
+    }
+
+    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase != FunctionFieldConstructionPhase::Body { return None; }
+            Some(())
+        })?;
+        self.engine.finish(budget)?;
+        self.phase = FunctionFieldConstructionPhase::Finished;
+        Ok(())
+    }
+}
+
+// The two fixed-phase function scopes also reuse this unchanged engine.
+/// Private engine shared only by the seven closed whole-item families above
 /// (statement suites have distinct indented and inline wrappers).
 /// No checkpoint owns this state; speculation inside an item remains charged.
 #[derive(Debug)]

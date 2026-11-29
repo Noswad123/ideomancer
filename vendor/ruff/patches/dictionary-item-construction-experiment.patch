@@ -1,0 +1,97 @@
+--- a/crates/ruff_python_parser/src/byte.rs
++++ b/crates/ruff_python_parser/src/byte.rs
+@@ -64 +64 @@
+-    /// Only six audited whole-sibling families (call arguments, function/lambda
++    /// Only seven audited whole-sibling families (call arguments, function/lambda
+@@ -66 +66,2 @@
+-    /// statement suites in indented and inline forms, whole match cases)
++    /// statement suites in indented and inline forms, whole match cases,
++    /// plain dictionary-display item continuations)
+@@ -79,0 +81,2 @@
++    /// Dictionary baselines retain the full first item and enclosing path;
++    /// each fresh DictItem keeps its whole key/value or unpack value charged.
+@@ -308,0 +312,4 @@
++    pub(crate) fn begin_dictionary_item_construction(&self) -> PResult<DictionaryItemConstructionScope> {
++        Ok(DictionaryItemConstructionScope(self.begin_sibling_construction()?))
++    }
++
+@@ -438 +445,15 @@
+-/// Private engine shared only by the six closed whole-item families above
++/// Closed, non-cloneable whole-item continuation scope for plain dictionary displays.
++#[derive(Debug)]
++pub(crate) struct DictionaryItemConstructionScope(SiblingConstructionScope);
++
++impl DictionaryItemConstructionScope {
++    pub(crate) fn next_dictionary_item(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.next_sibling(budget)
++    }
++
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.finish(budget)
++    }
++}
++
++/// Private engine shared only by the seven closed whole-item families above
+--- a/crates/ruff_python_parser/src/token_source.rs
++++ b/crates/ruff_python_parser/src/token_source.rs
+@@ -4 +4 @@
+-use crate::byte::{ArgumentConstructionScope, DecoratorConstructionScope, IndentedSuiteConstructionScope, InlineSuiteConstructionScope, MatchCaseConstructionScope, ParameterConstructionScope, SequenceLiteralConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
++use crate::byte::{ArgumentConstructionScope, DecoratorConstructionScope, DictionaryItemConstructionScope, IndentedSuiteConstructionScope, InlineSuiteConstructionScope, MatchCaseConstructionScope, ParameterConstructionScope, SequenceLiteralConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
+@@ -591,0 +592,40 @@
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.finish(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn begin_dictionary_item_construction(&mut self) -> PResult<Option<DictionaryItemConstructionScope>> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.begin_dictionary_item_construction() {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    pub(crate) fn next_dictionary_item_construction(&mut self, scope: &mut DictionaryItemConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                // Source cancellation and sticky budget failure precede any decrease.
++                lexer.parser_work(0)?;
++                if scope.next_dictionary_item(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn finish_dictionary_item_construction(&mut self, scope: &mut DictionaryItemConstructionScope) -> PResult<()> {
+--- a/crates/ruff_python_parser/src/parser/expression.rs
++++ b/crates/ruff_python_parser/src/parser/expression.rs
+@@ -2464,0 +2465,5 @@
++        // Begin at D after retaining the full first item and enclosing path.
++        // The first D+1 callback captures all of B, including the helper entry;
++        // zero callbacks never decrease it. Only fresh, independent DictItems
++        // fork: keep each whole key/colon/value (and recovery) or unpack charged.
++        let mut construction = self.tokens.begin_dictionary_item_construction()?;
+@@ -2465,0 +2471,3 @@
++            if let Some(scope) = &mut construction {
++                parser.tokens.next_dictionary_item_construction(scope)?;
++            }
+@@ -2485,0 +2494,4 @@
++        // Max-join at D before the closer or dictionary wrapper is composed.
++        if let Some(scope) = &mut construction {
++            self.tokens.finish_dictionary_item_construction(scope)?;
++        }

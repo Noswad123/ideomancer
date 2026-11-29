@@ -36,6 +36,12 @@ mod byte_suite_tests;
 
 #[cfg(test)]
 mod byte_match_case_tests;
+
+#[cfg(test)]
+mod byte_dictionary_tests;
+
+#[cfg(test)]
+mod byte_function_field_tests;
 pub(super) use facts::CandidateReport;
 
 pub(super) fn extract_fact_candidates(

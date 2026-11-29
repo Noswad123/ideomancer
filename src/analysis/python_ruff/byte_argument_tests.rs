@@ -278,17 +278,13 @@ fn f3c1_generator_head_and_clauses_continue_charging_one_argument() {
 }
 
 #[test]
-fn f3c6_flat_patterns_dictionaries_and_comprehensions_still_do_not_fork() {
-    let items = (0..40)
-        .map(|i| format!("key{i}():child()"))
-        .collect::<Vec<_>>()
-        .join(",");
+fn f3c7_flat_patterns_and_comprehensions_still_do_not_fork() {
     let clauses = (0..20)
         .map(|i| format!(" for item{i} in source()"))
         .collect::<String>();
     for source in [
         format!("match x:\n case [{}]:child()\n", vec!["1"; 300].join(",")),
-        format!("x={{{items}}}\n"),
+        format!("x={{key():child(){clauses}}}\n"),
         format!("x=[child(){clauses}]\n"),
         format!("x={{child(){clauses}}}\n"),
     ] {

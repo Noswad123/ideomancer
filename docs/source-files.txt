@@ -94,8 +94,10 @@ src/analysis/python_ruff.rs
 src/analysis/python_ruff/byte_argument_tests.rs
 src/analysis/python_ruff/byte_codec_tests.rs
 src/analysis/python_ruff/byte_decorator_tests.rs
+src/analysis/python_ruff/byte_dictionary_tests.rs
 src/analysis/python_ruff/byte_fact_tests.rs
 src/analysis/python_ruff/byte_facts.rs
+src/analysis/python_ruff/byte_function_field_tests.rs
 src/analysis/python_ruff/byte_lexer_acceptance.rs
 src/analysis/python_ruff/byte_lexer_tests.rs
 src/analysis/python_ruff/byte_match_case_tests.rs
@@ -271,6 +273,8 @@ vendor/ruff/patches/decorator-construction-experiment.patch
 vendor/ruff/patches/sequence-construction-experiment.patch
 vendor/ruff/patches/suite-construction-experiment.patch
 vendor/ruff/patches/match-case-construction-experiment.patch
+vendor/ruff/patches/dictionary-item-construction-experiment.patch
+vendor/ruff/patches/function-field-construction-experiment.patch
 vendor/ruff/patches/byte-lexer-experiment.patch
 vendor/ruff/patches/byte-parser-experiment.patch
 vendor/ruff/provenance.json

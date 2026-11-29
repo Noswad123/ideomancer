@@ -39,27 +39,35 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3c6 provenance and license boundary
+### Current F3c8 provenance and license boundary
 
-Schema 9 adds the ninth match-case patch for authored parser `src/byte.rs`,
-`src/token_source.rs` and `src/parser/statement.rs`. Reverse ninth to exact F3c5
-`7f1fc11` hashes/bytes before eight old layers; preserve all old patches/maps,
-65 pristine anchors and F2 authored history. The
-[central F3c6 ledger](python-analysis.md#f3c6-narrow-match-case-list-construction-accounting)
-owns hashes, verified closure, exact API/proof and final bounded implementation/
-delivery **PASS** receipts, including fresh consumer/guarded cleanup with snapshot
-limits. **Docs frozen** for main's final read-only Python/source, Git and helper
-checks, without rebuilding. HEAD `7f1fc11` contains user-committed F3c4+F3c5; initial
-tree before F3c6 clean, new F3c6 uncommitted/unstaged. Target absent, follow-up
-`already_clean`, no Cargo after cleanup; no inherited F3c5 PASS.
+Schema 11 adds the eleventh function-field patch for authored parser `src/byte.rs`,
+`src/token_source.rs` and `src/parser/statement.rs`. Reverse to exact frozen
+**uncommitted F3c7 WORKTREE**, not HEAD F3c6 `bd6d0a4`, before ten old layers.
+Preserve ten patches/maps (including untracked tenth), 65 pristine anchors, F2
+authored history and eighth-layer WORKTREE history. The
+[central F3c8 ledger](python-analysis.md#f3c8-function-only-fields-and-prospective-decorator-handoff)
+owns hashes, verified closure, ordered APIs/conditional proof and actual final bounded
+implementation/delivery **PASS** receipts, including fresh consumer/guarded cleanup
+with snapshot limits. F3c8 started **dirty with completed uncommitted F3c7**, now plus
+uncommitted/unstaged F3c8; no F3c7 Git commit. Target absent, follow-up `already_clean`,
+no Cargo after cleanup; no inherited F3c7 consumer/cache PASS. **Docs frozen** for
+main's final read-only Python/source, Git and helper checks, without rebuilding.
 
-Only the match-case list is newly authorized, retaining five prior families, not
-pattern/class-pattern/map/dict/comprehension/type/generic resets. Byte-facts-8 leaves
-normal facts-7/frontend-5, production static-8 / selected Python >=3.12 helper,
-API/schema/evidence/default/versions unchanged. Retain root MIT, complete Ruff/
-RustPython, Unicode and full PSF/codec notices; no dependency/data/manifest-policy/
-license expansion or binary/legal clearance. No further families/public/version/
-cutover work or staging/commit/push; this docs task runs no commands or cleanup.
+Only function fields/decorator handoff newly authorized, not class-field/generic-
+type/comprehension/pattern/default-annotation splits. Byte-facts-10 leaves normal
+facts-7/frontend-5, production static-8 / selected Python >=3.12 helper, API/schema/
+evidence/default/versions unchanged. Retain root MIT, complete Ruff/RustPython,
+Unicode and full PSF/codec notices; no dependency/data/manifest-policy/license
+expansion or binary/legal clearance. No further families/public/version/cutover
+work or Git writes; this docs slice runs no commands/gates/cleanup.
+
+**Historical F3c7 WORKTREE:** exact completed receipts remain centrally, still
+uncommitted; earlier clean pre-F3c7/absent-target statements are historical only.
+Preserve all working bytes/hashes and patch history, not an inherited F3c8 PASS.
+
+**Historical F3c6:** exact completed receipts remain centrally, now committed at
+`bd6d0a4`; former HEAD/uncommitted/cache statements are historical only, not F3c7 PASS.
 
 **Historical F3c5:** exact completed receipts remain centrally, now committed with
 F3c4 at `7f1fc11`; historical handoff/cache statements below are not F3c6 validation.

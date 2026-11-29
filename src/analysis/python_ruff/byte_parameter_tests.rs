@@ -206,7 +206,7 @@ fn f3c2_deepest_default_and_annotation_first_middle_last_retain_same_peak() {
 }
 
 #[test]
-fn f3c2_parameter_maximum_joins_before_return_annotation_and_function_body() {
+fn f3c8_parameter_maximum_is_independent_of_return_and_body_then_rejoins_parent() {
     let deep = format!("leaf{}", ".a".repeat(24));
     for tail in [
         " -> result.a.a.a.a.a.a.a.a:pass\n",
@@ -222,10 +222,23 @@ fn f3c2_parameter_maximum_joins_before_return_annotation_and_function_body() {
                     &format!("def f({}):pass\n", positioned(&deep, position, annotation)),
                     ByteParseLimits::default(),
                 );
-                assert!(stats.construction_entries_peak > before.construction_entries_peak);
+                // F3c8 separates whole function fields, not annotation/default
+                // children within one parameter. The deeper parameter dominates.
+                assert_eq!(
+                    stats.construction_entries_peak,
+                    before.construction_entries_peak
+                );
             }
         }
     }
+    let make = |parameter: &str, later: &str| {
+        format!("if ready:\n    def f(a={parameter}):pass\nelse:\n    x={later}\n")
+    };
+    let before = accepted(&make(&deep, "leaf"), ByteParseLimits::default());
+    let both = retained(&make(&deep, &deep), &make("leaf", &deep));
+    // Independence ends at the function join: the parent's later branch still
+    // accumulates against the completed declaration's retained maximum.
+    assert!(both.construction_entries_peak > before.construction_entries_peak);
 }
 
 #[test]
@@ -351,17 +364,13 @@ fn f3c2_numeric_depth_default_stays_256_and_deep_paths_still_reject() {
 }
 
 #[test]
-fn f3c6_flat_patterns_type_parameters_dicts_and_comprehensions_do_not_gain_forks() {
+fn f3c7_flat_patterns_type_parameters_and_comprehensions_do_not_gain_forks() {
     let limits = ByteParseLimits {
         parser_depth: 64,
         ..ByteParseLimits::default()
     };
     let type_parameters = (0..40)
         .map(|i| format!("T{i}: bound()"))
-        .collect::<Vec<_>>()
-        .join(",");
-    let items = (0..40)
-        .map(|i| format!("key{i}():child()"))
         .collect::<Vec<_>>()
         .join(",");
     let clauses = (0..20)
@@ -373,7 +382,7 @@ fn f3c6_flat_patterns_type_parameters_dicts_and_comprehensions_do_not_gain_forks
             vec!["1"; 300].join(",")
         ),
         format!("def f[{type_parameters}](a=child()):pass\n"),
-        format!("def f(a={{{items}}}):pass\n"),
+        format!("def f(a={{key():child(){clauses}}}):pass\n"),
         format!("def f(a=[child(){clauses}]):pass\n"),
         format!("def f(a={{child(){clauses}}}):pass\n"),
     ] {

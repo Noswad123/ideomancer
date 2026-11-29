@@ -438,22 +438,17 @@ fn f3c6_true_deep_attributes_or_fold_and_pattern_width_remain_limited() {
 }
 
 #[test]
-fn f3c6_dict_comprehension_generator_and_type_parameter_lists_are_not_enabled() {
+fn f3c7_comprehension_generator_and_type_parameter_lists_are_not_enabled() {
     let limits = ByteParseLimits {
         parser_depth: 64,
         ..ByteParseLimits::default()
     };
-    let dict = (0..40)
-        .map(|i| format!("{i}:child()"))
-        .collect::<Vec<_>>()
-        .join(",");
     let types = (0..40)
         .map(|i| format!("T{i}:bound()"))
         .collect::<Vec<_>>()
         .join(",");
     let clauses = " for item in source() if ready()".repeat(40);
     for statement in [
-        format!("x={{{dict}}}"),
         format!("x=[head(){clauses}]"),
         format!("x={{head(){clauses}}}"),
         format!("x=(head(){clauses})"),

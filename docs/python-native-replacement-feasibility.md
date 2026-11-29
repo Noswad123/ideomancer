@@ -6,20 +6,29 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current F3c6: narrow match-case list accounting**, retaining five prior families.
-The [central F3c6 ledger](python-analysis.md#f3c6-narrow-match-case-list-construction-accounting)
-owns exact typed API/guard timing, conditional proof, schema-9 provenance and final
-bounded implementation/delivery **PASS** receipts, including fresh consumer/guarded
-cleanup with snapshot limits. **Docs frozen** for main's final read-only Python/
-source, Git and helper checks, without rebuilding. HEAD `7f1fc11` (`f3 c3 complete`)
-contains user-committed F3c4+F3c5; initial tree before F3c6 clean, new F3c6
-uncommitted/unstaged. Byte-facts-8 leaves normal facts-7/frontend-5, production
-static-8 / selected Python >=3.12 helper, public API/schema/evidence/default and
-versions unchanged. Target absent, follow-up `already_clean`, no Cargo after
-cleanup; no inherited F3c5 consumer/cache PASS.
-No pattern width/class-pattern args/maps/dicts/comprehensions/types/generic resets,
-further families/public/version work, staging/commit/push or full F3/G4 cutover.
-This docs-only task runs no commands or cleanup.
+**Current F3c8: function-only fields and prospective decorator handoff.** The
+[central F3c8 ledger](python-analysis.md#f3c8-function-only-fields-and-prospective-decorator-handoff)
+owns exact ordered APIs/pre-phase baselines, conditional proof, schema-11 WORKTREE
+hashes and actual final bounded implementation/delivery **PASS** receipts, including
+fresh consumer/guarded cleanup with snapshot limits. HEAD remains
+F3c6 `bd6d0a4`; F3c8 started **dirty with completed uncommitted F3c7**, including its
+untracked tenth patch, now plus uncommitted/unstaged F3c8. No F3c7 Git commit/clean
+F3c8 start. Byte-facts-10 leaves normal facts-7/frontend-5, production static-8 /
+selected Python >=3.12 helper, API/schema/evidence/default/versions unchanged.
+Full preservation passed with exact resource [18], not a match. Target absent,
+follow-up `already_clean`, no Cargo after cleanup; no inherited F3c7 consumer/
+cache PASS. No class-field/generic-type/comprehension/pattern/default-annotation
+split, further families/public/version work, Git writes or full F3/G4 cutover.
+**Docs frozen** for main's final read-only Python/source, Git and helper checks,
+without rebuilding. This docs editor runs no commands/cleanup.
+
+**Historical F3c7 WORKTREE:** completed receipts remain centrally, still uncommitted;
+earlier clean pre-F3c7/absent-target statements describe that handoff only. Preserve
+all working bytes/hashes and patch history; no old PASS validates F3c8.
+
+**Historical F3c6:** exact completed receipts remain centrally, now committed at
+`bd6d0a4`; former handoff HEAD/uncommitted/cache statements are historical only.
+Old hashes and eighth-patch F3c4 WORKTREE input history remain unchanged.
 
 **Historical F3c5:** exact completed receipts remain centrally, now committed with
 F3c4 at `7f1fc11`. Earlier handoff/cache statements below are historical only;

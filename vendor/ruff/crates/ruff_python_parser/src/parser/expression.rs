@@ -2462,7 +2462,15 @@ impl<'src, 'check> Parser<'src, 'check> {
         self.reserve(&mut items, 1)?;
         items.push(ast::DictItem { key, value });
 
+        // Begin at D after retaining the full first item and enclosing path.
+        // The first D+1 callback captures all of B, including the helper entry;
+        // zero callbacks never decrease it. Only fresh, independent DictItems
+        // fork: keep each whole key/colon/value (and recovery) or unpack charged.
+        let mut construction = self.tokens.begin_dictionary_item_construction()?;
         self.parse_comma_separated_list(RecoveryContextKind::DictElements, |parser| {
+            if let Some(scope) = &mut construction {
+                parser.tokens.next_dictionary_item_construction(scope)?;
+            }
             if parser.eat(TokenKind::DoubleStar)? {
                 // Handle dictionary unpacking. Here, the grammar is `'**' bitwise_or`
                 // which requires limiting the expression.
@@ -2483,6 +2491,10 @@ impl<'src, 'check> Parser<'src, 'check> {
             }
             Ok(())
         })?;
+        // Max-join at D before the closer or dictionary wrapper is composed.
+        if let Some(scope) = &mut construction {
+            self.tokens.finish_dictionary_item_construction(scope)?;
+        }
 
         self.expect(TokenKind::Rbrace)?;
 

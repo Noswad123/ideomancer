@@ -474,22 +474,17 @@ fn f3c4_sequence_patterns_and_or_recovery_precharges_are_not_literal_scopes() {
 }
 
 #[test]
-fn f3c6_unaudited_dicts_comprehensions_generators_types_flat_patterns_stay_conservative() {
+fn f3c7_unaudited_comprehensions_generators_types_flat_patterns_stay_conservative() {
     let limits = ByteParseLimits {
         parser_depth: 64,
         ..ByteParseLimits::default()
     };
-    let dict = (0..40)
-        .map(|i| format!("{i}:child()"))
-        .collect::<Vec<_>>()
-        .join(",");
     let types = (0..40)
         .map(|i| format!("T{i}:bound()"))
         .collect::<Vec<_>>()
         .join(",");
     let clauses = " for item in source() if ready()".repeat(40);
     for source in [
-        format!("x={{{dict}}}\n"),
         format!("x=[head(){clauses}]\n"),
         format!("x={{head(){clauses}}}\n"),
         format!("x=(head(){clauses})\n"),

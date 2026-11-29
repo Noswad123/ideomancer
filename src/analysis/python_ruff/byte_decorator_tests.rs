@@ -152,8 +152,9 @@ fn f3c3_deepest_decorator_first_middle_last_preserves_maximum() {
 }
 
 #[test]
-fn f3c3_decorator_maximum_joins_before_signature_parameters() {
-    let deep = format!("leaf{}", ".a".repeat(24));
+fn f3c8_decorator_and_signature_parameters_have_independent_maxima() {
+    // Keep the decorator larger than either independently parsed signature.
+    let deep = format!("leaf{}", ".a".repeat(64));
     for definition in [
         "def f(a: annotation.a.a.a.a=default.a.a.a.a,/,*,b=tail()):pass\n",
         "async def f(a=outer(lambda x=one(),y=two(): x,last()),**kw):pass\n",
@@ -166,13 +167,20 @@ fn f3c3_decorator_maximum_joins_before_signature_parameters() {
                 &format!("{prefix}def f():pass\n"),
                 ByteParseLimits::default(),
             );
-            assert!(stats.construction_entries_peak > before.construction_entries_peak);
+            let remainder = accepted(&shallow, ByteParseLimits::default());
+            // F3c8 forks the complete decorator list from the function remainder.
+            assert_eq!(
+                stats.construction_entries_peak,
+                before
+                    .construction_entries_peak
+                    .max(remainder.construction_entries_peak)
+            );
         }
     }
 }
 
 #[test]
-fn f3c3_decorator_maximum_joins_before_return_annotation_and_body() {
+fn f3c8_decorator_maximum_is_independent_of_function_return_and_body() {
     let deep = format!("leaf{}", ".a".repeat(24));
     for definition in [
         "def f() -> result.a.a.a.a.a.a.a.a:pass\n",
@@ -187,13 +195,20 @@ fn f3c3_decorator_maximum_joins_before_return_annotation_and_body() {
                 &format!("{prefix}def f():pass\n"),
                 ByteParseLimits::default(),
             );
-            assert!(stats.construction_entries_peak > before.construction_entries_peak);
+            let remainder = accepted(&shallow, ByteParseLimits::default());
+            // Whole function fields are independent; saved decorator depth survives.
+            assert_eq!(
+                stats.construction_entries_peak,
+                before
+                    .construction_entries_peak
+                    .max(remainder.construction_entries_peak)
+            );
         }
     }
 }
 
 #[test]
-fn f3c3_decorator_maximum_joins_before_type_bounds_bases_and_metaclass() {
+fn f3c8_function_type_bounds_are_independent_but_class_fields_stay_conservative() {
     let deep = format!("leaf{}", ".a".repeat(24));
     for definition in [
         "def f[T: bound.a.a.a.a.a.a.a.a]():pass\n",
@@ -206,11 +221,24 @@ fn f3c3_decorator_maximum_joins_before_type_bounds_bases_and_metaclass() {
         for position in [0, 8, 16] {
             let prefix = decorators(&deep, position);
             let stats = retained(&format!("{prefix}{definition}"), &shallow);
-            let before = accepted(
-                &format!("{prefix}class C:pass\n"),
-                ByteParseLimits::default(),
-            );
-            assert!(stats.construction_entries_peak > before.construction_entries_peak);
+            let baseline = if definition.starts_with("def ") {
+                "def f():pass\n"
+            } else {
+                "class C:pass\n"
+            };
+            let before = accepted(&format!("{prefix}{baseline}"), ByteParseLimits::default());
+            if definition.starts_with("def ") {
+                let remainder = accepted(&shallow, ByteParseLimits::default());
+                // Only confirmed functions gain the outer decorator-field fork.
+                assert_eq!(
+                    stats.construction_entries_peak,
+                    before
+                        .construction_entries_peak
+                        .max(remainder.construction_entries_peak)
+                );
+            } else {
+                assert!(stats.construction_entries_peak > before.construction_entries_peak);
+            }
         }
     }
 }
@@ -255,8 +283,9 @@ fn f3c3_decorator_calls_and_lambda_parameters_share_checked_lifo_owner() {
 }
 
 #[test]
-fn f3c3_nested_decorated_body_starts_new_scopes_after_outer_join() {
-    let deep = format!("leaf{}", ".a".repeat(24));
+fn f3c8_nested_decorated_function_body_is_independent_of_outer_decorators() {
+    // The independent nested body must not dominate the deep/shallow control.
+    let deep = format!("leaf{}", ".a".repeat(64));
     let make = |outer: &str| {
         format!(
             "@{outer}\n@last\ndef f(a=one()):\n    @inner(lambda x=two(),y=three(): x)\n    @tail\n    def g(b=four()):\n        result.a.a.a.a.a.a.a.a\n"
@@ -267,7 +296,24 @@ fn f3c3_nested_decorated_body_starts_new_scopes_after_outer_join() {
         &format!("@{deep}\n@last\ndef f(a=one()):pass\n"),
         ByteParseLimits::default(),
     );
-    assert!(stats.construction_entries_peak > header.construction_entries_peak);
+    let body = accepted(&make("leaf"), ByteParseLimits::default());
+    // The nested function lives in the independent outer body field, rather
+    // than adding its construction path to the completed outer decorators.
+    assert_eq!(
+        stats.construction_entries_peak,
+        header
+            .construction_entries_peak
+            .max(body.construction_entries_peak)
+    );
+    let deep = format!("leaf{}", ".a".repeat(24));
+    let make = |decorator: &str, later: &str| {
+        format!("if ready:\n    @{decorator}\n    def f():pass\nelse:\n    x={later}\n")
+    };
+    let before = accepted(&make(&deep, "leaf"), ByteParseLimits::default());
+    let both = retained(&make(&deep, &deep), &make("leaf", &deep));
+    // The outer decorator maximum rejoins after the function returns, before
+    // the enclosing compound statement continues into its later branch.
+    assert!(both.construction_entries_peak > before.construction_entries_peak);
 }
 
 #[test]
@@ -413,7 +459,7 @@ fn f3c3_or_recovery_precharges_survive_before_and_after_decorators() {
 }
 
 #[test]
-fn f3c6_unaudited_type_parameters_dicts_comprehensions_and_flat_patterns_stay_conservative() {
+fn f3c7_unaudited_type_parameters_comprehensions_and_flat_patterns_stay_conservative() {
     let limits = ByteParseLimits {
         parser_depth: 64,
         ..ByteParseLimits::default()
@@ -422,16 +468,12 @@ fn f3c6_unaudited_type_parameters_dicts_comprehensions_and_flat_patterns_stay_co
         .map(|i| format!("T{i}: bound()"))
         .collect::<Vec<_>>()
         .join(",");
-    let items = (0..40)
-        .map(|i| format!("key{i}():child()"))
-        .collect::<Vec<_>>()
-        .join(",");
     let clauses = (0..20)
         .map(|i| format!(" for item{i} in source()"))
         .collect::<String>();
     for source in [
         format!("@decorate\ndef f[{types}]():pass\n"),
-        format!("@decorate({{{items}}})\ndef f():pass\n"),
+        format!("@decorate({{key():child(){clauses}}})\ndef f():pass\n"),
         format!("@decorate([child(){clauses}])\ndef f():pass\n"),
         format!("@decorate({{child(){clauses}}})\ndef f():pass\n"),
         format!(

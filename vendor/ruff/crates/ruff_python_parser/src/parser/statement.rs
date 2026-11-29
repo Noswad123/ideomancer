@@ -1981,6 +1981,12 @@ impl<'src, 'check> Parser<'src, 'check> {
         start: TextSize,
     ) -> PResult<ast::StmtFunctionDef> {
         let _guard = self.enter_parse()?;
+        // Capture F_B at F, retaining the original function guard. The enclosing
+        // parse_statement entry pays StmtFunctionDef on every saved field path;
+        // expression entries pay their children. Join whole fields, not pieces.
+        // The root Stmt enum/async struct update add no AST ancestor; neither do
+        // Box/Vec/Option containers. No new unconditional height proof is implied.
+        let mut field_scope = self.tokens.begin_function_field_construction()?;
         self.bump(TokenKind::Def)?;
 
         // test_err function_def_missing_identifier
@@ -2021,8 +2027,14 @@ impl<'src, 'check> Parser<'src, 'check> {
         //     return 42
         // def foo(a: int, b: str
         // x = 10
+        if let Some(scope) = &mut field_scope {
+            self.tokens.begin_function_parameters(scope)?;
+        }
         let parameters = self.parse_parameters(FunctionKind::FunctionDef)?;
 
+        if let Some(scope) = &mut field_scope {
+            self.tokens.begin_function_return(scope)?;
+        }
         let returns = if self.eat(TokenKind::Rarrow)? {
             if self.at_expr() {
                 // test_ok function_def_valid_return_expr
@@ -2073,6 +2085,9 @@ impl<'src, 'check> Parser<'src, 'check> {
             None
         };
 
+        if let Some(scope) = &mut field_scope {
+            self.tokens.begin_function_body(scope)?;
+        }
         self.expect(TokenKind::Colon)?;
 
         // test_err function_def_empty_body
@@ -2080,6 +2095,9 @@ impl<'src, 'check> Parser<'src, 'check> {
         // def foo() -> int:
         // x = 42
         let body = self.parse_body(Clause::FunctionDef)?;
+        if let Some(scope) = &mut field_scope {
+            self.tokens.finish_function_field_construction(scope)?;
+        }
 
         Ok(ast::StmtFunctionDef {
             name,
@@ -2881,6 +2899,13 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/compound_stmts.html#grammar-token-python-grammar-decorators>
     fn parse_decorators(&mut self) -> PResult<Stmt> {
         let _guard = self.enter_parse()?;
+        // Capture B_D at D before any decorator work. The kind is not yet known:
+        // class/recovery only join, preserving all decorator charges. On functions,
+        // parse_statement pays StmtFunctionDef and this entry pays Decorator even
+        // on saved paths; the function guard need not pay the decorator path.
+        // Retained paths use max(current, all saved maxima). This preserves only
+        // the conditional four-wrappers-per-entry proof, not a stack/RSS bound.
+        let mut handoff_scope = self.tokens.begin_decorated_function_handoff()?;
         let start = self.node_start();
 
         let mut decorators = vec![];
@@ -3016,17 +3041,38 @@ impl<'src, 'check> Parser<'src, 'check> {
         }
 
         Ok(match self.current_token_kind() {
-            TokenKind::Def => Stmt::FunctionDef(self.parse_function_definition(decorators, start)?),
-            TokenKind::Class => Stmt::ClassDef(self.parse_class_definition(decorators, start)?),
+            TokenKind::Def => {
+                if let Some(scope) = &mut handoff_scope {
+                    self.tokens.transition_to_function(scope)?;
+                }
+                let function = self.parse_function_definition(decorators, start)?;
+                if let Some(scope) = &mut handoff_scope {
+                    self.tokens.finish_decorated_function_handoff(scope)?;
+                }
+                Stmt::FunctionDef(function)
+            }
+            TokenKind::Class => {
+                if let Some(scope) = &mut handoff_scope {
+                    self.tokens.finish_decorated_function_handoff(scope)?;
+                }
+                Stmt::ClassDef(self.parse_class_definition(decorators, start)?)
+            }
             TokenKind::Async if self.peek()? == TokenKind::Def => {
+                if let Some(scope) = &mut handoff_scope {
+                    self.tokens.transition_to_function(scope)?;
+                }
                 self.bump(TokenKind::Async)?;
+                let function = self.parse_function_definition(decorators, start)?;
+                if let Some(scope) = &mut handoff_scope {
+                    self.tokens.finish_decorated_function_handoff(scope)?;
+                }
 
                 // test_ok decorator_async_function
                 // @decorator
                 // async def foo(): ...
                 Stmt::FunctionDef(ast::StmtFunctionDef {
                     is_async: true,
-                    ..self.parse_function_definition(decorators, start)?
+                    ..function
                 })
             }
             _ => {
@@ -3035,6 +3081,9 @@ impl<'src, 'check> Parser<'src, 'check> {
                 // async with x: ...
                 // @foo
                 // x = 1
+                if let Some(scope) = &mut handoff_scope {
+                    self.tokens.finish_decorated_function_handoff(scope)?;
+                }
                 self.add_error(
                     ParseErrorType::OtherError(
                         "Expected class, function definition or async function definition after decorator".to_string(),
