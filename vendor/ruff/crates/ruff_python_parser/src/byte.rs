@@ -61,9 +61,9 @@ pub struct ByteParseLimits {
     pub lexer: ByteLexerLimits,
     pub parser_work: usize,
     /// Active grammar/reduction depth AND conservative construction-path entries.
-    /// Only five audited whole-sibling families (call arguments, function/lambda
+    /// Only six audited whole-sibling families (call arguments, function/lambda
     /// parameters, decorators, plain list/tuple/set expression continuations,
-    /// statement suites in indented and inline forms)
+    /// statement suites in indented and inline forms, whole match cases)
     /// fork from a shared baseline and join their maximum;
     /// other regions accumulate per top-level statement, including headers,
     /// branches and speculative alternatives
@@ -75,6 +75,8 @@ pub struct ByteParseLimits {
     /// four-wrappers-per-entry envelope remains `4 * parser_depth + 1`.
     /// Suite baselines retain enclosing headers/defaults/decorators and prior
     /// branch maxima; whole statements are independent flat Vec children.
+    /// Match-case baselines retain the full subject/match-body/enclosing prefix;
+    /// each independent Vec child includes its entire pattern, guard and body.
     /// This retains the conditional wrapper bound, not a new full-AST height
     /// proof, measured AST height or hard stack bound.
     pub parser_depth: usize,
@@ -300,6 +302,10 @@ impl ParserBudget {
         Ok(InlineSuiteConstructionScope(self.begin_sibling_construction()?))
     }
 
+    pub(crate) fn begin_match_case_construction(&self) -> PResult<MatchCaseConstructionScope> {
+        Ok(MatchCaseConstructionScope(self.begin_sibling_construction()?))
+    }
+
     fn begin_sibling_construction(&self) -> PResult<SiblingConstructionScope> {
         let mut id = 0;
         let mut parent = 0;
@@ -415,7 +421,21 @@ impl InlineSuiteConstructionScope {
     }
 }
 
-/// Private engine shared only by the five closed whole-item families above
+/// Closed, non-cloneable whole-case scope for parse_match_case_blocks' direct loop.
+#[derive(Debug)]
+pub(crate) struct MatchCaseConstructionScope(SiblingConstructionScope);
+
+impl MatchCaseConstructionScope {
+    pub(crate) fn next_match_case(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.next_sibling_at(budget, Some(self.0.depth))
+    }
+
+    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.finish(budget)
+    }
+}
+
+/// Private engine shared only by the six closed whole-item families above
 /// (statement suites have distinct indented and inline wrappers).
 /// No checkpoint owns this state; speculation inside an item remains charged.
 #[derive(Debug)]

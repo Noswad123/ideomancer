@@ -1232,6 +1232,98 @@ fn ruff_facts_complete_arrays_and_raw_trace_match_trusted_ast_oracle() {
 }
 
 #[cfg(unix)]
+#[test]
+#[ignore = "requires explicitly selected trusted Python 3.12; wide match-case original-byte facts and raw replay"]
+fn f3c6_wide_match_case_original_byte_facts_match_trusted_helper() {
+    // Only the case LIST is wide. Each pattern, guard and body stays small;
+    // labelled children beyond call rendering caps must still replay in order.
+    let padding = vec!["0"; 17].join(",");
+    let mut module = String::from("from early import eval as probe\nmatch subject():\n");
+    for i in 0..129 {
+        let (pattern, guard, body) = if [0, 64, 128].contains(&i) {
+            (
+                format!("target({padding}, pattern_hidden_{i}(), probe())"),
+                format!("target({padding}, guard_hidden_{i}(), probe())"),
+                format!("target({padding}, body_hidden_{i}(), probe())"),
+            )
+        } else {
+            (
+                format!("pattern_{i}()"),
+                format!("guard_{i}()"),
+                format!("body_{i}()"),
+            )
+        };
+        module.push_str(&format!(
+            "    case f'{{{pattern}}}' if {guard}:\n        from late_{i} import exec as probe\n        {body}\n"
+        ));
+    }
+    module.push_str("probe()\n");
+
+    let mut function = String::from(
+        "\u{feff}from initial import eval as probe\r\ndef owner():\r\n    match subject():\r\n",
+    );
+    for i in 0..160 {
+        let (pattern, guard, body) = if [0, 80, 159].contains(&i) {
+            (
+                format!("target({padding}, mapping_pattern_hidden_{i}(), probe())"),
+                format!("target({padding}, mapping_guard_hidden_{i}(), probe())"),
+                format!("target({padding}, mapping_body_hidden_{i}(), probe())"),
+            )
+        } else {
+            (
+                format!("key_{i}()"),
+                format!("ready_{i}()"),
+                format!("child_{i}()"),
+            )
+        };
+        function.push_str(&format!(
+            "        case {{f'{{{pattern}}}': capture}} if {guard}:\r\n"
+        ));
+        if [0, 80, 159].contains(&i) {
+            // Keep header replay sparse to preserve cumulative checkpoint quotas.
+            // Defaults precede the body import; decorator/return calls follow it.
+            function.push_str(&format!(
+                "            @probe()\r\n            def child_{i}(a=probe()) -> probe():\r\n                from changed_{i} import exec as probe\r\n                {body}\r\n                probe()\r\n"
+            ));
+        } else {
+            function.push_str(&format!(
+                "            from changed_{i} import exec as probe\r\n            {body}\r\n"
+            ));
+        }
+    }
+    function.push_str("    probe()\r\n");
+
+    let mut encoded = b"# coding: cp1252\r\n# original \xe9\r\nfrom first import eval as probe\r\nclass Owner:\r\n    match subject():\r\n".to_vec();
+    for i in 0..200 {
+        let (pattern, guard, body) = if [0, 100, 199].contains(&i) {
+            (
+                format!(
+                    "Record(child=f'{{target({padding}, class_pattern_hidden_{i}(), probe())}}')"
+                ),
+                format!("target({padding}, class_guard_hidden_{i}(), probe())"),
+                format!("target({padding}, class_body_hidden_{i}(), probe())"),
+            )
+        } else {
+            (
+                i.to_string(),
+                format!("check_{i}()"),
+                format!("visit_{i}()"),
+            )
+        };
+        encoded.extend_from_slice(
+            format!(
+                "        case {pattern} if {guard}:\r\n            from final_{i} import exec as probe\r\n            {body}\r\n"
+            )
+            .as_bytes(),
+        );
+    }
+    encoded.extend_from_slice(b"    probe()\r\n");
+    // The actual helper ast.parses these original bytes; no target is compiled,
+    // imported or executed. BytesOnly requires all three to match, not resources.
+    assert_byte_oracle_sources(vec![source(module), source(function), source(encoded)]);
+}
+
+#[cfg(unix)]
 pub(super) fn assert_oracle_sources(sources: Vec<Source>) {
     assert_oracle_sources_mode(sources, OracleLanes::TextAndBytes);
 }
@@ -1440,7 +1532,7 @@ json.dump(traces, sys.stdout, ensure_ascii=True)
             71 => (vec![], &[]),
             44 => (vec![], &[]),
             112 => (vec![], &[]),
-            20 => (vec![], &[3, 12, 18]),
+            20 => (vec![], &[12, 18]),
             count => panic!("unreviewed positive oracle group: {count}"),
         };
         assert_eq!(outcodec, codec, "byte codec domain membership");

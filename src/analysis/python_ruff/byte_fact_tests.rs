@@ -158,7 +158,7 @@ fn f3a_identity_is_separate_from_unchanged_text_policy() {
     let text = extract_fact_candidates(&sources).unwrap();
     assert_eq!(
         byte.report.identity.policy,
-        "python-ruff-private-byte-facts-7"
+        "python-ruff-private-byte-facts-8"
     );
     assert_eq!(text.identity.policy, "python-ruff-private-facts-7");
     assert_ne!(byte.report.identity.sha256, text.identity.sha256);

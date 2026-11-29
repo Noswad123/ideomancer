@@ -178,23 +178,25 @@ modes/constructors; the AST-only predicate adds class-first and later-sequence
 child admission, not singleton-first admission. The independent
 missing-separator controls pass in both modes/constructors, not by weakening tests.
 
-**Current F3c5: narrow private whole-statement suite accounting**, retaining
-arguments, parameters, decorators and plain expression sequences. See the
-[central F3c5 ledger](docs/python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting)
-for exact typed APIs, indented/inline guard timing, conditional proof, schema-8
-WORKTREE provenance and final bounded implementation/delivery PASS receipts,
-including fresh consumer/guarded cleanup with snapshot limits. Byte policy is
-`python-ruff-private-byte-facts-7`, distinct from normal facts-7; frontend-5,
-production static-8 / selected Python >=3.12 helper, public API/schema/evidence,
-default and versions are unchanged. HEAD remains F3c3 `85e9b40`; this task started
-dirty with completed **uncommitted F3c4**, now plus uncommitted F3c5, not a new
-F3c4 Git commit. **All bounded F3c5 implementation/delivery gates PASS.** Target
-absent, follow-up `already_clean`, no Cargo/build/tests after cleanup. **Docs frozen**
-for main's final read-only Python/source, Git and helper checks, without rebuilding.
-Both F3c4/F3c5 remain unstaged and uncommitted. No inherited F3c4 PASS,
-staging/commit/push, further families,
-generic resets, public/version work or full F3/G4 cutover. This eight-file docs-only
-task runs no commands/scripts/Cargo/builds/tests or cleanup.
+**Current F3c6: narrow match-case list accounting**, retaining five prior families.
+The [central F3c6 ledger](docs/python-analysis.md#f3c6-narrow-match-case-list-construction-accounting)
+owns exact typed API/guard timing, conditional proof, schema-9 provenance and final
+bounded implementation/delivery **PASS** receipts, including fresh consumer/
+guarded cleanup with snapshot limits. User-reported HEAD `7f1fc11`
+(`f3 c3 complete`) contains user-committed F3c4+F3c5; the initial tree before F3c6
+was clean. F3c6 is uncommitted/unstaged. Byte-facts-8 leaves normal facts-7/frontend-5,
+production static-8 / selected Python >=3.12 helper, public API/schema/evidence/
+default/versions unchanged. Target absent, follow-up `already_clean`, no Cargo after
+cleanup. **Docs frozen** for main's final read-only Python/source, Git and helper
+checks, without rebuilding; no inherited F3c5 delivery PASS. No pattern-width/class-pattern-
+argument/map/dict/comprehension/type/generic reset, further families/public/version
+work or full F3/G4 cutover. This eight-file docs-only task runs no commands/scripts/
+Cargo/builds/tests/cleanup or staging/commit/push.
+
+**Historical F3c5:** exact completed receipts remain in the
+[F3c5 ledger](docs/python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting),
+now user-committed with F3c4 at `7f1fc11`; its eighth patch still records the frozen
+F3c4 WORKTREE input. Earlier handoff/cache statements below are historical only.
 
 **Historical completed, uncommitted F3c4 WORKTREE checkpoint follows.** Its policy,
 authorization, validation and absent-target receipts are preserved below, not

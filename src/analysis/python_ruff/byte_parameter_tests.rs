@@ -351,7 +351,7 @@ fn f3c2_numeric_depth_default_stays_256_and_deep_paths_still_reject() {
 }
 
 #[test]
-fn f3c5_cases_type_parameters_dictionaries_and_comprehensions_do_not_gain_forks() {
+fn f3c6_flat_patterns_type_parameters_dicts_and_comprehensions_do_not_gain_forks() {
     let limits = ByteParseLimits {
         parser_depth: 64,
         ..ByteParseLimits::default()
@@ -369,8 +369,8 @@ fn f3c5_cases_type_parameters_dictionaries_and_comprehensions_do_not_gain_forks(
         .collect::<String>();
     for source in [
         format!(
-            "def f(a=child()):\n    match x:\n{}",
-            "        case 1:child()\n".repeat(40)
+            "def f(a=child()):\n    match x:\n        case [{}]:child()\n",
+            vec!["1"; 300].join(",")
         ),
         format!("def f[{type_parameters}](a=child()):pass\n"),
         format!("def f(a={{{items}}}):pass\n"),

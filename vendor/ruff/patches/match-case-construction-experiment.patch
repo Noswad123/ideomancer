@@ -1,0 +1,101 @@
+--- a/crates/ruff_python_parser/src/byte.rs
++++ b/crates/ruff_python_parser/src/byte.rs
+@@ -64 +64 @@
+-    /// Only five audited whole-sibling families (call arguments, function/lambda
++    /// Only six audited whole-sibling families (call arguments, function/lambda
+@@ -66 +66 @@
+-    /// statement suites in indented and inline forms)
++    /// statement suites in indented and inline forms, whole match cases)
+@@ -77,0 +78,2 @@
++    /// Match-case baselines retain the full subject/match-body/enclosing prefix;
++    /// each independent Vec child includes its entire pattern, guard and body.
+@@ -302,0 +305,4 @@
++    pub(crate) fn begin_match_case_construction(&self) -> PResult<MatchCaseConstructionScope> {
++        Ok(MatchCaseConstructionScope(self.begin_sibling_construction()?))
++    }
++
+@@ -418 +424,15 @@
+-/// Private engine shared only by the five closed whole-item families above
++/// Closed, non-cloneable whole-case scope for parse_match_case_blocks' direct loop.
++#[derive(Debug)]
++pub(crate) struct MatchCaseConstructionScope(SiblingConstructionScope);
++
++impl MatchCaseConstructionScope {
++    pub(crate) fn next_match_case(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.next_sibling_at(budget, Some(self.0.depth))
++    }
++
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.finish(budget)
++    }
++}
++
++/// Private engine shared only by the six closed whole-item families above
+--- a/crates/ruff_python_parser/src/token_source.rs
++++ b/crates/ruff_python_parser/src/token_source.rs
+@@ -4 +4 @@
+-use crate::byte::{ArgumentConstructionScope, DecoratorConstructionScope, IndentedSuiteConstructionScope, InlineSuiteConstructionScope, ParameterConstructionScope, SequenceLiteralConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
++use crate::byte::{ArgumentConstructionScope, DecoratorConstructionScope, IndentedSuiteConstructionScope, InlineSuiteConstructionScope, MatchCaseConstructionScope, ParameterConstructionScope, SequenceLiteralConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
+@@ -551,0 +552,40 @@
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.finish(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn begin_match_case_construction(&mut self) -> PResult<Option<MatchCaseConstructionScope>> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.begin_match_case_construction() {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    pub(crate) fn next_match_case_construction(&mut self, scope: &mut MatchCaseConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                // Source cancellation and sticky budget failure precede any decrease.
++                lexer.parser_work(0)?;
++                if scope.next_match_case(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn finish_match_case_construction(&mut self, scope: &mut MatchCaseConstructionScope) -> PResult<()> {
+--- a/crates/ruff_python_parser/src/parser/statement.rs
++++ b/crates/ruff_python_parser/src/parser/statement.rs
+@@ -2723,0 +2724,8 @@
++        // Begin and transition at entry depth D, before each whole case's reserve
++        // and parse guard. B retains the full subject/match-body/enclosing prefix.
++        // Each fresh MatchCase is an independent Vec sibling, never adopting prior
++        // cases: pattern, guard, body, nested headers/suites, speculation and recovery
++        // remain one indivisible item. Nested suite scopes join before this scope.
++        // Inductively, max(current, all saved maxima) retains the conditional
++        // four-wrappers-per-entry envelope, not a new AST-height or hard-stack proof.
++        let mut construction_scope = self.tokens.begin_match_case_construction()?;
+@@ -2727,0 +2736,3 @@
++            if let Some(scope) = &mut construction_scope {
++                self.tokens.next_match_case_construction(scope)?;
++            }
+@@ -2729,0 +2741,6 @@
++        }
++
++        // Join at D before the caller's Dedent, version diagnostic and StmtMatch
++        // construction. Errors drop here at D: max-merge only, no reset or poll.
++        if let Some(scope) = &mut construction_scope {
++            self.tokens.finish_match_case_construction(scope)?;

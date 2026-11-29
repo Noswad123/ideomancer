@@ -4,9 +4,9 @@ This Git-distributed subset is derived from Ruff tag `0.12.0`, commit
 `87f0feb21a1af67195bebf94d811770393f9f447`. It is not a registry publication,
 submodule, nested Git repository or independent Cargo workspace.
 
-The F3c5 closure contains 65 selected upstream Rust source files from five unpublished
+The F3c6 closure contains 65 selected upstream Rust source files from five unpublished
 crates, plus two original Ideomancer-authored sources, for 67 selected Rust sources
-in a 94-file vendor snapshot (93 inventory records plus `provenance.json`).
+in a 95-file vendor snapshot (94 inventory records plus `provenance.json`).
 Fixtures, snapshots, examples, benches, test resources and the standalone
 `ruff_python_parser/src/parser/tests.rs` are omitted. Mixed production/test files
 remain intact. Adapted manifests disable library tests, doctests, benchmarks and
@@ -16,7 +16,39 @@ not part of a build. No local crate needs a build script or external generated i
 
 ## Maintenance And Integrity
 
-### F3c5 Suite Construction
+### F3c6 Match-Case Construction
+
+Schema 9 records nine fixed forward layers: old AST-only policy, F1 lexer, F2
+parser/AST, F3c1 call-argument accounting, F3c2 parameter accounting, F3c3 decorator
+accounting, F3c4 sequence accounting, F3c5 suite accounting, then F3c6 match-case
+construction accounting. The ninth named group is
+`match_case_construction_experiment`, with exactly three paths under
+`crates/ruff_python_parser/src`: authored `byte.rs`, upstream `token_source.rs`
+and upstream `parser/statement.rs`. Its artifact is
+`patches/match-case-construction-experiment.patch`, relative to the exact
+`7f1fc11` F3c5 inputs, including authored source evolution.
+
+Verification reverses the ninth patch first and checks every restored F3c5
+predecessor against its independent frozen SHA-256 and byte count. Its mapping
+records `original_bytes`, `original_sha256` and `patched_sha256`; the first two
+must equal the frozen F3c5 record. Only then may the unchanged eight-layer reversal
+below run. Suite-layer outputs now describe historical F3c5 bytes, not current
+inventory hashes. Earlier historical mappings remain unchanged too.
+
+F3c4 and F3c5 were subsequently committed together in `7f1fc11`. That does not
+rebase the eighth patch: its recorded input remains the frozen F3c4 working tree
+described below, not a newly claimed Git predecessor. The authored parser's
+`local_sources.previous_sha256` still preserves its historical F2 identity; the
+ninth mapping separately records its F3c5 predecessor.
+
+All eight earlier patches, historical mappings, upstream pins and the 65-source
+pristine map stay frozen. This adds one artifact, not a Rust source: 67 sources,
+65 upstream plus two authored, with 14 modified and 51 unchanged upstream sources.
+Schema 9 permits no arbitrary layer or authored-path expansion. Bounds remain
+100 records, 2 MiB per file, 4 MiB total and a 128 KiB sidecar. Provenance integrity
+does not establish runtime behavior or compatibility.
+
+### Historical F3c5 Contract
 
 Schema 8 records eight fixed forward layers: old AST-only policy, F1 lexer, F2
 parser/AST, F3c1 call-argument accounting, F3c2 parameter accounting, F3c3 decorator
@@ -33,7 +65,7 @@ the frozen seventh sequence patch to those Git inputs; statement.rs is unchanged
 since F3c3. A diff directly against HEAD for byte.rs or token_source.rs would
 incorrectly merge the seventh and eighth layers.
 
-Verification reverses the eighth patch first and checks each restored F3c4 input
+After restoring F3c5, verification reverses the eighth patch and checks each F3c4 input
 against an independent frozen SHA-256 and byte count. Its mapping records
 `original_bytes`, `original_sha256` and `patched_sha256`; the first two must match
 the frozen F3c4 record. Only then may the unchanged seven-layer reversal below run.
@@ -214,10 +246,10 @@ the transitive development fingerprint.
 
 Run `python3.12 -B scripts/check_ruff_vendor.py` from the repository root for
 read-only integrity, path, metadata, manifest and policy checks. The verifier
-anchors the reviewed inventory, pristine hashes, all eight patches, old-policy
-intermediate outputs, all three F2, F3c1, F3c2, F3c3 and F3c4 predecessor records and both
-current authored source hashes in script constants. All eight artifacts are independently pinned.
-Schema 8 keeps layer input/output references separate from the current file inventory
+anchors the reviewed inventory, pristine hashes, all nine patches, old-policy
+intermediate outputs, all three F2, F3c1, F3c2, F3c3, F3c4 and F3c5 predecessor records
+and both current authored source hashes in script constants. All nine artifacts are independently pinned.
+Schema 9 keeps layer input/output references separate from the current file inventory
 and authored-source metadata. It checks
 the reviewed working snapshot, not GitHub or archive retrieval again. This is a review
 and accidental-tampering guard, not an attacker-controlled-checkout sandbox.

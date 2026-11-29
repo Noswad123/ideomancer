@@ -6,21 +6,24 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current F3c5: narrow whole-statement indented/inline suites**, retaining the four
-prior families. The [central F3c5 ledger](python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting)
-owns exact typed APIs/guard timing, conditional proof, schema-8 provenance,
-final bounded implementation/delivery **PASS** receipts, including fresh post-freeze
-consumer and guarded cleanup with snapshot limits. Target absent, follow-up
-`already_clean`, no Cargo/build/tests after cleanup. **Docs frozen** for main's
-final read-only Python/source, Git and helper checks, without rebuilding.
-HEAD remains committed F3c3 `85e9b40`; this task started dirty with completed
-**uncommitted F3c4**, now plus uncommitted F3c5, not a new F3c4 Git commit.
-Byte-facts-7 is distinct from unchanged normal facts-7/frontend-5. Production
+**Current F3c6: narrow match-case list accounting**, retaining five prior families.
+The [central F3c6 ledger](python-analysis.md#f3c6-narrow-match-case-list-construction-accounting)
+owns exact typed API/guard timing, conditional proof, schema-9 provenance and final
+bounded implementation/delivery **PASS** receipts, including fresh consumer/guarded
+cleanup with snapshot limits. **Docs frozen** for main's final read-only Python/
+source, Git and helper checks, without rebuilding. HEAD `7f1fc11` (`f3 c3 complete`)
+contains user-committed F3c4+F3c5; initial tree before F3c6 clean, new F3c6
+uncommitted/unstaged. Byte-facts-8 leaves normal facts-7/frontend-5, production
 static-8 / selected Python >=3.12 helper, public API/schema/evidence/default and
-versions are unchanged. Both F3c4/F3c5 remain unstaged and uncommitted; no inherited
-F3c4 PASS. No staging,
-commit/push, further families/generic resets, public/version work or full F3/G4
-cutover is authorized. This docs-only task runs no commands or cleanup.
+versions unchanged. Target absent, follow-up `already_clean`, no Cargo after
+cleanup; no inherited F3c5 consumer/cache PASS.
+No pattern width/class-pattern args/maps/dicts/comprehensions/types/generic resets,
+further families/public/version work, staging/commit/push or full F3/G4 cutover.
+This docs-only task runs no commands or cleanup.
+
+**Historical F3c5:** exact completed receipts remain centrally, now committed with
+F3c4 at `7f1fc11`. Earlier handoff/cache statements below are historical only;
+the eighth patch's F3c4 WORKTREE input is not rebased by the later commit.
 
 **Historical completed, uncommitted F3c4 WORKTREE checkpoint follows.** Policy,
 authorization, validation and absent-target receipts below are historical, not

@@ -2721,12 +2721,29 @@ impl<'src, 'check> Parser<'src, 'check> {
             return Ok(cases);
         }
 
+        // Begin and transition at entry depth D, before each whole case's reserve
+        // and parse guard. B retains the full subject/match-body/enclosing prefix.
+        // Each fresh MatchCase is an independent Vec sibling, never adopting prior
+        // cases: pattern, guard, body, nested headers/suites, speculation and recovery
+        // remain one indivisible item. Nested suite scopes join before this scope.
+        // Inductively, max(current, all saved maxima) retains the conditional
+        // four-wrappers-per-entry envelope, not a new AST-height or hard-stack proof.
+        let mut construction_scope = self.tokens.begin_match_case_construction()?;
         let mut progress = ParserProgress::default();
 
         while self.at(TokenKind::Case) {
             progress.assert_progressing(self);
+            if let Some(scope) = &mut construction_scope {
+                self.tokens.next_match_case_construction(scope)?;
+            }
             self.reserve(&mut cases, 1)?;
             cases.push(self.parse_match_case()?);
+        }
+
+        // Join at D before the caller's Dedent, version diagnostic and StmtMatch
+        // construction. Errors drop here at D: max-merge only, no reset or poll.
+        if let Some(scope) = &mut construction_scope {
+            self.tokens.finish_match_case_construction(scope)?;
         }
 
         Ok(cases)

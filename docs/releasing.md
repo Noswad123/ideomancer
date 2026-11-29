@@ -18,28 +18,31 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3c5 experimental source closure — bounded delivery PASS
+### Current F3c6 experimental source closure — bounded delivery PASS
 
-The [central F3c5 ledger](python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting)
-owns exact schema-8 membership/hashes/reversal, typed suite API/proof and final
-bounded implementation/delivery **PASS** receipts, including verified source
-closure and fresh post-freeze consumer/guarded cleanup with snapshot limits.
-Target absent, follow-up `already_clean`, no Cargo/build/tests after cleanup.
-**Docs frozen** for main's final read-only Python/source, Git and helper checks,
-without rebuilding. The eighth suite patch starts from frozen **uncommitted F3c4
-WORKTREE** bytes, not HEAD F3c3 `85e9b40`; preserve all seven earlier patches/maps,
-including the untracked seventh patch. This task started dirty with completed
-uncommitted F3c4, now plus uncommitted F3c5, not a new F3c4 Git commit. No inherited
-F3c4 delivery PASS. Both F3c4/F3c5 remain unstaged and uncommitted. The central
-receipt explicitly identifies the tested snapshot as `source_snapshot_not_git_commit`,
-not a Git revision or final-receipt prose attestation.
+The [central F3c6 ledger](python-analysis.md#f3c6-narrow-match-case-list-construction-accounting)
+owns exact schema-9 membership/hashes/reversal, typed case-list API/proof and final
+bounded implementation/delivery **PASS** receipts, including fresh consumer/guarded
+cleanup with snapshot limits (`source_snapshot_not_git_commit`, not later receipt
+prose). **Docs frozen** for main's final read-only Python/source, Git and helper
+checks, without rebuilding. Reverse ninth to exact
+F3c5 `7f1fc11` inputs first, preserving eight old layers and their history. HEAD
+`7f1fc11` (`f3 c3 complete`) contains user-committed F3c4+F3c5; initial tree before
+F3c6 clean, new F3c6 uncommitted/unstaged. Source **279 verified**.
+Target absent, follow-up `already_clean`, no Cargo after cleanup; no inherited
+F3c5 delivery/cache PASS.
 
-Only narrow whole-statement indented/inline suites are newly authorized, retaining
-four prior families. Byte-facts-7 is distinct from unchanged normal facts-7/
-frontend-5; production static-8 / selected Python >=3.12 helper, public API/schema/
-evidence/default/versions remain. No further families/generic resets/public/version
-work, staging/commit/push, release/cutover or dependency/license expansion. This
-eight-file docs-only task runs no commands/scripts/Cargo/builds/tests or cleanup.
+Only match-case list accounting is newly authorized, retaining five prior families,
+not pattern/class-pattern/map/dict/comprehension/type/generic resets. Byte-facts-8
+leaves normal facts-7/frontend-5, production static-8 / selected Python >=3.12 helper,
+public API/schema/evidence/default/versions unchanged. No further families/public/
+version work, staging/commit/push, release/cutover or dependency/license expansion.
+This docs-only task runs no commands or cleanup.
+
+**Historical F3c5:** exact completed consumer/cleanup/snapshot receipts remain in
+the central F3c5 ledger, now committed with F3c4 at `7f1fc11`. Historical snapshot
+limits and eighth-patch F3c4 WORKTREE input remain unchanged; earlier handoff/cache
+statements below do not validate F3c6.
 
 ### Historical F3c4 experimental WORKTREE closure — bounded delivery PASS
 

@@ -413,7 +413,7 @@ fn f3c3_or_recovery_precharges_survive_before_and_after_decorators() {
 }
 
 #[test]
-fn f3c5_unaudited_type_parameters_dicts_comprehensions_and_cases_stay_conservative() {
+fn f3c6_unaudited_type_parameters_dicts_comprehensions_and_flat_patterns_stay_conservative() {
     let limits = ByteParseLimits {
         parser_depth: 64,
         ..ByteParseLimits::default()
@@ -435,8 +435,8 @@ fn f3c5_unaudited_type_parameters_dicts_comprehensions_and_cases_stay_conservati
         format!("@decorate([child(){clauses}])\ndef f():pass\n"),
         format!("@decorate({{child(){clauses}}})\ndef f():pass\n"),
         format!(
-            "@decorate\ndef f():\n    match x:\n{}",
-            "        case 1: child()\n".repeat(40)
+            "@decorate\ndef f():\n    match x:\n        case [{}]:child()\n",
+            vec!["1"; 300].join(",")
         ),
     ] {
         resource(&source, limits);

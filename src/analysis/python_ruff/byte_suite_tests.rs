@@ -516,7 +516,7 @@ fn f3c5_version_only_and_both_diagnostic_channels_gate_after_wide_body() {
 }
 
 #[test]
-fn f3c5_unaudited_dict_comprehension_type_and_case_lists_remain_conservative() {
+fn f3c6_unaudited_dict_comprehension_type_and_flat_patterns_remain_conservative() {
     let limits = ByteParseLimits {
         parser_depth: 64,
         ..ByteParseLimits::default()
@@ -537,7 +537,10 @@ fn f3c5_unaudited_dict_comprehension_type_and_case_lists_remain_conservative() {
         format!("x=(head(){clauses})"),
         format!("x={{key():value(){clauses}}}"),
         format!("def inner[{types}]():pass"),
-        format!("match x:\n{}", "        case 1:child()\n".repeat(40)),
+        format!(
+            "match x:\n        case [{}]:child()",
+            vec!["1"; 300].join(",")
+        ),
     ] {
         resource(
             &format!("def f():\n    pass\n    {statement}\n    pass\n"),

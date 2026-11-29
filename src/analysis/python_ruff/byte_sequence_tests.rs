@@ -474,7 +474,7 @@ fn f3c4_sequence_patterns_and_or_recovery_precharges_are_not_literal_scopes() {
 }
 
 #[test]
-fn f3c5_non_enabled_dicts_comprehensions_generators_types_cases_stay_conservative() {
+fn f3c6_unaudited_dicts_comprehensions_generators_types_flat_patterns_stay_conservative() {
     let limits = ByteParseLimits {
         parser_depth: 64,
         ..ByteParseLimits::default()
@@ -495,7 +495,7 @@ fn f3c5_non_enabled_dicts_comprehensions_generators_types_cases_stay_conservativ
         format!("x=(head(){clauses})\n"),
         format!("x={{key():value(){clauses}}}\n"),
         format!("def f[{types}]():pass\n"),
-        format!("match x:\n{}", " case 1:child()\n".repeat(40)),
+        format!("match x:\n case [{}]:child()\n", vec!["1"; 300].join(",")),
     ] {
         resource(&source, limits);
     }

@@ -278,7 +278,7 @@ fn f3c1_generator_head_and_clauses_continue_charging_one_argument() {
 }
 
 #[test]
-fn f3c5_cases_dictionaries_and_comprehensions_still_do_not_fork() {
+fn f3c6_flat_patterns_dictionaries_and_comprehensions_still_do_not_fork() {
     let items = (0..40)
         .map(|i| format!("key{i}():child()"))
         .collect::<Vec<_>>()
@@ -287,7 +287,7 @@ fn f3c5_cases_dictionaries_and_comprehensions_still_do_not_fork() {
         .map(|i| format!(" for item{i} in source()"))
         .collect::<String>();
     for source in [
-        format!("match x:\n{}", " case 1:child()\n".repeat(40)),
+        format!("match x:\n case [{}]:child()\n", vec!["1"; 300].join(",")),
         format!("x={{{items}}}\n"),
         format!("x=[child(){clauses}]\n"),
         format!("x={{child(){clauses}}}\n"),

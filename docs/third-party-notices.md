@@ -39,30 +39,31 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3c5 provenance and license boundary
+### Current F3c6 provenance and license boundary
 
-Schema 8 adds the eighth suite-construction patch for exactly authored parser
-`src/byte.rs`, `src/token_source.rs` and `src/parser/statement.rs`. Reverse first
-to frozen **uncommitted F3c4 WORKTREE** hashes/bytes, not HEAD F3c3 `85e9b40`, then
-the old seventh and six earlier layers. Preserve all seven prior patches/maps,
-including the untracked seventh patch, 65 pristine anchors and historical F2
-authored identities. Exact hashes, verified closure and final bounded implementation/
-delivery **PASS** receipts, including fresh consumer/guarded cleanup and snapshot
-limits, live in the
-[central F3c5 ledger](python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting).
-This task started dirty with completed uncommitted F3c4, now plus uncommitted
-F3c5; both remain unstaged and uncommitted, no new F3c4 Git commit or inherited
-PASS. Target absent, follow-up `already_clean`, no Cargo/build/tests after cleanup.
-**Docs frozen** for main's final read-only Python/source, Git and helper checks,
-without rebuilding.
+Schema 9 adds the ninth match-case patch for authored parser `src/byte.rs`,
+`src/token_source.rs` and `src/parser/statement.rs`. Reverse ninth to exact F3c5
+`7f1fc11` hashes/bytes before eight old layers; preserve all old patches/maps,
+65 pristine anchors and F2 authored history. The
+[central F3c6 ledger](python-analysis.md#f3c6-narrow-match-case-list-construction-accounting)
+owns hashes, verified closure, exact API/proof and final bounded implementation/
+delivery **PASS** receipts, including fresh consumer/guarded cleanup with snapshot
+limits. **Docs frozen** for main's final read-only Python/source, Git and helper
+checks, without rebuilding. HEAD `7f1fc11` contains user-committed F3c4+F3c5; initial
+tree before F3c6 clean, new F3c6 uncommitted/unstaged. Target absent, follow-up
+`already_clean`, no Cargo after cleanup; no inherited F3c5 PASS.
 
-Narrow indented/inline whole-statement suites retain four prior families, not
-generic resets or further family/public/version/cutover work. Byte-facts-7 is
-distinct from unchanged normal facts-7/frontend-5; production static-8 / selected
-Python >=3.12 helper, public API/schema/evidence/default/versions remain. Retain
-root MIT, complete Ruff/RustPython, Unicode and full PSF/codec notices; no
-dependency/data/manifest-policy/license expansion or binary/legal clearance.
-No staging/commit/push; this docs-only task runs no commands or cleanup.
+Only the match-case list is newly authorized, retaining five prior families, not
+pattern/class-pattern/map/dict/comprehension/type/generic resets. Byte-facts-8 leaves
+normal facts-7/frontend-5, production static-8 / selected Python >=3.12 helper,
+API/schema/evidence/default/versions unchanged. Retain root MIT, complete Ruff/
+RustPython, Unicode and full PSF/codec notices; no dependency/data/manifest-policy/
+license expansion or binary/legal clearance. No further families/public/version/
+cutover work or staging/commit/push; this docs task runs no commands or cleanup.
+
+**Historical F3c5:** exact completed receipts remain centrally, now committed with
+F3c4 at `7f1fc11`; historical handoff/cache statements below are not F3c6 validation.
+The eighth patch's frozen F3c4 WORKTREE input remains unchanged by the later commit.
 
 ### Historical F3c4 WORKTREE provenance and license boundary
 

@@ -95,16 +95,16 @@ guidance for coding agents, not an interpretation prompt for analyzed applicatio
 - Vendored Ruff changes: run `python3.12 -B scripts/check_ruff_vendor.py`; review
   immutable pin, checker anchors, provenance, patch reversal, manifests and notices
   together. Never use `cargo fmt --all`: recursive formatting touches path dependencies.
-    Current F3c5 uses schema 8: reverse the eighth suite patch to frozen uncommitted
-    F3c4 WORKTREE bytes first, then old seventh and six earlier layers; HEAD
-    `85e9b40` is F3c3, not the eighth predecessor. Preserve all seven prior patches/
-    maps (including untracked seventh), 65 pristine anchors and F2 authored history.
-    See the central F3c5 ledger for exact API/guard timing/proof, closure/hashes,
+    Current F3c6 uses schema 9: reverse ninth match-case patch to exact F3c5
+    `7f1fc11` hashes/bytes first, then eight old layers. Preserve eight old patches/
+    maps, 65 pristine anchors and F2 authored history. The eighth input remains the
+    historical F3c4 WORKTREE, not rebased by the later F3c4+F3c5 commit. See the
+    central F3c6 ledger for exact API/guard timing/conditional proof, hashes,
     final bounded implementation/delivery PASS receipts, including verified
-    277-path source closure and fresh consumer/guarded cleanup with snapshot limits.
-    Target absent, follow-up `already_clean`, no Cargo/build/tests after cleanup.
+    279-path source closure and fresh consumer/guarded cleanup with snapshot limits.
     Docs frozen for main's final read-only Python/source, Git and helper checks,
-    without rebuilding; no inherited F3c4 PASS/cleanup.
+    without rebuilding. Target absent, follow-up `already_clean`, no Cargo afterward;
+    no inherited F3c5 consumer/cache PASS.
     Historical completed, uncommitted F3c4 WORKTREE receipts follow; their policy,
     authorization and cache state do not validate F3c5 or attest a Git commit.
     At F3c4, schema 7: reverse the seventh sequence-construction delta to
@@ -188,23 +188,25 @@ evidence, CLI and default are unchanged. The same five local crates, dependency
 pins and Git delivery with `publish = false` remain; F1 extends the reviewed
 vendor patch closure. No public migration is approved.
 
-**Current F3c5: narrow whole-statement indented/inline suites**, retaining arguments,
-parameters, decorators and plain expression sequences. The
-[central F3c5 ledger](../../../../docs/python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting)
-owns exact typed APIs/guard timing, conditional proof, schema-8 WORKTREE provenance,
+**Current F3c6: narrow match-case list accounting**, retaining five prior families.
+The [central F3c6 ledger](../../../../docs/python-analysis.md#f3c6-narrow-match-case-list-construction-accounting)
+owns exact typed API/direct-loop timing, conditional proof, schema-9 provenance,
 final bounded implementation/delivery **PASS** receipts, including fresh consumer/
 guarded cleanup with snapshot limits. **Docs frozen** for main's final read-only
-Python/source, Git and helper checks, without rebuilding. HEAD remains committed
-F3c3 `85e9b40`; this task started
-dirty with completed **uncommitted F3c4**, now plus uncommitted F3c5, not a new
-F3c4 Git commit. Byte-facts-7 is distinct from normal facts-7; frontend-5,
+Python/source, Git and helper checks, without rebuilding. HEAD `7f1fc11`
+(`f3 c3 complete`) contains user-committed F3c4+F3c5; initial tree before F3c6 clean,
+new F3c6 uncommitted/unstaged. Byte-facts-8 leaves normal facts-7/frontend-5,
 production static-8 / selected Python >=3.12 helper, public API/schema/evidence/
-default/versions remain. Target absent, follow-up `already_clean`, no Cargo/build/
-tests after cleanup. Both F3c4/F3c5 remain unstaged and uncommitted; no inherited
-F3c4 PASS or cleanup.
-No staging/commit/push, further families/generic resets/public/version work or
-full F3/G4 cutover. This eight-file docs-only task runs no commands/scripts/Cargo/
-builds/tests or cleanup; main owns validation and receipt updates.
+default/versions unchanged. Target absent, follow-up `already_clean`, no Cargo
+after cleanup; no inherited F3c5 consumer/cache PASS.
+No pattern width/class-pattern args/maps/dicts/comprehensions/types/generic resets,
+further families/public/version work, staging/commit/push or full F3/G4 cutover.
+This eight-file docs-only task runs no commands/scripts/Cargo/builds/tests/cleanup;
+main owns remaining verification and receipts.
+
+**Historical F3c5:** exact completed receipts remain centrally, now committed with
+F3c4 at `7f1fc11`; earlier handoff/cache statements below are historical only.
+The eighth patch's F3c4 WORKTREE predecessor history remains unchanged.
 
 **Historical completed, uncommitted F3c4 WORKTREE checkpoint follows.** Preserve
 its receipts; policy, authorization and absent-target state below are historical,
