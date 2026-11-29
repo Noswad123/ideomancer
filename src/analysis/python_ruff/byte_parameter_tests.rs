@@ -351,7 +351,7 @@ fn f3c2_numeric_depth_default_stays_256_and_deep_paths_still_reject() {
 }
 
 #[test]
-fn f3c3_suites_type_parameters_and_containers_do_not_gain_forks() {
+fn f3c5_cases_type_parameters_dictionaries_and_comprehensions_do_not_gain_forks() {
     let limits = ByteParseLimits {
         parser_depth: 64,
         ..ByteParseLimits::default()
@@ -360,12 +360,22 @@ fn f3c3_suites_type_parameters_and_containers_do_not_gain_forks() {
         .map(|i| format!("T{i}: bound()"))
         .collect::<Vec<_>>()
         .join(",");
+    let items = (0..40)
+        .map(|i| format!("key{i}():child()"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let clauses = (0..20)
+        .map(|i| format!(" for item{i} in source()"))
+        .collect::<String>();
     for source in [
-        format!("def f(a=child()):\n{}", "    child()\n".repeat(40)),
+        format!(
+            "def f(a=child()):\n    match x:\n{}",
+            "        case 1:child()\n".repeat(40)
+        ),
         format!("def f[{type_parameters}](a=child()):pass\n"),
-        format!("def f(a=[{}]):pass\n", vec!["child()"; 40].join(",")),
-        format!("def f(a=({})):pass\n", vec!["child()"; 40].join(",")),
-        format!("def f(a={{{}}}):pass\n", vec!["child()"; 40].join(",")),
+        format!("def f(a={{{items}}}):pass\n"),
+        format!("def f(a=[child(){clauses}]):pass\n"),
+        format!("def f(a={{child(){clauses}}}):pass\n"),
     ] {
         resource(&source, limits);
     }

@@ -61,12 +61,22 @@ pub struct ByteParseLimits {
     pub lexer: ByteLexerLimits,
     pub parser_work: usize,
     /// Active grammar/reduction depth AND conservative construction-path entries.
-    /// Only three audited whole-sibling families (call arguments, function/lambda
-    /// parameters, decorators) fork from a shared baseline and join their maximum;
-    /// other regions accumulate per top-level statement, including nested suites
-    /// and speculative alternatives
-    /// within an item. This is not measured AST height: conditional on the existing
-    /// four-wrappers-per-entry bound, the envelope is `4 * parser_depth + 1`.
+    /// Only five audited whole-sibling families (call arguments, function/lambda
+    /// parameters, decorators, plain list/tuple/set expression continuations,
+    /// statement suites in indented and inline forms)
+    /// fork from a shared baseline and join their maximum;
+    /// other regions accumulate per top-level statement, including headers,
+    /// branches and speculative alternatives
+    /// within an item. During a fork the retained-path bound is the maximum of
+    /// current entries and all active scopes' saved maxima, not current alone.
+    /// Sequence baselines conservatively keep every already-parsed first-child
+    /// charge; they do not recover a minimal height. Independent flat siblings
+    /// join by maximum before further composition, so the existing inductive
+    /// four-wrappers-per-entry envelope remains `4 * parser_depth + 1`.
+    /// Suite baselines retain enclosing headers/defaults/decorators and prior
+    /// branch maxima; whole statements are independent flat Vec children.
+    /// This retains the conditional wrapper bound, not a new full-AST height
+    /// proof, measured AST height or hard stack bound.
     pub parser_depth: usize,
     pub parser_diagnostics: usize,
     /// Conservative cumulative charges, not live AST residency.
@@ -278,6 +288,18 @@ impl ParserBudget {
         Ok(DecoratorConstructionScope(self.begin_sibling_construction()?))
     }
 
+    pub(crate) fn begin_sequence_literal(&self) -> PResult<SequenceLiteralConstructionScope> {
+        Ok(SequenceLiteralConstructionScope(self.begin_sibling_construction()?))
+    }
+
+    pub(crate) fn begin_indented_suite_construction(&self) -> PResult<IndentedSuiteConstructionScope> {
+        Ok(IndentedSuiteConstructionScope(self.begin_sibling_construction()?))
+    }
+
+    pub(crate) fn begin_inline_suite_construction(&self) -> PResult<InlineSuiteConstructionScope> {
+        Ok(InlineSuiteConstructionScope(self.begin_sibling_construction()?))
+    }
+
     fn begin_sibling_construction(&self) -> PResult<SiblingConstructionScope> {
         let mut id = 0;
         let mut parent = 0;
@@ -350,7 +372,51 @@ impl DecoratorConstructionScope {
     }
 }
 
-/// Private engine shared only by the three closed whole-item scope families above.
+/// Closed, non-cloneable whole-element continuation scope for the three concrete
+/// plain list/tuple/set expression helpers, never patterns or generic lists.
+#[derive(Debug)]
+pub(crate) struct SequenceLiteralConstructionScope(SiblingConstructionScope);
+
+impl SequenceLiteralConstructionScope {
+    pub(crate) fn next_sequence_literal(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.next_sibling(budget)
+    }
+
+    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.finish(budget)
+    }
+}
+
+/// Closed, non-cloneable whole-statement scope inside parse_block's vector guard.
+#[derive(Debug)]
+pub(crate) struct IndentedSuiteConstructionScope(SiblingConstructionScope);
+
+impl IndentedSuiteConstructionScope {
+    pub(crate) fn next_statement(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.next_sibling(budget)
+    }
+
+    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.finish(budget)
+    }
+}
+
+/// Closed, non-cloneable whole-statement scope for the handwritten inline loop.
+#[derive(Debug)]
+pub(crate) struct InlineSuiteConstructionScope(SiblingConstructionScope);
+
+impl InlineSuiteConstructionScope {
+    pub(crate) fn next_statement(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.next_sibling_at(budget, Some(self.0.depth))
+    }
+
+    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.0.finish(budget)
+    }
+}
+
+/// Private engine shared only by the five closed whole-item families above
+/// (statement suites have distinct indented and inline wrappers).
 /// No checkpoint owns this state; speculation inside an item remains charged.
 #[derive(Debug)]
 struct SiblingConstructionScope {

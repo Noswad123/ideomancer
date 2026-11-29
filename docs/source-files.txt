@@ -1,7 +1,7 @@
 # Reviewed Git-source closure; additions and changed contents require explicit review.
 # Derived from docs/package-files.txt without Cargo-generated Cargo.toml.orig,
 # plus explicit checkout/Ruff integration paths and the closed Ruff provenance
-# inventory (91 records plus provenance.json). Never regenerate from a workspace walk.
+# inventory (93 records plus provenance.json). Never regenerate from a workspace walk.
 .github/workflows/rust.yml
 .gitignore
 Cargo.lock
@@ -100,6 +100,8 @@ src/analysis/python_ruff/byte_lexer_acceptance.rs
 src/analysis/python_ruff/byte_lexer_tests.rs
 src/analysis/python_ruff/byte_parser_tests.rs
 src/analysis/python_ruff/byte_parameter_tests.rs
+src/analysis/python_ruff/byte_sequence_tests.rs
+src/analysis/python_ruff/byte_suite_tests.rs
 src/analysis/python_ruff/codecs312.rs
 src/analysis/python_ruff/codecs312/LICENSE.txt
 src/analysis/python_ruff/codecs312/NOTICES.md
@@ -265,6 +267,8 @@ vendor/ruff/patches/ast-only-policy.patch
 vendor/ruff/patches/argument-construction-experiment.patch
 vendor/ruff/patches/parameter-construction-experiment.patch
 vendor/ruff/patches/decorator-construction-experiment.patch
+vendor/ruff/patches/sequence-construction-experiment.patch
+vendor/ruff/patches/suite-construction-experiment.patch
 vendor/ruff/patches/byte-lexer-experiment.patch
 vendor/ruff/patches/byte-parser-experiment.patch
 vendor/ruff/provenance.json

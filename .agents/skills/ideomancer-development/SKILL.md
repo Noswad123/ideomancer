@@ -95,7 +95,28 @@ guidance for coding agents, not an interpretation prompt for analyzed applicatio
 - Vendored Ruff changes: run `python3.12 -B scripts/check_ruff_vendor.py`; review
   immutable pin, checker anchors, provenance, patch reversal, manifests and notices
   together. Never use `cargo fmt --all`: recursive formatting touches path dependencies.
-    Current F3c3 uses schema 6: reverse the sixth decorator-construction delta to
+    Current F3c5 uses schema 8: reverse the eighth suite patch to frozen uncommitted
+    F3c4 WORKTREE bytes first, then old seventh and six earlier layers; HEAD
+    `85e9b40` is F3c3, not the eighth predecessor. Preserve all seven prior patches/
+    maps (including untracked seventh), 65 pristine anchors and F2 authored history.
+    See the central F3c5 ledger for exact API/guard timing/proof, closure/hashes,
+    final bounded implementation/delivery PASS receipts, including verified
+    277-path source closure and fresh consumer/guarded cleanup with snapshot limits.
+    Target absent, follow-up `already_clean`, no Cargo/build/tests after cleanup.
+    Docs frozen for main's final read-only Python/source, Git and helper checks,
+    without rebuilding; no inherited F3c4 PASS/cleanup.
+    Historical completed, uncommitted F3c4 WORKTREE receipts follow; their policy,
+    authorization and cache state do not validate F3c5 or attest a Git commit.
+    At F3c4, schema 7: reverse the seventh sequence-construction delta to
+    exact F3c3 hashes/byte counts first, then six old layers. Keep six old patches/
+    maps, 65 pristine anchors and historical F2 authored predecessors frozen.
+    Exact closure/hashes, architecture/proof and final bounded implementation/
+    domain-pin PASS receipts live in the central F3c4 ledger, including fresh
+    post-freeze consumer/guarded-cleanup PASS with snapshot limits. All bounded
+    implementation/delivery gates pass; target absent, follow-up `already_clean`,
+    no Cargo afterward. No historical F3c3 delivery PASS is inherited. Docs frozen
+    for main's final read-only checks, without rebuilding.
+    Historical F3c3 uses schema 6: reverse the sixth decorator-construction delta to
     exact F3c2 hashes/byte counts first, then the five old layers. All five old
     patches/maps, 65 pristine anchors and historical F2 authored predecessor stay
     frozen. Exact closure/hashes and actual final bounded validation/domain-pin
@@ -167,7 +188,53 @@ evidence, CLI and default are unchanged. The same five local crates, dependency
 pins and Git delivery with `publish = false` remain; F1 extends the reviewed
 vendor patch closure. No public migration is approved.
 
-**Current F3c3: all bounded private implementation/delivery gates PASS.**
+**Current F3c5: narrow whole-statement indented/inline suites**, retaining arguments,
+parameters, decorators and plain expression sequences. The
+[central F3c5 ledger](../../../../docs/python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting)
+owns exact typed APIs/guard timing, conditional proof, schema-8 WORKTREE provenance,
+final bounded implementation/delivery **PASS** receipts, including fresh consumer/
+guarded cleanup with snapshot limits. **Docs frozen** for main's final read-only
+Python/source, Git and helper checks, without rebuilding. HEAD remains committed
+F3c3 `85e9b40`; this task started
+dirty with completed **uncommitted F3c4**, now plus uncommitted F3c5, not a new
+F3c4 Git commit. Byte-facts-7 is distinct from normal facts-7; frontend-5,
+production static-8 / selected Python >=3.12 helper, public API/schema/evidence/
+default/versions remain. Target absent, follow-up `already_clean`, no Cargo/build/
+tests after cleanup. Both F3c4/F3c5 remain unstaged and uncommitted; no inherited
+F3c4 PASS or cleanup.
+No staging/commit/push, further families/generic resets/public/version work or
+full F3/G4 cutover. This eight-file docs-only task runs no commands/scripts/Cargo/
+builds/tests or cleanup; main owns validation and receipt updates.
+
+**Historical completed, uncommitted F3c4 WORKTREE checkpoint follows.** Preserve
+its receipts; policy, authorization and absent-target state below are historical,
+not current F3c5 validation/cache state or a new Git commit.
+
+**At F3c4: narrow private plain list/tuple/set expression-element
+continuations; all bounded implementation/delivery gates PASS.** User “continue” approves
+this boundary, including open tuples/destructuring expression ASTs, retaining
+arguments/parameters/decorators—not comprehensions/dicts/generators/patterns/suites/
+type parameters/cases or generic resets. User-reported HEAD `85e9b40` (`decorator
+list accounting`) is complete committed F3c3; F3c4 is uncommitted/
+unstaged, no commit/push. Byte policy `python-ruff-private-byte-facts-6` changes no
+normal frontend-5/facts-7, production static-8 / selected Python >=3.12 helper,
+public API/schema/evidence/default/version contract. The
+[central F3c4 ledger](../../../../docs/python-analysis.md#f3c4-narrow-plain-listtupleset-expression-element-continuations)
+owns exact typed API/data flow, full-first-child baseline, conditional proof,
+schema-7 closure and final bounded implementation/domain-pin PASS receipts, plus
+fresh post-freeze consumer and guarded-cleanup PASS with snapshot limits. Target
+absent, follow-up `already_clean`, no Cargo afterward; no historical F3c3 delivery
+PASS is inherited. Docs frozen for main's final read-only Python/source, Git and
+helper checks, without rebuilding.
+No further family/profile/public/production/version work or cutover is
+authorized. This eight-file docs-only task runs no commands/scripts/Cargo/builds/
+tests or cleanup; main owns validation and receipt updates.
+
+**Historical F3c3 handoff follows.** All policy, authorization, HEAD/uncommitted,
+validation/domain/source/consumer/cache and future-work statements below describe
+that checkpoint only, now committed at `85e9b40`; they do not validate F3c4.
+
+**At F3c3: all bounded private implementation/delivery gates PASS.**
 User “continue” authorizes this family only, retaining
 arguments/parameters—not suites/type parameters/containers/cases, generic resets,
 profiles or public/production/version work. User-reported HEAD `25964d5` (`f3 c2`)

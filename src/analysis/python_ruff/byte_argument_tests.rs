@@ -278,12 +278,19 @@ fn f3c1_generator_head_and_clauses_continue_charging_one_argument() {
 }
 
 #[test]
-fn f3c3_suites_and_general_containers_still_do_not_fork() {
+fn f3c5_cases_dictionaries_and_comprehensions_still_do_not_fork() {
+    let items = (0..40)
+        .map(|i| format!("key{i}():child()"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let clauses = (0..20)
+        .map(|i| format!(" for item{i} in source()"))
+        .collect::<String>();
     for source in [
-        format!("if ready:\n{}", "    child()\n".repeat(40)),
-        format!("x=[{}]\n", vec!["child()"; 40].join(",")),
-        format!("x=({})\n", vec!["child()"; 40].join(",")),
-        format!("x={{{}}}\n", vec!["child()"; 40].join(",")),
+        format!("match x:\n{}", " case 1:child()\n".repeat(40)),
+        format!("x={{{items}}}\n"),
+        format!("x=[child(){clauses}]\n"),
+        format!("x={{child(){clauses}}}\n"),
     ] {
         resource(&source, depth64());
     }

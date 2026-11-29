@@ -413,7 +413,7 @@ fn f3c3_or_recovery_precharges_survive_before_and_after_decorators() {
 }
 
 #[test]
-fn f3c3_unaudited_suites_type_parameters_containers_and_case_blocks_stay_conservative() {
+fn f3c5_unaudited_type_parameters_dicts_comprehensions_and_cases_stay_conservative() {
     let limits = ByteParseLimits {
         parser_depth: 64,
         ..ByteParseLimits::default()
@@ -422,21 +422,18 @@ fn f3c3_unaudited_suites_type_parameters_containers_and_case_blocks_stay_conserv
         .map(|i| format!("T{i}: bound()"))
         .collect::<Vec<_>>()
         .join(",");
+    let items = (0..40)
+        .map(|i| format!("key{i}():child()"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let clauses = (0..20)
+        .map(|i| format!(" for item{i} in source()"))
+        .collect::<String>();
     for source in [
-        format!("@decorate\ndef f():\n{}", "    child()\n".repeat(40)),
         format!("@decorate\ndef f[{types}]():pass\n"),
-        format!(
-            "@decorate([{}])\ndef f():pass\n",
-            vec!["child()"; 40].join(",")
-        ),
-        format!(
-            "@decorate(({}))\ndef f():pass\n",
-            vec!["child()"; 40].join(",")
-        ),
-        format!(
-            "@decorate({{{}}})\ndef f():pass\n",
-            vec!["child()"; 40].join(",")
-        ),
+        format!("@decorate({{{items}}})\ndef f():pass\n"),
+        format!("@decorate([child(){clauses}])\ndef f():pass\n"),
+        format!("@decorate({{child(){clauses}}})\ndef f():pass\n"),
         format!(
             "@decorate\ndef f():\n    match x:\n{}",
             "        case 1: child()\n".repeat(40)

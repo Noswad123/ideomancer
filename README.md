@@ -178,7 +178,52 @@ modes/constructors; the AST-only predicate adds class-first and later-sequence
 child admission, not singleton-first admission. The independent
 missing-separator controls pass in both modes/constructors, not by weakening tests.
 
-**Current F3c3: narrow private decorator-list accounting, retaining arguments and
+**Current F3c5: narrow private whole-statement suite accounting**, retaining
+arguments, parameters, decorators and plain expression sequences. See the
+[central F3c5 ledger](docs/python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting)
+for exact typed APIs, indented/inline guard timing, conditional proof, schema-8
+WORKTREE provenance and final bounded implementation/delivery PASS receipts,
+including fresh consumer/guarded cleanup with snapshot limits. Byte policy is
+`python-ruff-private-byte-facts-7`, distinct from normal facts-7; frontend-5,
+production static-8 / selected Python >=3.12 helper, public API/schema/evidence,
+default and versions are unchanged. HEAD remains F3c3 `85e9b40`; this task started
+dirty with completed **uncommitted F3c4**, now plus uncommitted F3c5, not a new
+F3c4 Git commit. **All bounded F3c5 implementation/delivery gates PASS.** Target
+absent, follow-up `already_clean`, no Cargo/build/tests after cleanup. **Docs frozen**
+for main's final read-only Python/source, Git and helper checks, without rebuilding.
+Both F3c4/F3c5 remain unstaged and uncommitted. No inherited F3c4 PASS,
+staging/commit/push, further families,
+generic resets, public/version work or full F3/G4 cutover. This eight-file docs-only
+task runs no commands/scripts/Cargo/builds/tests or cleanup.
+
+**Historical completed, uncommitted F3c4 WORKTREE checkpoint follows.** Its policy,
+authorization, validation and absent-target receipts are preserved below, not
+current F3c5 validation/cache state or a Git commit.
+
+**At F3c4: narrow private plain list/tuple/set expression-element
+continuations**, including open tuples/destructuring expression ASTs, retaining
+arguments/parameters/decorators. User “continue” approves this boundary only, not
+comprehensions/dicts/generators/patterns/suites/type parameters/cases or generic
+resets. User-reported HEAD `85e9b40` (`decorator list accounting`) is complete
+committed F3c3; F3c4 is uncommitted/unstaged, no commit/push.
+Private byte policy is `python-ruff-private-byte-facts-6`; normal frontend-5/facts-7,
+production static-8 / selected Python >=3.12 helper, public API/schema, saved
+evidence, default and versions remain unchanged. The
+[central F3c4 ledger](docs/python-analysis.md#f3c4-narrow-plain-listtupleset-expression-element-continuations)
+owns architecture/exact API, conservative first-child baseline, conditional proof,
+schema-7 provenance and final bounded implementation/domain-pin PASS receipts,
+plus fresh post-freeze consumer and guarded-cleanup PASS with snapshot limits.
+All bounded F3c4 implementation/delivery gates pass; target absent, follow-up
+`already_clean`, no Cargo afterward. No historical F3c3 delivery PASS is inherited.
+Docs frozen for main's final read-only Python/source, Git and helper checks,
+without rebuilding. No further family/profile/public/production/version
+work or cutover is authorized.
+
+**Historical F3c3 handoff follows.** Policy, authorization, HEAD/uncommitted,
+validation/domain/source/consumer/cache and future-work statements below describe
+that checkpoint only, now committed at `85e9b40`; they do not validate F3c4.
+
+**At F3c3: narrow private decorator-list accounting, retaining arguments and
 parameters; all bounded implementation/delivery gates PASS.** User “continue” authorizes only
 this family, not suites/type parameters/containers/cases, generic resets or
 profile/public/production/version work. User-reported HEAD `25964d5` (`f3 c2`)

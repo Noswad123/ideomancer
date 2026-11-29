@@ -158,7 +158,7 @@ fn f3a_identity_is_separate_from_unchanged_text_policy() {
     let text = extract_fact_candidates(&sources).unwrap();
     assert_eq!(
         byte.report.identity.policy,
-        "python-ruff-private-byte-facts-5"
+        "python-ruff-private-byte-facts-7"
     );
     assert_eq!(text.identity.policy, "python-ruff-private-facts-7");
     assert_ne!(byte.report.identity.sha256, text.identity.sha256);
@@ -793,6 +793,39 @@ fn f3c3_wide_decorator_original_byte_facts_match_trusted_helper() {
     super::ruff_facts_batch::assert_byte_oracle_sources(vec![
         source(ordinary.as_bytes()),
         source(asynchronous.as_bytes()),
+        source(&encoded),
+    ]);
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires explicitly selected trusted Python 3.12; wide sequence original-byte facts and raw replay"]
+fn f3c4_wide_sequence_original_byte_facts_match_trusted_helper() {
+    let values = vec!["child()"; 300].join(",");
+    let list = format!("target([{values}])\n");
+    let tuple = format!("x=({values},)\n");
+    let mut encoded = b"# coding: cp1252\r\n#\xe9\r\n".to_vec();
+    encoded.extend_from_slice(format!("x={{{values}}}\r\n").as_bytes());
+    super::ruff_facts_batch::assert_byte_oracle_sources(vec![
+        source(list.as_bytes()),
+        source(tuple.as_bytes()),
+        source(&encoded),
+    ]);
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires explicitly selected trusted Python 3.12; wide suite original-byte facts and raw replay"]
+fn f3c5_wide_suite_original_byte_facts_match_trusted_helper() {
+    let indented = format!("def wide():\n{}", " child()\n".repeat(200));
+    let inline = format!("def wide(): {};\n", vec!["child()"; 200].join(";"));
+    let mut encoded = b"# coding: cp1252\r\n#\xe9\r\nclass Wide(base()):\r\n".to_vec();
+    for _ in 0..200 {
+        encoded.extend_from_slice(b" child()\r\n");
+    }
+    super::ruff_facts_batch::assert_byte_oracle_sources(vec![
+        source(indented.as_bytes()),
+        source(inline.as_bytes()),
         source(&encoded),
     ]);
 }

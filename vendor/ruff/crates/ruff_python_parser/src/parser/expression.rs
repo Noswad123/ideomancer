@@ -2280,6 +2280,15 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// Parses multiple items separated by a comma into a tuple expression.
     ///
     /// Uses the `parse_func` to parse each item in the tuple.
+    ///
+    /// Closed current-caller audit: `parse_expression_list` captures only its
+    /// expression context; `parse_parenthesized_expression` and statement.rs's
+    /// `parse_match_subject_expression` use capture-free next-expression parsers.
+    /// All three parse independent children into this owned flat `elts` vector,
+    /// including open tuples/assignment targets, never folding/reparenting prior
+    /// ASTs. Maintaining this precondition requires auditing any changed/new
+    /// caller; the private FnMut parameter is not a generic-helper reset license.
+    /// Generator dispatch occurs in the caller, outside this literal scope.
     pub(super) fn parse_tuple_expression(
         &mut self,
         first_element: Expr,
@@ -2299,11 +2308,22 @@ impl<'src, 'check> Parser<'src, 'check> {
         self.reserve(&mut elts, 1)?;
         elts.push(first_element);
 
+        // At D, keep the entire already-parsed first child and helper prefix.
+        // The first D+1 comma-helper callback captures B, including its entry;
+        // no callback means no baseline capture/decrease. Whole continuation
+        // children fork from B, then max-join at D before any outer composition.
+        let mut construction = self.tokens.begin_sequence_literal()?;
         self.parse_comma_separated_list(RecoveryContextKind::TupleElements(parenthesized), |p| {
+            if let Some(scope) = &mut construction {
+                p.tokens.next_sequence_literal(scope)?;
+            }
             p.reserve(&mut elts, 1)?;
             elts.push(parse_func(p)?.expr);
             Ok(())
         })?;
+        if let Some(scope) = &mut construction {
+            self.tokens.finish_sequence_literal(scope)?;
+        }
 
         if parenthesized.is_yes() {
             self.expect(TokenKind::Rpar)?;
@@ -2331,7 +2351,13 @@ impl<'src, 'check> Parser<'src, 'check> {
         self.reserve(&mut elts, 1)?;
         elts.push(first_element);
 
+        // Only plain-list dispatch reaches here, never the comprehension branch.
+        // Keep all first-child charges in B; use the tuple helper's D/D+1 scheme.
+        let mut construction = self.tokens.begin_sequence_literal()?;
         self.parse_comma_separated_list(RecoveryContextKind::ListElements, |parser| {
+            if let Some(scope) = &mut construction {
+                parser.tokens.next_sequence_literal(scope)?;
+            }
             parser.reserve(&mut elts, 1)?;
             elts.push(
                 parser
@@ -2340,6 +2366,9 @@ impl<'src, 'check> Parser<'src, 'check> {
             );
             Ok(())
         })?;
+        if let Some(scope) = &mut construction {
+            self.tokens.finish_sequence_literal(scope)?;
+        }
 
         self.expect(TokenKind::Rsqb)?;
 
@@ -2379,7 +2408,13 @@ impl<'src, 'check> Parser<'src, 'check> {
         self.reserve(&mut elts, 1)?;
         elts.push(first_element.expr);
 
+        // Dict/comprehension branches dispatch elsewhere. B retains the first
+        // child and version-check prefix; each continuation includes its checks.
+        let mut construction = self.tokens.begin_sequence_literal()?;
         self.parse_comma_separated_list(RecoveryContextKind::SetElements, |parser| {
+            if let Some(scope) = &mut construction {
+                parser.tokens.next_sequence_literal(scope)?;
+            }
             let parsed_expr =
                 parser.parse_named_expression_or_higher(ExpressionContext::starred_bitwise_or())?;
 
@@ -2396,6 +2431,9 @@ impl<'src, 'check> Parser<'src, 'check> {
             elts.push(parsed_expr.expr);
             Ok(())
         })?;
+        if let Some(scope) = &mut construction {
+            self.tokens.finish_sequence_literal(scope)?;
+        }
 
         self.expect(TokenKind::Rbrace)?;
 

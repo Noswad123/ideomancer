@@ -18,7 +18,59 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3c3 experimental source closure — bounded delivery PASS
+### Current F3c5 experimental source closure — bounded delivery PASS
+
+The [central F3c5 ledger](python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting)
+owns exact schema-8 membership/hashes/reversal, typed suite API/proof and final
+bounded implementation/delivery **PASS** receipts, including verified source
+closure and fresh post-freeze consumer/guarded cleanup with snapshot limits.
+Target absent, follow-up `already_clean`, no Cargo/build/tests after cleanup.
+**Docs frozen** for main's final read-only Python/source, Git and helper checks,
+without rebuilding. The eighth suite patch starts from frozen **uncommitted F3c4
+WORKTREE** bytes, not HEAD F3c3 `85e9b40`; preserve all seven earlier patches/maps,
+including the untracked seventh patch. This task started dirty with completed
+uncommitted F3c4, now plus uncommitted F3c5, not a new F3c4 Git commit. No inherited
+F3c4 delivery PASS. Both F3c4/F3c5 remain unstaged and uncommitted. The central
+receipt explicitly identifies the tested snapshot as `source_snapshot_not_git_commit`,
+not a Git revision or final-receipt prose attestation.
+
+Only narrow whole-statement indented/inline suites are newly authorized, retaining
+four prior families. Byte-facts-7 is distinct from unchanged normal facts-7/
+frontend-5; production static-8 / selected Python >=3.12 helper, public API/schema/
+evidence/default/versions remain. No further families/generic resets/public/version
+work, staging/commit/push, release/cutover or dependency/license expansion. This
+eight-file docs-only task runs no commands/scripts/Cargo/builds/tests or cleanup.
+
+### Historical F3c4 experimental WORKTREE closure — bounded delivery PASS
+
+Completed but **uncommitted** F3c4 checkpoint only: preserve the receipts below;
+their policy, authorization and absent-target state do not validate F3c5 or
+attest a new F3c4 Git commit.
+
+User “continue” approves only plain list/tuple/set expression-element continuations,
+including open tuples/destructuring expression ASTs, retaining arguments/parameters/
+decorators—not other families or generic resets. Byte-facts-6 leaves normal
+frontend-5/facts-7, production static-8 / selected Python >=3.12 helper, public
+API/schema/evidence/default/versions unchanged. User-reported HEAD `85e9b40`
+(`decorator list accounting`) is complete committed F3c3; F3c4 is
+uncommitted/unstaged, no commit/push. Schema 7 adds the seventh sequence-construction
+delta; reverse to exact F3c3 first, then six old layers. Old patches/maps, 65 pristine
+anchors and historical F2 authored predecessors stay frozen. The
+[central F3c4 ledger](python-analysis.md#f3c4-narrow-plain-listtupleset-expression-element-continuations)
+owns exact three-path membership/hashes and final bounded implementation/source/
+domain-pin PASS receipts, plus fresh post-freeze consumer and guarded-cleanup PASS
+with snapshot limits. All bounded F3c4 implementation/delivery gates pass; target
+absent, follow-up `already_clean`, no Cargo afterward. Historical F3c3 delivery
+PASS is not inherited. Docs frozen for main's final read-only Python/source, Git
+and helper checks, without rebuilding.
+No further family/profile/public/production/version work, release/cutover or
+dependency/manifest-policy/license expansion is authorized.
+
+### Historical F3c3 experimental source closure — bounded delivery PASS
+
+All policy, authorization, HEAD/uncommitted, validation/domain/source/consumer/cache
+and future-work statements below describe that checkpoint only, now committed at
+`85e9b40`; they do not validate F3c4 or attest its cache state.
 
 User “continue” authorizes narrow decorator-list accounting only, retaining
 arguments/parameters—not other families, generic resets or profile/public/

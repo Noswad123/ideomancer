@@ -27,6 +27,12 @@ mod byte_parameter_tests;
 
 #[cfg(test)]
 mod byte_decorator_tests;
+
+#[cfg(test)]
+mod byte_sequence_tests;
+
+#[cfg(test)]
+mod byte_suite_tests;
 pub(super) use facts::CandidateReport;
 
 pub(super) fn extract_fact_candidates(

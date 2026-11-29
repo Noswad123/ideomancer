@@ -39,7 +39,64 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3c3 provenance and license boundary
+### Current F3c5 provenance and license boundary
+
+Schema 8 adds the eighth suite-construction patch for exactly authored parser
+`src/byte.rs`, `src/token_source.rs` and `src/parser/statement.rs`. Reverse first
+to frozen **uncommitted F3c4 WORKTREE** hashes/bytes, not HEAD F3c3 `85e9b40`, then
+the old seventh and six earlier layers. Preserve all seven prior patches/maps,
+including the untracked seventh patch, 65 pristine anchors and historical F2
+authored identities. Exact hashes, verified closure and final bounded implementation/
+delivery **PASS** receipts, including fresh consumer/guarded cleanup and snapshot
+limits, live in the
+[central F3c5 ledger](python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting).
+This task started dirty with completed uncommitted F3c4, now plus uncommitted
+F3c5; both remain unstaged and uncommitted, no new F3c4 Git commit or inherited
+PASS. Target absent, follow-up `already_clean`, no Cargo/build/tests after cleanup.
+**Docs frozen** for main's final read-only Python/source, Git and helper checks,
+without rebuilding.
+
+Narrow indented/inline whole-statement suites retain four prior families, not
+generic resets or further family/public/version/cutover work. Byte-facts-7 is
+distinct from unchanged normal facts-7/frontend-5; production static-8 / selected
+Python >=3.12 helper, public API/schema/evidence/default/versions remain. Retain
+root MIT, complete Ruff/RustPython, Unicode and full PSF/codec notices; no
+dependency/data/manifest-policy/license expansion or binary/legal clearance.
+No staging/commit/push; this docs-only task runs no commands or cleanup.
+
+### Historical F3c4 WORKTREE provenance and license boundary
+
+Completed, **uncommitted** checkpoint only. Policy, authorization, validation and
+absent-target receipts below are preserved historical F3c4 evidence, not current
+F3c5 validation/cache state or a Git commit.
+
+Schema 7 adds the seventh sequence-construction delta for authored parser
+`src/byte.rs`, `src/token_source.rs` and `src/parser/expression.rs` only. Reverse
+to exact F3c3 hashes/bytes first, then six old layers. Six old patches/maps, 65
+pristine anchors and historical F2 authored predecessors stay frozen. Exact hashes,
+closure and final bounded validation/delivery PASS receipts with snapshot limits live in the
+[central F3c4 ledger](python-analysis.md#f3c4-narrow-plain-listtupleset-expression-element-continuations).
+Retain root MIT, complete Ruff/RustPython, Unicode and full PSF/codec notices;
+no dependency/data/manifest-policy/license expansion or binary/legal clearance.
+
+User-reported HEAD `85e9b40` (`decorator list accounting`) is complete committed
+F3c3; F3c4 is uncommitted/unstaged, no commit/push. Newly authorized
+scope is plain list/tuple/set expression-element continuations, including open
+tuples/destructuring ASTs, retaining arguments/parameters/decorators—not other
+families or generic resets. Byte-facts-6 leaves normal frontend-5/facts-7,
+production static-8 / selected Python >=3.12 helper, public API/schema/evidence/
+default/versions unchanged. All bounded F3c4 implementation/delivery gates and
+final domain pins passed, including fresh post-freeze consumer and guarded cleanup.
+Target absent, follow-up `already_clean`, no Cargo afterward; no F3c3 delivery PASS
+is inherited. Docs frozen for main's final read-only Python/source, Git and helper
+checks, without rebuilding. No further family/profile/public/
+production/version work or cutover is authorized.
+
+### Historical F3c3 provenance and license boundary
+
+All policy, authorization, HEAD/uncommitted, validation/domain/source/consumer/cache
+and future-work statements below describe that checkpoint only, now committed at
+`85e9b40`; they do not validate F3c4 or attest its cache state.
 
 Schema 6 adds the sixth decorator-construction patch for exactly authored parser
 `src/byte.rs`, `src/token_source.rs` and `src/parser/statement.rs`. Reverse it to

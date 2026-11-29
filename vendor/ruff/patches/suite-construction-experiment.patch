@@ -1,0 +1,195 @@
+--- a/crates/ruff_python_parser/src/byte.rs
++++ b/crates/ruff_python_parser/src/byte.rs
+@@ -64,2 +64,3 @@
+-    /// Only four audited whole-sibling families (call arguments, function/lambda
+-    /// parameters, decorators, plain list/tuple/set expression continuations)
++    /// Only five audited whole-sibling families (call arguments, function/lambda
++    /// parameters, decorators, plain list/tuple/set expression continuations,
++    /// statement suites in indented and inline forms)
+@@ -67,2 +68,2 @@
+-    /// other regions accumulate per top-level statement, including nested suites
+-    /// and speculative alternatives
++    /// other regions accumulate per top-level statement, including headers,
++    /// branches and speculative alternatives
+@@ -75 +76,4 @@
+-    /// This is conditional on that wrapper bound, not measured AST height.
++    /// Suite baselines retain enclosing headers/defaults/decorators and prior
++    /// branch maxima; whole statements are independent flat Vec children.
++    /// This retains the conditional wrapper bound, not a new full-AST height
++    /// proof, measured AST height or hard stack bound.
+@@ -290,0 +295,8 @@
++    pub(crate) fn begin_indented_suite_construction(&self) -> PResult<IndentedSuiteConstructionScope> {
++        Ok(IndentedSuiteConstructionScope(self.begin_sibling_construction()?))
++    }
++
++    pub(crate) fn begin_inline_suite_construction(&self) -> PResult<InlineSuiteConstructionScope> {
++        Ok(InlineSuiteConstructionScope(self.begin_sibling_construction()?))
++    }
++
+@@ -378 +390,30 @@
+-/// Private engine shared only by the four closed whole-item scope families above.
++/// Closed, non-cloneable whole-statement scope inside parse_block's vector guard.
++#[derive(Debug)]
++pub(crate) struct IndentedSuiteConstructionScope(SiblingConstructionScope);
++
++impl IndentedSuiteConstructionScope {
++    pub(crate) fn next_statement(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.next_sibling(budget)
++    }
++
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.finish(budget)
++    }
++}
++
++/// Closed, non-cloneable whole-statement scope for the handwritten inline loop.
++#[derive(Debug)]
++pub(crate) struct InlineSuiteConstructionScope(SiblingConstructionScope);
++
++impl InlineSuiteConstructionScope {
++    pub(crate) fn next_statement(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.next_sibling_at(budget, Some(self.0.depth))
++    }
++
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.0.finish(budget)
++    }
++}
++
++/// Private engine shared only by the five closed whole-item families above
++/// (statement suites have distinct indented and inline wrappers).
+--- a/crates/ruff_python_parser/src/token_source.rs
++++ b/crates/ruff_python_parser/src/token_source.rs
+@@ -4 +4 @@
+-use crate::byte::{ArgumentConstructionScope, DecoratorConstructionScope, ParameterConstructionScope, SequenceLiteralConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
++use crate::byte::{ArgumentConstructionScope, DecoratorConstructionScope, IndentedSuiteConstructionScope, InlineSuiteConstructionScope, ParameterConstructionScope, SequenceLiteralConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
+@@ -471,0 +472,80 @@
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.finish(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn begin_indented_suite_construction(&mut self) -> PResult<Option<IndentedSuiteConstructionScope>> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.begin_indented_suite_construction() {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    pub(crate) fn next_indented_suite_construction(&mut self, scope: &mut IndentedSuiteConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                // Source cancellation and sticky budget failure precede any decrease.
++                lexer.parser_work(0)?;
++                if scope.next_statement(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn finish_indented_suite_construction(&mut self, scope: &mut IndentedSuiteConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.finish(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn begin_inline_suite_construction(&mut self) -> PResult<Option<InlineSuiteConstructionScope>> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.begin_inline_suite_construction() {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    pub(crate) fn next_inline_suite_construction(&mut self, scope: &mut InlineSuiteConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                // Source cancellation and sticky budget failure precede any decrease.
++                lexer.parser_work(0)?;
++                if scope.next_statement(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn finish_inline_suite_construction(&mut self, scope: &mut InlineSuiteConstructionScope) -> PResult<()> {
+--- a/crates/ruff_python_parser/src/parser/statement.rs
++++ b/crates/ruff_python_parser/src/parser/statement.rs
+@@ -198,0 +199,4 @@
++        // At depth D, the first transition captures the full enclosing prefix B.
++        // Each flat sibling includes its whole statement, reserve/push, semicolon
++        // and per-item diagnostics; never fork between parts of one statement.
++        let mut construction_scope = self.tokens.begin_inline_suite_construction()?;
+@@ -200,0 +205,3 @@
++            if let Some(scope) = &mut construction_scope {
++                self.tokens.next_inline_suite_construction(scope)?;
++            }
+@@ -229,0 +237,5 @@
++        if let Some(scope) = &mut construction_scope {
++            self.tokens.finish_inline_suite_construction(scope)?;
++        }
++
++        // The common newline check constructs no AST; join before it or any return.
+@@ -3090,2 +3102,29 @@
+-        let statements =
+-            self.parse_list_into_vec(RecoveryContextKind::BlockStatements, Self::parse_statement)?;
++        let statements = {
++            // Retain parse_list_into_vec's entry work, 512-byte charge, depth and
++            // lexical drop boundary. Generic helpers and their grammar stay unchanged.
++            let _vector_guard = self.enter_parse()?;
++            let mut statements = Vec::new();
++            // Begin at Dv = D + 1; parse_list's guard makes callbacks Dv + 1.
++            // B retains headers/defaults/decorators and prior branch maxima. Each
++            // callback constructs a fresh whole Stmt (all branches, nested suites,
++            // speculation and recovery), never adopting a previous Vec sibling.
++            // Only append captures an AST; discarded temporaries are not refunded.
++            // Retained paths use max(current, all saved maxima), preserving the
++            // conditional four-wrappers-per-entry envelope, not proving AST height.
++            let mut construction_scope = self.tokens.begin_indented_suite_construction()?;
++            self.parse_list(RecoveryContextKind::BlockStatements, |p| {
++                if let Some(scope) = &mut construction_scope {
++                    p.tokens.next_indented_suite_construction(scope)?;
++                }
++                p.reserve(&mut statements, 1)?;
++                statements.push(p.parse_statement()?);
++                Ok(())
++            })?;
++            // All successful list exits, including recovery, join at Dv. Errors
++            // drop the scope here after parse_list's guard and before _vector_guard;
++            // Drop only max-joins, without polling, resetting or clearing failure.
++            if let Some(scope) = &mut construction_scope {
++                self.tokens.finish_indented_suite_construction(scope)?;
++            }
++            statements
++        };

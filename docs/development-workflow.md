@@ -74,7 +74,52 @@ Never use `cargo fmt --all`, which recursively touches local path dependencies.
 Scope Clippy to product code with `--all-targets --no-deps -- -D warnings`.
 The preserved Ruff sources are verified by hash and patch provenance instead of
 product formatting/Clippy policy; upstream compiler warnings remain visible.
-Current F3c3 uses **schema 6**: reverse the sixth decorator-construction delta to
+Current F3c5 uses **schema 8**: reverse the eighth suite patch to the frozen
+**uncommitted F3c4 WORKTREE**, then the old seventh and remaining six layers.
+HEAD `85e9b40` is F3c3, not the eighth patch's predecessor. Keep all seven earlier
+patches/maps (including the untracked seventh patch), 65 pristine anchors and F2
+authored history frozen. The [central F3c5 ledger](python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting)
+owns exact API/guard timing/proof, hashes and final bounded implementation/delivery
+**PASS** receipts, including verified **277-path** source closure and fresh consumer/
+guarded cleanup with snapshot limits. Target absent, follow-up `already_clean`,
+no Cargo/build/tests after cleanup. **Docs frozen** for main's final read-only
+Python/source, Git and helper checks, without rebuilding. Do not inherit F3c4
+cleanup/PASS. Both F3c4/F3c5 remain unstaged and uncommitted. This task started dirty with completed
+uncommitted F3c4 plus new F3c5, not from a new F3c4 Git commit. Byte-facts-7 changes
+neither normal facts-7/frontend-5 nor production static-8 / selected Python >=3.12
+helper, public API/schema/evidence/default/versions. Only narrow indented/inline
+whole-statement suites are newly approved, retaining four prior families. No
+further families/generic resets/public/version work/cutover or staging/commit/push.
+This eight-file docs-only task runs no commands/scripts/Cargo/builds/tests/cleanup.
+
+**Historical completed, uncommitted F3c4 WORKTREE provenance/delivery follows.**
+Its policy, authorization and validation/cache receipts are not current F3c5
+validation or a Git commit.
+
+At F3c4, **schema 7**: reverse the seventh sequence-construction delta
+to exact F3c3 hashes/bytes first, then the six old layers. Keep six old patches/maps,
+65 pristine anchors and historical F2 authored predecessors frozen. The
+[central F3c4 ledger](python-analysis.md#f3c4-narrow-plain-listtupleset-expression-element-continuations)
+owns exact three-path closure/hashes, architecture/proof and final bounded
+implementation/domain-pin PASS receipts, plus fresh post-freeze consumer and
+guarded-cleanup PASS with snapshot limits. All bounded F3c4 implementation/delivery
+gates pass; target absent, follow-up `already_clean`, no Cargo afterward. No
+historical F3c3 delivery PASS is inherited. Docs frozen for main's final read-only
+Python/source, Git and helper checks, without rebuilding.
+This docs-only task runs no commands,
+scripts, Cargo, builds, tests or cleanup. Only plain list/tuple/set expression
+continuations are newly approved, including open tuples/destructuring ASTs,
+retaining arguments/parameters/decorators; no other families/generic resets or
+profile/public/production/version work. Byte-facts-6 leaves normal frontend-5/
+facts-7, production static-8 / selected Python >=3.12 helper, public API/schema/
+evidence/default/versions unchanged. User-reported HEAD `85e9b40` (`decorator list
+accounting`) is complete committed F3c3; F3c4 is uncommitted/
+unstaged, no commit/push.
+
+**Historical F3c3 provenance/delivery follows.** All policy, authorization,
+HEAD/uncommitted, validation/domain/source/consumer/cache and future-work statements
+below describe that checkpoint only, now committed at `85e9b40`; not F3c4 validation.
+At F3c3, **schema 6**: reverse the sixth decorator-construction delta to
 exact F3c2 hashes/byte counts first, then the five old layers. All five old
 patches/maps, 65 pristine anchors and historical F2 authored predecessor stay
 frozen. The [central F3c3 ledger](python-analysis.md#f3c3-narrow-decorator-list-construction-accounting)
@@ -179,7 +224,18 @@ delete another session's data or silently claim cleanup succeeded.
 
 ## Edge Cases
 
-### Current direction: narrow private F3c2 parameter accounting
+### Current direction: narrow private F3c4 expression continuations
+
+Use the [central F3c4 ledger](python-analysis.md#f3c4-narrow-plain-listtupleset-expression-element-continuations)
+for boundaries, conservative first-child overcharge, unchanged target-validation
+limits and final bounded implementation/delivery/domain-pin PASS receipts,
+including fresh consumer and guarded cleanup with snapshot limits. Do not infer universal width
+admission or current cache cleanup from these results or historical passes.
+No further implementation family is authorized.
+
+### Historical F3c2 parameter accounting
+
+All statements in this subsection describe F3c2 handoff only, not F3c4 validation.
 
 User “continue” approves function/lambda parameters only, retaining call arguments;
 no decorators, suites, type parameters or containers. User-reported HEAD `39275cf`

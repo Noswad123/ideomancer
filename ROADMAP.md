@@ -23,7 +23,7 @@ or that a whole application is understood. There are no promised dates.
 | I2 | Read-only facts and validated class-model augmentation | Synthetic integration and a bounded real-source explicit-configuration slice accepted | Preserve immutability, identity checks and provenance; broader framework/runtime interpretation remains separate |
 | I3 | Harden and release the consumable engine | **Next: release and history review** | An approved immutable release works as an upstream or mirrored dependency |
 | P0 | Shared parser backend and native JS/TS Tree-sitter migration | Scoped source/facts, rendered-diagram usefulness and external explicit-configuration boundary accepted; release gates separate | Preserve fact/proof/output contracts; no Node discovery prerequisite; package/consumer checks and supported-platform release validation |
-| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; **all bounded private F3c3 implementation/delivery gates PASS**, including fresh consumer/guarded cleanup; production helper retained | [F3c3 ledger](docs/python-analysis.md#f3c3-narrow-decorator-list-construction-accounting): conditional proof, schema-6 closure, actual final receipts/domain pins and snapshot limits; full F3/G4, version policy and G5/G6/cutover remain open; no further family/profile/public/production/version work authorized |
+| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; all bounded private F3c5 implementation/delivery gates PASS; production helper retained | [F3c5 ledger](docs/python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting): typed indented/inline scopes, conditional proof, schema-8 WORKTREE closure, final validation/domain pins and fresh consumer/guarded-cleanup PASS with snapshot limits. Docs frozen for final read-only checks, no rebuilding. Full F3/G4, version policy and G5/G6/cutover remain open; no further families/public/version work authorized |
 | P2 | Rust Tree-sitter backend and language facts | Next parser milestone; Rust analysis not implemented | Model Rust structs, enums, traits, impls, functions and modules honestly; no build scripts or macro execution |
 | I4 | Broader language/model capabilities | Later | Independent use cases justify each extension without weakening the boundary |
 
@@ -38,7 +38,46 @@ Node/Chromium tooling independently of JS/TS discovery.
 
 ### Parser Acceptance
 
-**Current F3c3 checkpoint:** user “continue” approves only narrow decorator-list
+**Current F3c5 checkpoint:** user “continue” approves narrow whole-statement
+indented/inline suite sequences, retaining the four prior families. See the
+[central F3c5 ledger](docs/python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting)
+for architecture/API/proof, schema-8 provenance and final bounded implementation/
+delivery PASS receipts, including fresh consumer/cleanup and snapshot limits.
+HEAD is still committed F3c3 `85e9b40`; the task started dirty
+with completed **uncommitted F3c4**, now plus uncommitted F3c5. No F3c4 Git commit
+or inherited delivery PASS. Byte-facts-7 is distinct from unchanged normal
+facts-7/frontend-5; production static-8 / selected Python >=3.12 helper, public
+API/schema/evidence/default/versions remain. Target absent, follow-up `already_clean`,
+no Cargo/build/tests after cleanup. **Docs frozen** for main's final read-only
+Python/source, Git and helper checks, without rebuilding. Both F3c4/F3c5 remain
+unstaged and uncommitted. No staging/commit/push, further families/generic resets,
+public/version work or cutover. This docs-only task runs no commands or cleanup.
+
+**Historical completed, uncommitted F3c4 WORKTREE checkpoint follows.** Its policy,
+authorization, receipts and absent-target state do not validate current F3c5.
+
+**At F3c4 checkpoint:** user “continue” approves only plain list/tuple/set
+expression-element continuations, including open tuples/destructuring expression
+ASTs, retaining arguments/parameters/decorators—not comprehensions/dicts/generators/
+patterns/suites/type parameters/cases or generic resets. User-reported HEAD
+`85e9b40` (`decorator list accounting`) is complete committed F3c3;
+F3c4 is uncommitted/unstaged, no commit/push. Byte-facts-6 changes no normal
+frontend-5/facts-7, production static-8 / selected Python >=3.12 helper, public
+API/schema/evidence/default/version contract. The
+[central F3c4 ledger](docs/python-analysis.md#f3c4-narrow-plain-listtupleset-expression-element-continuations)
+owns architecture, proof, schema-7 provenance and final bounded implementation/
+domain-pin PASS receipts, plus fresh post-freeze consumer and guarded-cleanup PASS
+with snapshot limits. All bounded F3c4 implementation/delivery gates pass; target
+absent, follow-up `already_clean`, no Cargo afterward. Historical F3c3 delivery PASS
+is not inherited. Docs frozen for main's final read-only Python/source, Git and
+helper checks, without rebuilding. No further families/
+profile/public/production/version work or cutover is authorized.
+
+**Historical F3c3 handoff follows:** all policy, authorization, HEAD/uncommitted,
+validation/domain/source/consumer/cache and future-work statements below describe
+that checkpoint only, now committed at `85e9b40`; they do not validate F3c4.
+
+**At F3c3 checkpoint:** user “continue” approves only narrow decorator-list
 accounting, retaining arguments and parameters—not suites, type parameters,
 containers, cases or generic resets. User-reported HEAD `25964d5` (`f3 c2`)
 contains complete committed F3c2, initially clean; F3c3 is uncommitted/unstaged,

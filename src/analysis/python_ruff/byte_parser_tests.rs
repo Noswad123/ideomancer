@@ -809,7 +809,7 @@ fn f2_composed_subtrees_cannot_reset_construction_allowance() {
 }
 
 #[test]
-fn f2_only_top_level_sibling_completion_resets_construction_allowance() {
+fn f3c5_module_and_suite_width_preserve_cumulative_work_and_deep_rejection() {
     let limits = ByteParseLimits {
         parser_depth: 64,
         ..ByteParseLimits::default()
@@ -821,8 +821,22 @@ fn f2_only_top_level_sibling_completion_resets_construction_allowance() {
     assert!(module.stats().parser_work > 64);
     assert!(module.stats().construction_entries_peak <= 64);
     let nested = format!("if ready:\n{}", "    value=1\n".repeat(24));
+    let mut nested_check = never_cancel;
+    let nested_module =
+        parse_module_checked(nested.as_bytes(), options(), limits, &mut nested_check).unwrap();
+    nested_module.with_module(|module, _| {
+        let ast::Stmt::If(statement) = &module.body[0] else {
+            panic!("expected an if suite");
+        };
+        assert_eq!(statement.body.len(), 24);
+    });
+    assert!(nested_module.stats().parser_work > 64);
+    assert!(nested_module.stats().construction_entries_peak <= 64);
     assert_eq!(
-        failure(nested.as_bytes(), limits),
+        failure(
+            format!("if ready:\n value{}\n", ".attr".repeat(64)).as_bytes(),
+            limits
+        ),
         ByteParseFailure::Input(ByteLexFailure::ResourceLimit)
     );
     assert!(matches!(

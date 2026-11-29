@@ -1,7 +1,7 @@
 use ruff_python_ast::{DebugSourceId, DebugSourceRanges, DebugText};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
-use crate::byte::{ArgumentConstructionScope, DecoratorConstructionScope, ParameterConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
+use crate::byte::{ArgumentConstructionScope, DecoratorConstructionScope, IndentedSuiteConstructionScope, InlineSuiteConstructionScope, ParameterConstructionScope, SequenceLiteralConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
 use crate::error::LexicalError;
 use crate::lexer::byte::{ByteLexFailure, ByteLexer, ByteLexerCheckpoint, ByteViewError, SourceControl};
 use crate::lexer::{Lexer, LexerCheckpoint};
@@ -429,6 +429,126 @@ impl<'src, 'check> TokenSource<'src, 'check> {
     }
 
     pub(crate) fn finish_decorator_construction(&mut self, scope: &mut DecoratorConstructionScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                if scope.finish(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn begin_sequence_literal(&mut self) -> PResult<Option<SequenceLiteralConstructionScope>> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Ok(None),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                match budget.begin_sequence_literal() {
+                    Ok(scope) => Ok(Some(scope)),
+                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
+                }
+            }
+        }
+    }
+
+    pub(crate) fn next_sequence_literal(&mut self, scope: &mut SequenceLiteralConstructionScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                // Source cancellation and sticky budget failure precede any decrease.
+                lexer.parser_work(0)?;
+                if scope.next_sequence_literal(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn finish_sequence_literal(&mut self, scope: &mut SequenceLiteralConstructionScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                if scope.finish(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn begin_indented_suite_construction(&mut self) -> PResult<Option<IndentedSuiteConstructionScope>> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Ok(None),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                match budget.begin_indented_suite_construction() {
+                    Ok(scope) => Ok(Some(scope)),
+                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
+                }
+            }
+        }
+    }
+
+    pub(crate) fn next_indented_suite_construction(&mut self, scope: &mut IndentedSuiteConstructionScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                // Source cancellation and sticky budget failure precede any decrease.
+                lexer.parser_work(0)?;
+                if scope.next_statement(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn finish_indented_suite_construction(&mut self, scope: &mut IndentedSuiteConstructionScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                if scope.finish(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn begin_inline_suite_construction(&mut self) -> PResult<Option<InlineSuiteConstructionScope>> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Ok(None),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                match budget.begin_inline_suite_construction() {
+                    Ok(scope) => Ok(Some(scope)),
+                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
+                }
+            }
+        }
+    }
+
+    pub(crate) fn next_inline_suite_construction(&mut self, scope: &mut InlineSuiteConstructionScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                // Source cancellation and sticky budget failure precede any decrease.
+                lexer.parser_work(0)?;
+                if scope.next_statement(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn finish_inline_suite_construction(&mut self, scope: &mut InlineSuiteConstructionScope) -> PResult<()> {
         match &mut self.bank {
             TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
             TokenSourceBank::Bytes { lexer, budget, .. } => {

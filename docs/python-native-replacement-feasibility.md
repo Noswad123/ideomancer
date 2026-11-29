@@ -6,7 +6,50 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current F3c3: all bounded private implementation/delivery gates PASS.**
+**Current F3c5: narrow whole-statement indented/inline suites**, retaining the four
+prior families. The [central F3c5 ledger](python-analysis.md#f3c5-narrow-whole-statement-suite-construction-accounting)
+owns exact typed APIs/guard timing, conditional proof, schema-8 provenance,
+final bounded implementation/delivery **PASS** receipts, including fresh post-freeze
+consumer and guarded cleanup with snapshot limits. Target absent, follow-up
+`already_clean`, no Cargo/build/tests after cleanup. **Docs frozen** for main's
+final read-only Python/source, Git and helper checks, without rebuilding.
+HEAD remains committed F3c3 `85e9b40`; this task started dirty with completed
+**uncommitted F3c4**, now plus uncommitted F3c5, not a new F3c4 Git commit.
+Byte-facts-7 is distinct from unchanged normal facts-7/frontend-5. Production
+static-8 / selected Python >=3.12 helper, public API/schema/evidence/default and
+versions are unchanged. Both F3c4/F3c5 remain unstaged and uncommitted; no inherited
+F3c4 PASS. No staging,
+commit/push, further families/generic resets, public/version work or full F3/G4
+cutover is authorized. This docs-only task runs no commands or cleanup.
+
+**Historical completed, uncommitted F3c4 WORKTREE checkpoint follows.** Policy,
+authorization, validation and absent-target receipts below are historical, not
+current F3c5 validation/cache state or a Git commit.
+
+**At F3c4: narrow plain list/tuple/set expression-element continuations;
+all bounded private implementation/delivery gates PASS.** User “continue” approves this boundary,
+including open tuples/destructuring expression ASTs, retaining arguments/parameters/
+decorators—not comprehensions/dicts/generators/patterns/suites/type parameters/cases
+or generic resets. User-reported HEAD `85e9b40` (`decorator list accounting`) is
+complete committed F3c3; F3c4 is uncommitted/unstaged, no commit/push.
+Byte policy `python-ruff-private-byte-facts-6` leaves normal frontend-5/facts-7,
+production static-8 / selected Python >=3.12 helper, public API/schema, saved
+evidence, default and versions unchanged. The
+[central F3c4 ledger](python-analysis.md#f3c4-narrow-plain-listtupleset-expression-element-continuations)
+owns exact API/data flow, full-first-child baseline, conditional proof, schema-7
+provenance and final bounded implementation/domain-pin PASS receipts, plus fresh
+post-freeze consumer and guarded-cleanup PASS with snapshot limits. Target absent,
+follow-up `already_clean`, no Cargo afterward; no historical F3c3 delivery PASS is
+inherited. Docs frozen for main's final read-only Python/source, Git and helper
+checks, without rebuilding.
+Full F3/G4 and immutable-profile policy remain open; no further family/profile/
+public/production/version work or cutover is authorized.
+
+**Historical F3c3 handoff follows.** Policy, authorization, HEAD/uncommitted,
+validation/domain/source/consumer/cache and future-work statements below describe
+that checkpoint only, now committed at `85e9b40`; they do not validate F3c4.
+
+**At F3c3: all bounded private implementation/delivery gates PASS.**
 User “continue” authorizes this family only, retaining
 arguments/parameters—not suites/type parameters/containers/cases or generic resets.
 User-reported HEAD `25964d5` (`f3 c2`) contains complete committed F3c2, initially
@@ -110,7 +153,8 @@ frontend-5/facts-7 policies are preserved. Production remains
 `python-static-8-generic-facts` with the explicitly selected Python >=3.12 helper.
 F1, bounded private F2 parser/source/debug, F3a facts, bounded F3b existing-decoder
 reuse, narrow F3c1 call-argument accounting and narrow F3c2 function/lambda
-parameter accounting and narrow F3c3 decorator-list accounting are authorized;
+parameter accounting, narrow F3c3 decorator-list accounting and narrow F3c4 plain
+list/tuple/set expression-element continuations are authorized;
 version/product policy still requires separate approval. The historical
 actual pre-F1 HEAD is `fdf4e58` (facts-6 commit, initially clean/ahead one), not the
 `523cd7b` checkpoint. F1 changes were then uncommitted and unstaged; they are now
@@ -476,11 +520,14 @@ a byte adapter is not a hard deadline/RSS sandbox.
 ### Status And Decision
 
 Current implementation status is in the
-[F3c2 ledger](python-analysis.md#f3c2-narrow-functionlambda-parameter-construction-accounting):
-parameters are the separately approved boundary, with call arguments retained;
-all bounded implementation/delivery gates passed, including final pins, fresh
-consumer and guarded cleanup. Exact receipts/snapshot limits are centralized;
-no other family is authorized.
+[F3c4 ledger](python-analysis.md#f3c4-narrow-plain-listtupleset-expression-element-continuations):
+only plain list/tuple/set expression-element continuations are newly enabled,
+retaining arguments/parameters/decorators. The first child remains wholly charged;
+all bounded implementation/delivery gates and final domain pins passed, including
+fresh post-freeze consumer/guarded cleanup. Exact receipts/snapshot limits are
+centralized; target absent, no Cargo afterward. Final checks are read-only.
+The design below remains historical rationale, not current validation or generic
+reset permission; no further family/profile/public/production/version work is authorized.
 
 **Historical F3c1 design/handoff follows in full.** Its HEAD, authorization,
 schema-4, test/consumer/cache and future-work statements describe that checkpoint

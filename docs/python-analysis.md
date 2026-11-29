@@ -22,18 +22,22 @@ or Flask support and does not remove basic non-web Python callable discovery,
 local service/network candidate views, or the existing Python agent path.
 
 Production remains `python-static-8-generic-facts` with the selected trusted
-Python >=3.12 helper. User “continue” authorizes only narrow private F3c3
-decorator-list construction accounting, retaining arguments and parameters.
-Start with the [current F3c3 ledger](#f3c3-narrow-decorator-list-construction-accounting)
+Python >=3.12 helper. User “continue” authorizes narrow private F3c5 whole-statement
+suite accounting in indented blocks and inline simple-statement sequences,
+retaining arguments, parameters, decorators and plain expression sequences.
+Start with the [current F3c5 ledger](#f3c5-narrow-whole-statement-suite-construction-accounting)
 and [feasibility ADR](python-native-replacement-feasibility.md). Normal
 frontend-5/facts-7 and private G2/G3 closure are unchanged. User-reported HEAD
-`25964d5` (`f3 c2`) contains complete user-committed F3c2, initially clean;
-F3c3 is uncommitted/unstaged, no commit/push. All bounded implementation/delivery
-gates passed as reported below, including fresh post-freeze consumer and guarded
-cleanup. Target absent, follow-up `already_clean`, no Cargo afterward. Exact
-receipts/snapshot limits are centralized; docs are frozen for main's final
-read-only Python/source, Git and helper checks, without rebuilding.
-Historical receipts do not validate F3c3 or establish its cache state.
+`85e9b40` (`decorator list accounting`) still contains committed F3c3. This task
+started **dirty**, with completed but uncommitted F3c4, now plus new uncommitted
+F3c5. Preserve all F3c4 work and receipts; no new F3c4 Git commit exists. Current
+bounded implementation/delivery gates **all PASS**; fresh consumer and guarded
+cleanup receipts with snapshot limits are centralized below, not inherited from
+F3c4. Target absent, follow-up `already_clean`, no Cargo/build/tests after cleanup.
+**Docs frozen** for main's final read-only Python/source, Git and helper checks,
+without rebuilding.
+No staging, commit or push is authorized. This docs-only update runs
+no commands, scripts, Cargo, builds, tests or cleanup.
 
 Explicit `network`/`services` views stay local for one API or callable workflow
 entry plus saved evidence. Only API entries can be enriched by a local
@@ -89,7 +93,7 @@ The finite completion ledger is:
 | P1-G1 | Generic expression and ordinary-body coverage: containers/operators/indexing, call-free defaults, conditions, loops and context managers; hidden calls/warnings, owner restoration, spans and one counted walk remain exact. | Implemented and locally validated for the bounded G1 subset below |
 | P1-G2 | Close the generic visitor inventory: remaining statements, targets/writes/imports, arbitrary callees/splats, comprehensions/lambdas/generators, await/yield/walrus, all headers and literal/identifier forms. Every target-version node has a normalization/traversal rule and cross-family oracle cases. | **PRIVATE IMPLEMENTATION COMPLETE/CLOSED** for current admitted Python 3.12 Module-AST lane: closed class/field inventory + full-output/raw-replay coverage, 364 matching positives and completed preservation checkpoint; not complete Python compatibility or G4–G6/cutover |
 | P1-G3 | Preserve every existing discovery/framework side output: decorators, CLI/job/API entry facts, route diagnostics and FastAPI host/prefix/include/mutation metadata, including aliases and literal-retention limits. | **PRIVATE IMPLEMENTATION COMPLETE/CLOSED** for the same admitted lane, including metadata/diagnostic/cap coverage and completed preservation: 108 Ruff (17 opt-in), 685 library (191 ignored), 18 adapter / 8 engine, 165 reference + 3 native; no new framework semantics or G4–G6/cutover approval |
-| P1-G4 | Close grammar/version/encoding/failure differences: original-byte digests, decoding/cookies, physical layout and exact observable parse diagnostics. No unexplained valid-file rejection or invalid-file acceptance in the approved compatibility suite. | Open: all bounded private F3c3 implementation/delivery gates PASS, including fresh consumer/guarded cleanup. See F3c3 ledger for receipts, snapshot limits and final pins: five typed resource outcomes remain, one fewer than F3c2. Full F3/G4 and production migration remain open |
+| P1-G4 | Close grammar/version/encoding/failure differences: original-byte digests, decoding/cookies, physical layout and exact observable parse diagnostics. No unexplained valid-file rejection or invalid-file acceptance in the approved compatibility suite. | Open: all bounded F3c5 implementation/delivery gates PASS, including fresh post-freeze consumer/guarded cleanup. See F3c5 ledger for snapshot limits and finalized pins: three typed resource outcomes remain, improving one of the prior four. Full F3/G4 and production migration remain open |
 | P1-G5 | Integrate distinct native identity, evidence/snapshots, CLI/library dispatch, workflow revalidation and capabilities. Preserve old-save reading/rendering; rediscovery invalidates stale claims. Native operation must not probe Python. | Pending; public migration design required |
 | P1-G6 | Existing-engine usefulness and operational/cutover acceptance: class/callable/API/network/services views, adapter proofs, saved-source reuse, supported platforms/toolchain/package/resource checks, then explicit replacement approval. | Pending |
 
@@ -1927,11 +1931,530 @@ rebuilding; the pre-documentation receipt does not self-attest these edited byte
 - `scripts/{generate,check,test}_python_codecs312.py`: offline isolated reproduction and profile gates
 - [Development workflow](development-workflow.md), [release boundary](releasing.md), [third-party notices](third-party-notices.md)
 
-#### F3c3 narrow decorator-list construction accounting
+#### F3c5 narrow whole-statement suite construction accounting
 
 ##### Overview
 
-**Current: all bounded private F3c3 implementation/delivery gates PASS.**
+**Current: all bounded private F3c5 implementation/delivery gates PASS. Docs frozen
+for main's final read-only checks, without rebuilding.** User
+“continue” authorizes only whole-`Stmt` sibling accounting in indented
+`Parser::parse_block` and inline-colon `Parser::parse_simple_statements` sequences.
+The latter helper also serves ordinary simple-statement lines. Retain the four
+prior families: arguments, function/lambda parameters, decorators and plain
+list/tuple/set expression sequences. No match-case **list**, pattern, dictionary,
+comprehension, generator, type-parameter or generic-helper reset is enabled.
+Match-case bodies use ordinary suites; this does not optimize the case list.
+Pattern OR-fold recovery precharges remain unchanged.
+
+User-reported HEAD remains **`85e9b40`**, committed F3c3. The starting worktree was
+**dirty with completed, uncommitted F3c4**, not clean and not a new user commit.
+F3c5 is additional uncommitted, unstaged work; F3c4 also remains uncommitted and
+unstaged. Preserve all prior work/receipts, including
+the untracked seventh sequence patch. No staging, commit or push occurred in this
+docs task. Receipts below are coordinator-reported, not independently executed
+by this editor, which edits only the eight authorized docs and runs no commands,
+scripts, Cargo, builds, tests or cleanup.
+
+Private byte policy is **`python-ruff-private-byte-facts-7`**, distinct from normal
+`python-ruff-private-facts-7`. Normal syntax policy remains
+`python-ruff-private-5-py312-visitor-patterns`. Production
+`python-static-8-generic-facts`, selected Python >=3.12 helper, public API/schema,
+saved evidence, default and versions remain unchanged. Full F3/G4, compatibility,
+version policy and cutover stay open; no further family/public/version work is
+authorized.
+
+##### Architecture and API / Interfaces
+
+The closed, non-`Clone` typed wrappers are exactly
+**`IndentedSuiteConstructionScope`** and **`InlineSuiteConstructionScope`**
+(indented/inline suite scopes). Both wrap the same private
+`SiblingConstructionScope` as the retained families, with one `Rc` budget owner,
+owner-identity checks and a checked-ID LIFO chain. They are not generic reset
+capabilities and use no `RefCell` borrow/panic workaround.
+
+| Private interface | Contract |
+| --- | --- |
+| `ParserBudget::begin_indented_suite_construction(&self) -> PResult<IndentedSuiteConstructionScope>` | Begin at vector depth Dv |
+| `ParserBudget::begin_inline_suite_construction(&self) -> PResult<InlineSuiteConstructionScope>` | Begin at inline helper depth D |
+| `IndentedSuiteConstructionScope::next_statement(&mut self, budget: &ParserBudget) -> PResult<()>` | Owner/LIFO check; transition at Dv+1 |
+| `InlineSuiteConstructionScope::next_statement(&mut self, budget: &ParserBudget) -> PResult<()>` | Owner/LIFO check; transition at D |
+| Each wrapper's `finish(&mut self, budget: &ParserBudget) -> PResult<()>` | Max-join and close at its begin depth |
+| `TokenSource::begin_{indented,inline}_suite_construction(&mut self)` | `PResult<Option<...ConstructionScope>>`; legacy text returns `None`, byte input polls control before beginning |
+| `TokenSource::{next,finish}_{indented,inline}_suite_construction(&mut self, scope: &mut ...ConstructionScope) -> PResult<()>` | Poll sticky source control before a transition; supplied legacy scope is invalid state; scope failure latches resource failure |
+
+Brace notation above denotes the two concrete typed method sets, not a generic
+API. On the first transition, capture the fully charged baseline **B** once;
+before each later sibling save the completed maximum and restore B. B includes
+enclosing headers/decorators/parameters and earlier branch maxima. A whole `Stmt`
+includes compound headers, all branches, nested bodies, speculation and recovery;
+never reset between those parts or adopt a former `Stmt` from the fresh `Vec<Stmt>`.
+
+##### Data Flow
+
+**Indented:** after `parse_block`'s entry guard at D and `Indent` consumption,
+a local **lexical vector block** reproduces the old `parse_list_into_vec` entry
+guard at **Dv = D+1**, `Vec::new`, reserve and push operations. The old helper's
+callback is `Fn` and cannot mutably capture the scope. Instead, unchanged
+`parse_list(RecoveryContextKind::BlockStatements, FnMut)` supplies its existing
+guard at **D+2 = Dv+1**, transitions immediately before reserve/push of a fresh
+`parse_statement()`, and keeps the original recovery loop. After that guard drops,
+finish at Dv **before** the lexical vector guard drops. Then expect `Dedent` at D.
+All three old entry-work/512-byte charges and their drop timing are preserved;
+no generic helper signature, flag or reset changes.
+
+**Inline:** after the existing `parse_simple_statements` guard at D, begin the
+scope and transition at D before the **whole** `parse_simple_statement`, including
+reserve/push, semicolon handling and per-item diagnostics. Finish at D after the
+loop **before the common newline check**. Both helpers join before parent
+Dedent/newline handling or future continuations, not midway through a statement.
+
+Both diagnostic channels still gate AST access. Byte-source control is checked
+before any decrease; checkpoints restore lexical/parser state, **not** construction
+budgets. Error `Drop` only max-joins (and enforces owner-chain unwind): it does not
+poll, restore B or clear sticky failure/cancellation. Discarded speculative work
+is not refunded.
+
+##### Proof and bounds
+
+Fresh vector siblings do not adopt prior statement trees. Their retained path is
+bounded by the maximum whole-item path, while the baseline preserves the enclosing
+prefix. During nested forks use **max(current, all active saved maxima)**, not the
+current scalar alone. Join restores this maximum before parent construction.
+The existing four-wrappers-per-entry argument gives only the **conditional**
+`4 * 256 + 1 = 1025` envelope; this is not a new full AST-height proof or a hard
+stack/RSS/deadline guarantee. Synthetic `Stmt`/`Expr` height witnesses are narrower
+than all auxiliary AST nodes and machine frames.
+
+Active parser depth and construction-entry defaults remain **256**. Cumulative
+work/allocation/checkpoint/diagnostic quotas and recorded peaks stay monotonic.
+The single budget-owner compile-time size assertion remains **<=512 bytes**;
+scope handles clone that owner, not per-sibling heap budgets. No bound is raised
+or waived, and no failure certificate, source repair or full compatibility claim
+is introduced.
+
+##### Edge Cases
+
+- Wide indented and inline bodies; empty/recovery exits; nested compound statements
+  and branches; deep enclosing headers/decorators/parameters; deepest sibling in
+  first/middle/last position; parent continuations after join.
+- Malformed/missing separators, newlines and dedents, re-lex/speculation,
+  cancellation and quota failures must preserve sticky control and zero validated
+  callbacks on rejection. Raw-byte comments remain opaque; non-comment faults do not.
+- The former F2 nested **24-statement** width rejection is now a positive AST
+  body-length-24/monotonic-work assertion, with a new deep **64-attribute** resource
+  rejection. Old non-enabled-suite width assertions are replaced by case-list,
+  dictionary and comprehension width controls, not deleted depth safety.
+- Exact domain pins were finalized **before** the full explicit gate. Visitor
+  index **13** (`met`, order-only) now matches; only one of the prior four resource
+  outcomes improves. Indices **[3, 12, 18]** remain typed `ResourceLimit`, not parity.
+  All three new actual-helper original-byte wide-200 suite witnesses (indented
+  function, inline function, cp1252/CRLF class body) matched complete outputs.
+
+##### Example usage
+
+```python
+def indented():
+    first()
+    if ready():
+        nested()
+    last()
+
+def inline(): first(); second(); third()
+```
+
+The indented body's three whole statements are siblings; the `if` header and
+nested body remain one item. The inline body has three simple-statement items.
+These are syntax/accounting examples, not execution or CPython parity evidence.
+Private checked-byte tests call `parse_module_checked` with PY312/AST-only options
+and unchanged `ByteParseLimits`, comparing AST/tokens only through `with_module`
+after successful admission; there is no new public backend selector.
+
+##### Provenance and source closure
+
+**Schema 8** adds eighth artifact
+`vendor/ruff/patches/suite-construction-experiment.patch`, group
+`suite_construction_experiment`, covering exactly parser `src/byte.rs` (authored),
+`src/token_source.rs` and `src/parser/statement.rs` beneath
+`vendor/ruff/crates/ruff_python_parser/`. Its exact input is the **frozen F3c4
+WORKTREE**, hashed by schema 7, **not Git HEAD F3c3**. Main reports reconstructing
+F3c4 in memory from Git `85e9b40` plus the frozen old seventh patch and validating
+sidecar `ac568c044b19b78b4dd90adb6a71348684512653954dbe07a2b167db5eb4c13c`.
+Reverse eighth to those exact F3c4 byte counts/hashes first, then old seventh and
+the remaining six layers. All seven prior patches/maps, 65 pristine anchors and
+historical F2 `local_sources.previous_sha256` identities remain frozen, including
+the untracked seventh patch. Historical intermediate outputs are not current hashes.
+The frozen seventh patch SHA-256 remains
+`60fc9f780c1da6068b750a6b7e5ead373b216a43577cea33d10c62e92f6dbdab`.
+Old dependencies, manifests, lockfile and data remain unchanged. Relative to Git
+HEAD the vendor Rust source union spans **four** files (including F3c4's expression
+change); the new F3c5 delta alone is exactly the **three** suite paths above.
+
+| Current SHA-256 anchor | Value |
+| --- | --- |
+| Provenance | `35e2f268103f931994d76722b9ac0771eddafb31d0f17037079aaa649dd7b83f` |
+| Eighth suite patch | `198d1f67090568b72f1b02c80a5360dab58be9b2e97591a5893af9e77c77b498` |
+| Authored parser `src/byte.rs` | `0f066578c1c3b7232c3125f77a99f2e7fc8e9cb034fed851c9dc936d265b5e27` |
+
+Coordinator reports vendor checker PASS: **94 files / 93 inventory records / 67
+Rust sources**, comprising **65 upstream + two authored**, **14 modified / 51
+unchanged upstream**, **2,301,127 bytes**. Vendor tests: **164 PASS, no skips**.
+Source inventory **277 verified**:
+F3c4's 275 plus `byte_suite_tests.rs` and the eighth patch; four additions versus
+HEAD's 273. No dependency, manifest-policy, license or public version expansion.
+
+##### Final bounded implementation and delivery receipts
+
+| Gate | Current coordinator-reported receipt |
+| --- | --- |
+| Focused byte core | **160 PASS first try: 22 new suite + 138 retained** |
+| Legacy preservation | **257 PASS**; no F3c5 Rust test failure, first try |
+| Final independent review | No material P1/P2 finding; conditional existing four-wrapper proof only, not full height/hard stack; all three entry charges and generic helper unchanged |
+| Vendor integrity/tests | PASS as recorded above; not runtime/parity proof |
+| Full library | **896 PASS / 197 ignored**, including all 22 new suite, 160 core-byte and 257 legacy tests; overlapping counts, not additive |
+| Public seam preservation | **18 adapter + 8 engine PASS** |
+| Explicit oracle gates | **165 reference + 3 native + 23 Ruff = 191 PASS**, after exact pins finalized; includes known-limit assertions, not 191 parity matches |
+| Private Ruff coverage | **325 PASS = 302 ordinary + 23 opt-ins** across commands; not a claim of one combined run |
+| Normal complete positive oracle | **364 PASS**: complete facts/IDs/diagnostics/raw replay |
+| Byte complete positive oracle | Exact groups and **439** complete comparisons detailed below; three typed resources remain |
+| Python discovery / isolation | **416 discovered: 403 PASS / 13 isolation skips**; isolated byte **23**, visitor **43**, codec **24 PASS**, no skips, covering all **416 unique tests** across lanes |
+| Source inventory | **277 verified** |
+| Product formatting / all-target Clippy | Package-scoped fmt and all-target Clippy **`--no-deps -- -D warnings` PASS** |
+| Reference / data gates | **All PASS, no failures**: byte **219 outcomes / 20 debug cases / 53 relationships**; visitor **111 classes / 147 node-bearing fields / 130 observable-input obligations / 17 structural witnesses / 10 ordering obligations**; codec **70 tables / 62 ASCII-identity / 445 combined names / 326 exact aliases**, license checks and generator `--check`; Unicode-15 including **190,293 name probes** |
+| Fresh checkout consumer / snapshot | **PASS**: fresh 105-package lock, one `native_typescript_public_api_offline` test, five contained Ruff crates, `tree_sitter_language` ABI **0.1.5**, source-hash rechecks; exact snapshot/limits below |
+| Guarded cleanup / follow-up | **PASS**: **1,396,449,280 estimated allocated bytes (~1.30 GiB)** removed; target absent, follow-up **`already_clean`**; no Cargo/build/tests afterward |
+| Final review / read-only checks | Independent review: no material P1/P2 finding under the conditional proof; Git diff check **PASS**, privacy-term scan **empty** |
+
+Final original-byte group membership (zero-based visitor indices):
+
+| Retained byte group | Complete matches | Codec exclusions | Typed resource exclusions |
+| --- | --- | --- | --- |
+| 117 | **117** | 0 | 0 |
+| 71 | **71** | 0 | 0 |
+| 44 | **44** | 0 | 0 |
+| 112 codec | **112** | 0 | 0 |
+| 20 visitor | **17** | 0 | **3: [3, 12, 18]** |
+| Total old groups | **361** | **0** | **3** |
+
+Together with **63 retained malformed-comment positives** and **five families ×
+three actual-helper wide witnesses** (calls, parameters, decorators, sequences,
+suites), these establish **439 complete byte-positive comparisons**. All three
+new wide-suite witnesses matched, as did retained family witnesses. The **16-test
+facts probe** is included evidence, **not extra unique tests**. Keep the 364 normal
+comparisons distinct from byte positives and from typed-resource known limits.
+
+**Main-reported fresh post-freeze consumer receipt:**
+`python3.12 -B scripts/check_checkout_consumer.py --source-dir . --target-dir target --offline`
+**PASS**, with the consumer checks recorded above. Tested snapshot:
+`32c47dd1078b7ebd4156d26cb9d7cc2ee8300f6daf9456a85aac23b1241c5670`,
+**277 paths / 12,560,150 bytes**, explicitly **`source_snapshot_not_git_commit`**.
+This attests the tested source snapshot, **not a Git revision or later final-receipt
+prose bytes**. The schema-8 eighth-layer predecessor remains the exact frozen
+F3c4 WORKTREE hashes, not a false HEAD attestation. The unique owned consumer
+`TMPDIR` was removed and its cache parent is empty.
+
+**Main-reported guarded cleanup receipt:** preflight matched this repository,
+**zero blockers / zero protected outputs**, normal `debug`/`tmp` only.
+`feature_cache.py --apply` removed **1,396,449,280 estimated allocated bytes
+(~1.30 GiB)**. Target absent; follow-up **`already_clean`**. **No Cargo/build/test
+commands ran after guarded cleanup**, including after these receipt-only edits.
+No owned debug/test artifacts remain. `.ideomancer/` JS artifacts, global caches
+and installed binaries were untouched. These are fresh F3c5 delivery receipts,
+not inherited F3c4 PASS.
+
+All bounded private F3c5 implementation/delivery gates pass, **not full F3/G4 or
+public/version/cutover approval**. **Docs frozen for main's final read-only
+Python/source, Git and helper checks, without rebuilding.** HEAD remains
+`85e9b40` (committed F3c3); both completed F3c4 and new F3c5 remain uncommitted and
+unstaged, preserving all prior work from the **dirty** initial tree. No staging,
+commit or push. No further families/public/version work or cutover is authorized.
+This docs-only task runs no commands/scripts/Cargo/builds/tests or cleanup.
+
+##### Related files
+
+- `vendor/ruff/crates/ruff_python_parser/src/{byte,token_source}.rs`: typed scopes,
+  shared owner/LIFO engine and sticky source-control transitions.
+- That crate's `src/parser/{statement,mod,pattern}.rs`: concrete suite callers,
+  unchanged generic list guards/recovery and retained OR-fold precharges.
+- `src/analysis/python_ruff/byte_suite_tests.rs` and
+  `byte_{parser,argument,parameter,decorator,sequence}_tests.rs` in that directory:
+  new witnesses, revised width assertions and retained safety controls.
+- `src/analysis/python_ruff/{byte_facts,byte_fact_tests,byte_codec_tests}.rs`,
+  `src/analysis/python_ruff.rs`, `src/analysis/python_parity/ruff_facts_batch.rs`:
+  private policy, consumers and original-byte helper gates.
+- `vendor/ruff/{README.md,provenance.json,patches/suite-construction-experiment.patch}`,
+  `scripts/{check,test}_ruff_vendor.py`, `docs/source-files.txt`: closure and integrity.
+- [ADR](python-native-replacement-feasibility.md), [workflow](development-workflow.md),
+  [delivery](releasing.md), [notices](third-party-notices.md).
+
+#### F3c4 narrow plain list/tuple/set expression-element continuations
+
+**Historical completed, UNCOMMITTED F3c4 WORKTREE checkpoint.** All receipts,
+policy, authorization and absent-target statements in this section describe that
+checkpoint only, not current F3c5 validation/cache state. HEAD is still F3c3
+`85e9b40`; F3c5 started dirty with this work, not from a new F3c4 Git commit.
+Preserve these receipts; current status is in the F3c5 ledger above.
+
+##### Overview
+
+**At that WORKTREE checkpoint: all bounded private F3c4 implementation/delivery gates PASS.**
+User “continue” approves plain LIST/TUPLE/SET expression-element continuations,
+including open expression tuples and destructuring expression ASTs, retaining
+arguments, function/lambda parameters and decorators. It does **not** enable
+comprehensions, dictionaries, generators, patterns, suites, type parameters,
+cases or generic-list resets. No further family/profile/public/production/version
+work or cutover is authorized. User-reported HEAD **`85e9b40`** (`decorator list
+accounting`) contains complete user-committed F3c3. Main owns
+uncommitted/unstaged F3c4; no commit/push.
+
+Private byte policy is **`python-ruff-private-byte-facts-6`**. Normal syntax
+`python-ruff-private-5-py312-visitor-patterns` / `python-ruff-private-facts-7`,
+production `python-static-8-generic-facts` / selected Python >=3.12 helper, public
+API/schema, saved evidence, default and versions remain unchanged. CPython
+compatibility and full F3/G4 remain open. Receipts below are coordinator-reported,
+not commands run by this docs editor; this task runs no commands/scripts/Cargo/
+builds/tests or cleanup and edits only the eight authorized documentation files.
+
+##### Architecture and API / Interfaces
+
+The closed, non-`Clone` **`SequenceLiteralConstructionScope`** wraps private
+`SiblingConstructionScope`, sharing its `Rc` budget owner and checked-ID LIFO
+chain with the three retained typed families. It adds no generic reset permission.
+
+| Private interface | Contract |
+| --- | --- |
+| `ParserBudget::begin_sequence_literal(&self) -> PResult<SequenceLiteralConstructionScope>` | Creates the typed scope at concrete helper depth D |
+| `SequenceLiteralConstructionScope::next_sequence_literal(&mut self, budget: &ParserBudget) -> PResult<()>` | Checks ownership/LIFO and depth D+1; captures B once, saves completed maxima and restarts later continuation elements from B |
+| `SequenceLiteralConstructionScope::finish(&mut self, budget: &ParserBudget) -> PResult<()>` | At D, max-joins and closes the scope |
+| `TokenSource::begin_sequence_literal(&mut self) -> PResult<Option<SequenceLiteralConstructionScope>>` | Polls byte-source control; legacy text returns `None` |
+| `TokenSource::{next_sequence_literal, finish_sequence_literal}(&mut self, scope: &mut SequenceLiteralConstructionScope) -> PResult<()>` | Polls sticky source control before transitions; scope failures latch resource failure; a supplied scope on legacy text is invalid state |
+
+Only concrete `Parser::{parse_list_expression, parse_tuple_expression,
+parse_set_expression}` begin this scope, **after the first child has already been
+parsed, reserved and pushed**. `parse_tuple_expression` keeps its private
+`FnMut(&mut Parser<'src, 'check>) -> PResult<ParsedExpr>` callback. Its closed audit
+has exactly three callers: `parse_expression_list` captures only expression
+context; `parse_parenthesized_expression` and `parse_match_subject_expression`
+use capture-free expression parsers. All parse fresh children into flat `elts`;
+none captures/adopts a prior AST. A changed/new caller requires re-audit: `FnMut`
+does not prove generic sibling independence.
+
+##### Data Flow
+
+1. Existing list/comprehension, tuple/group/generator and set/dict/comprehension
+   ambiguity dispatch occurs **before** enabled helpers. The first child and
+   entire charged outer/helper prefix remain in the accounting state.
+2. Begin at helper depth **D**, after pushing the first element. The first
+   comma-helper callback at **D+1** captures actual charged baseline **B**,
+   including that callback entry and the **full first-child charge**. Never infer
+   an earlier baseline or subtract guessed first-child charges.
+3. Each whole continuation element starts at B. Parsing, starred/named-expression
+   handling, version diagnostics and vector reservation/push belong to that item.
+   Before the next item, save its maximum; only the current path estimate restarts.
+4. After the comma helper returns, join at **D** to
+   **J = max(current, saved maximum)**, before the closer, return or any future
+   postfix, binary or parent composition. Enclosing work continues from J, not B.
+5. Error/unwind `Drop` only max-merges and checks/restores scope linkage; it never
+   polls, resets to B, clears sticky failure or resumes parsing. Checkpoints do
+   not own/restore construction state; speculative work within an item stays charged.
+
+##### Proof and bounds
+
+These concrete helpers build flat sibling vectors without folding prior children
+into later descendants. Target-context mutation is not AST reparenting. The full
+first child stays in B, so **first + worst continuation** can be conservatively
+overcharged; minimal actual AST height, symmetric first/later charges and universal
+width admission are not goals.
+
+During nesting, the retained-path bound is **max(current, all active saved
+maxima)**, not the current scalar alone. Conditional on the existing **four
+wrappers per charged entry** argument, `4 * depth + 1` remains **1025** at default
+256. This is **not a new full-height proof**, measured height or a hard stack/RSS/
+deadline guarantee. Parsing/destruction are not made interruptible.
+
+All existing **256** limits, active-depth/reduction guards, cumulative work,
+allocation, token, checkpoint and diagnostic quotas and peaks remain unchanged.
+The shared-owner **512-byte** precharge/assertion (including `Rc` counters),
+sticky control, LIFO checks, checkpoint independence and max-only `Drop` remain.
+`PatternSequence` and OR recovery have different precharged recovery behavior;
+they are untouched, not sequence-literal scopes.
+
+##### Edge Cases
+
+- Empty forms dispatch without this continuation scope; no callback in a
+  singleton/trailing-comma helper means no baseline decrease. The first child
+  cannot be erased, including a deep singleton followed by parent composition.
+  `{}` remains a dictionary, not an empty set literal.
+- Deep first/middle/last children, cached call receivers, charged parent prefixes,
+  nested argument/parameter/decorator scopes and later postfix/binary composition
+  retain their maxima. Real depth and cumulative quota failures still reject.
+- Destructuring AST construction benefits only at the audited expression helpers.
+  **Target validation is unchanged:** 129-target positives are covered, while a
+  300-target control still returns typed `ResourceLimit`. Do not claim all width
+  is admitted.
+- Missing separators/closers, re-lex, invalid stars/targets and set named-expression
+  version errors preserve diagnostics and zero validated-AST callbacks on failure.
+  No recovery AST, diagnostic waiver or guessed exception certificate is admitted.
+- Original-byte ownership/hash/coordinates, BOM/CRLF, opaque comments, codecs,
+  redaction and transactional fact rollback remain. Debug/type-comment/failure/
+  unadmitted-codec closure and version/product approval are still separate gates.
+
+##### Example usage
+
+Synthetic parser-review input, not execution or a public native selector:
+
+```python
+items = [first().attribute, *middle(), (last := tail())]
+values = first(), middle(), last()
+unique = {first(), *middle(), last()}
+left, *rest, right = values
+```
+
+For each enabled helper the already-built first element remains wholly in B;
+later whole elements fork from B and max-join before returning. The open tuple
+and destructuring expressions use the audited tuple/expression path, not pattern
+accounting. This example is not an independent helper-parity receipt.
+
+##### Tests and validation receipts — all bounded implementation/delivery gates PASS
+
+These are main-reported final results. Exact domain pins were finalized **before**
+the broad 190-gate run and passed there; membership is no longer a probe.
+
+| Gate | Actual reported receipt |
+| --- | --- |
+| Initial core run | **138 selected: 134 PASS / four new positive-fixture failures**. All 116 retained core tests passed. The failures were overcomplex fixture sums exceeding unchanged 256, not a vendor-core defect |
+| Test-only corrections | 129-target positive + explicit 300-target ResourceLimit; bounded two-cycle positive + eight-cycle rejection; simplified nested headers retaining individually derived negative-limit proofs; `with` rewind/cancellation moved after the function as a separate top-level statement in the same input so header + body do not sum into one budget. No budget increase or vendor-core correction |
+| Focused / retained core | **22 new sequence tests PASS**, all **116 retained byte-core tests** and **legacy 257-parentheses control** preserved in the final full library run |
+| Architecture/proof audits | First and final independent review found **no material P1/P2** issue under the narrow source conditions above; conditional four-wrapper proof only, not a new full-height/hard-stack proof |
+| Vendor checker/tests | **147 tests PASS, no skips**; live schema-7 checker PASS, closure below |
+| Existing byte-domain membership / exact pins | **PASS**: 360 existing-corpus complete matches, zero codec exclusions, four typed resource outcomes; exact membership below |
+| New actual-helper byte cases | **All three PASS**: original-byte 300-element list, 300-element tuple and cp1252/CRLF 300-element set, comparing complete facts/IDs/diagnostics/raw replay |
+| Full library / API | **874 library PASS / 196 ignored**, including all new/retained controls above; **18 adapter + 8 engine PASS**. Ignored cases are not passes |
+| Explicit reference/native/Ruff | **165 + 3 + 22 = 190 PASS**, including known-limit assertions, **not all parity matches**. Private Ruff **302 = 280 ordinary + 22 opt-ins** across commands, not one invocation |
+| Normal-text preservation | All **364** complete fact/ID/diagnostic/raw-replay positive comparisons **PASS** |
+| Python scripts | **399 discovered: 386 PASS / 13 isolation skips**; isolated byte/visitor/codec **23 / 43 / 24 PASS**, no skips. Combined lanes cover **399 unique tests**, not 399 discovery-lane passes |
+| Reference / data gates | **All PASS, no failures**: byte **219 outcomes / 20 debug cases / 53 relationships**; visitor **111 classes / 147 node-bearing fields / 130 observable-input obligations / 17 structural witnesses / 10 ordering obligations**; codec **70 tables / 62 ASCII-identity / 445 combined names / 326 exact aliases**, license checks and generator `--check`; Unicode-15 including **190,293 name probes** |
+| Formatting / product Clippy | Package format check and all-target product Clippy **`--no-deps -- -D warnings` PASS** |
+| Final source closure | **275 paths verified**, including new `byte_sequence_tests.rs` and seventh patch |
+| Fresh independent consumer | **PASS**: fresh **105-package** consumer lock, one `native_typescript_public_api_offline` test, five contained Ruff crates, `tree_sitter_language` ABI **0.1.5**, source-hash rechecks. Exact snapshot/attestation limits below |
+| Guarded cleanup | **PASS**: matched repository, zero blocking processes / zero protected outputs, normal `debug`/`tmp` only; apply removed **1,412,485,120 estimated allocated bytes (~1.32 GiB)**. Target absent, follow-up **`already_clean`**, no Cargo afterward; no owned debug/test artifacts retained |
+| Final independent review | **No material P1/P2** finding; narrow conditional wrapper proof, not a full-height/hard-stack proof. Git diff check **PASS**, privacy-term scan empty. Six old patches/maps, 65 pristine anchors, dependencies/manifests/lockfile/data unchanged |
+
+The focused tests compare complete legacy/byte ASTs and token kinds/ranges/flags
+for bounded synthetic positives, check observed height only conditionally, and
+exercise retained maxima with individually derived tighter negative limits.
+They also cover nested families, whole-item version checks, malformed/re-lex exits,
+patterns/non-enabled families, original BOM/CRLF/opaque bytes and late faults,
+one-shot cancellation, cumulative quotas and retained argument/parameter/decorator
+behavior. Those synthetic parser controls alone are **not CPython or fact-parity
+evidence**; separate actual-helper comparisons above passed. The final 874-test
+library run covers the corrected whole core set. Historical F3c3 tests/consumer/
+cache PASS is not inherited.
+
+Final existing-corpus byte classifications; resource indices are zero-based and
+local to each group. Complete matches compare facts/IDs/diagnostics and raw replay.
+
+| Group size | Complete matches | Codec exclusions | Typed resource outcomes (local indices) |
+| --- | ---: | ---: | --- |
+| 117 | 117 | 0 | 0; former index **110** now matches |
+| 71 | 71 | 0 | 0 |
+| 44 | 44 | 0 | 0 |
+| 112 codec | 112 | 0 | 0 |
+| 20 visitor | 16 | 0 | 4: **3, 12, 13, 18**, unchanged |
+| **364 total** | **360** | **0** | **4** |
+
+This improves **one of F3c3's five** resource outcomes without changing either
+256 default or target validation. The **63** malformed-original-byte matches,
+**three** wide-call, **three** wide-parameter, **three** wide-decorator and **three
+new wide-sequence** helper matches give **360 + 63 + 3 + 3 + 3 + 3 = 435** complete
+byte-positive comparisons. All three new original-byte helper cases passed.
+The **15 facts-oracle probe tests are not additional unique gates**; final pins
+passed in the broad explicit gate.
+
+##### Provenance
+
+Schema **7** adds the **seventh** ordered
+`vendor/ruff/patches/sequence-construction-experiment.patch`, covering exactly:
+
+- `vendor/ruff/crates/ruff_python_parser/src/byte.rs` (authored evolution);
+- `vendor/ruff/crates/ruff_python_parser/src/token_source.rs`;
+- `vendor/ruff/crates/ruff_python_parser/src/parser/expression.rs`.
+
+Reverse it **first to exact F3c3 hashes and byte counts**, then the six older layers
+in established order. All six old patches/maps, 65 pristine upstream anchors and
+historical F2 authored predecessor anchors remain frozen. Authored evolution is
+not pristine upstream or relicensed Ruff. Dependencies, data, manifest policy and
+license terms do not expand; retain root MIT, complete Ruff/RustPython, Unicode
+and full PSF/codec notices.
+
+Reported live checker PASS: **93 vendor files / 92 hash records / 67 Rust sources**
+(65 upstream + two authored), **14 modified / 51 unchanged upstream**,
+**2,280,791 bytes**. Final source checker **PASS: 275 verified paths**. All six
+old patches/maps, 65 pristine anchors, historical F2 authored predecessor anchors,
+dependencies, manifests, lockfile and data remain unchanged.
+
+| Input | SHA-256 |
+| --- | --- |
+| Provenance | `ac568c044b19b78b4dd90adb6a71348684512653954dbe07a2b167db5eb4c13c` |
+| Seventh patch | `60fc9f780c1da6068b750a6b7e5ead373b216a43577cea33d10c62e92f6dbdab` |
+| Authored parser `byte.rs` | `ef59505d2a811fc26e988f8e70dcf85f1d3e11c493ea8d84c455e8262000d8e6` |
+
+**Main-reported fresh post-freeze consumer receipt:**
+`python3.12 -B scripts/check_checkout_consumer.py --source-dir . --target-dir target --offline`
+passed with the fresh 105-package lock, API test, five-crate containment, ABI 0.1.5
+and source-hash rechecks above. Tested SHA-256
+`ea0645afb9d7efade9efa2f762d3fe65189473b6af53d178ce1d36ea538dc686`
+covers **275 paths / 12,466,955 bytes**, explicitly
+`source_snapshot_not_git_commit`. It is **not a Git revision** or an attestation
+of these later final-receipt prose bytes. The unique owned consumer `TMPDIR` was
+removed; its cache parent is empty.
+
+Guarded `feature_cache.py` preflight matched this repository with **zero blocking
+processes / zero protected outputs** and normal `debug`/`tmp` only. `--apply`
+removed **1,412,485,120 estimated allocated bytes (~1.32 GiB)**; target is absent
+and follow-up reported **`already_clean`**. **No Cargo/build/test commands ran
+after guarded cleanup**, including after these receipt-only edits. No owned
+debug/test artifacts were retained; `.ideomancer/` JS artifacts, global caches
+and installed binaries were untouched. These are fresh F3c4 delivery receipts,
+not inherited historical F3c3 PASS.
+
+All bounded private F3c4 implementation/delivery gates pass, **not full F3/G4 or
+version/public/cutover approval**. **Docs frozen for main's final read-only
+Python/source, Git and helper checks, without rebuilding.** This docs editor runs
+no commands/scripts/Cargo/builds/tests or cleanup. HEAD remains user-reported
+`85e9b40` (complete committed F3c3); F3c4 is uncommitted/unstaged,
+no commit/push.
+No further family, profile, public/production/version work or cutover is authorized.
+
+##### Related files
+
+- `vendor/ruff/crates/ruff_python_parser/src/{byte,token_source}.rs` and
+  `src/parser/expression.rs` beneath that crate: typed scope, shared engine,
+  concrete helpers and list/tuple/set ambiguity dispatch.
+- Parser `src/parser/{statement,pattern,mod}.rs`: match-subject caller, retained
+  parameter/decorator families, distinct recovery/target validation and generic
+  comma helper; not additional sequence-family enablement.
+- `src/analysis/python_ruff/{byte_sequence_tests,byte_argument_tests,byte_parameter_tests,byte_decorator_tests}.rs`:
+  new and retained synthetic controls.
+- `src/analysis/python_ruff/{byte_facts,byte_fact_tests,byte_codec_tests,facts}.rs`,
+  `src/analysis/python_ruff.rs`, `src/analysis/python_parity/ruff_facts_batch.rs`:
+  private policy, fact consumers and original-byte helper oracles.
+- `vendor/ruff/{provenance.json,patches/sequence-construction-experiment.patch}`,
+  `scripts/{check,test}_ruff_vendor.py`, `docs/source-files.txt`: ordered provenance
+  and source closure.
+- [ADR](python-native-replacement-feasibility.md), [workflow](development-workflow.md),
+  [delivery](releasing.md), [notices](third-party-notices.md).
+
+#### F3c3 narrow decorator-list construction accounting
+
+**Historical F3c3 handoff follows.** All policy, authorization, HEAD/uncommitted,
+test/domain/source/consumer/cache and future-work statements in this section
+describe that checkpoint only, now user-committed at `85e9b40`. They do not
+validate F3c4 or attest its cache state; use the F3c4 ledger above for current
+scope and pending receipts.
+
+##### Overview
+
+**At F3c3 handoff: all bounded private implementation/delivery gates PASS.**
 User “continue” authorizes this family only, retaining F3c1
 arguments and F3c2 function/lambda parameters. Suites, type parameters, containers,
 match cases, generic reset semantics, profiles, public/product/version work and

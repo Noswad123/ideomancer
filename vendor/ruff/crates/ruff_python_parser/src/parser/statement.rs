@@ -196,8 +196,15 @@ impl<'src, 'check> Parser<'src, 'check> {
         let _guard = self.enter_parse()?;
         let mut stmts = vec![];
         let mut progress = ParserProgress::default();
+        // At depth D, the first transition captures the full enclosing prefix B.
+        // Each flat sibling includes its whole statement, reserve/push, semicolon
+        // and per-item diagnostics; never fork between parts of one statement.
+        let mut construction_scope = self.tokens.begin_inline_suite_construction()?;
 
         loop {
+            if let Some(scope) = &mut construction_scope {
+                self.tokens.next_inline_suite_construction(scope)?;
+            }
             progress.assert_progressing(self);
 
             self.reserve(&mut stmts, 1)?;
@@ -227,6 +234,11 @@ impl<'src, 'check> Parser<'src, 'check> {
             }
         }
 
+        if let Some(scope) = &mut construction_scope {
+            self.tokens.finish_inline_suite_construction(scope)?;
+        }
+
+        // The common newline check constructs no AST; join before it or any return.
         // Ideally, we should use `expect` here but we use `eat` for better error message. Later,
         // if the parser isn't at the start of a compound statement, we'd `expect` a newline.
         if !self.eat(TokenKind::Newline)? {
@@ -3087,8 +3099,35 @@ impl<'src, 'check> Parser<'src, 'check> {
         let _guard = self.enter_parse()?;
         self.bump(TokenKind::Indent)?;
 
-        let statements =
-            self.parse_list_into_vec(RecoveryContextKind::BlockStatements, Self::parse_statement)?;
+        let statements = {
+            // Retain parse_list_into_vec's entry work, 512-byte charge, depth and
+            // lexical drop boundary. Generic helpers and their grammar stay unchanged.
+            let _vector_guard = self.enter_parse()?;
+            let mut statements = Vec::new();
+            // Begin at Dv = D + 1; parse_list's guard makes callbacks Dv + 1.
+            // B retains headers/defaults/decorators and prior branch maxima. Each
+            // callback constructs a fresh whole Stmt (all branches, nested suites,
+            // speculation and recovery), never adopting a previous Vec sibling.
+            // Only append captures an AST; discarded temporaries are not refunded.
+            // Retained paths use max(current, all saved maxima), preserving the
+            // conditional four-wrappers-per-entry envelope, not proving AST height.
+            let mut construction_scope = self.tokens.begin_indented_suite_construction()?;
+            self.parse_list(RecoveryContextKind::BlockStatements, |p| {
+                if let Some(scope) = &mut construction_scope {
+                    p.tokens.next_indented_suite_construction(scope)?;
+                }
+                p.reserve(&mut statements, 1)?;
+                statements.push(p.parse_statement()?);
+                Ok(())
+            })?;
+            // All successful list exits, including recovery, join at Dv. Errors
+            // drop the scope here after parse_list's guard and before _vector_guard;
+            // Drop only max-joins, without polling, resetting or clearing failure.
+            if let Some(scope) = &mut construction_scope {
+                self.tokens.finish_indented_suite_construction(scope)?;
+            }
+            statements
+        };
 
         self.expect(TokenKind::Dedent)?;
 
