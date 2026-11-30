@@ -9,7 +9,7 @@
 use super::{failures, source::ByteSourceDomain, type_comments};
 use ruff_python_parser::byte::AcceptedByteModule;
 use ruff_python_parser::TokenKind;
-use ruff_text_size::Ranged;
+use ruff_text_size::{Ranged, TextRange};
 
 pub(super) const MALFORMED_ATTACHED_ASSIGNMENT: &str =
     "malformed UTF-8 attached assignment type comment";
@@ -28,6 +28,57 @@ pub(super) fn inspect(
     budget: &mut impl FnMut(usize) -> Result<(), failures::Error>,
     check: &mut dyn FnMut() -> bool,
 ) -> Result<Option<failures::Failure>, failures::Error> {
+    let Some(witness) = prove_simple_assignment_comment(owner, domain, budget, check)? else {
+        return Ok(None);
+    };
+    budget(std::mem::size_of::<Proof<'_, '_, '_>>())?;
+    let bytes = witness.owner().original_bytes();
+    let Some(raw) =
+        type_comments::raw_comment_payload(bytes, witness.comment_range(), &mut || tick(check))?
+    else {
+        return Ok(None);
+    };
+    if raw.ignore {
+        return Ok(None);
+    }
+    let payload = &bytes[raw.payload.start().to_usize()..raw.payload.end().to_usize()];
+    for _ in payload.chunks(256) {
+        tick(check)?;
+    }
+    // Safe UTF-8 validation is linear and uninterruptible, bounded here by 2 MiB.
+    if std::str::from_utf8(payload).is_ok() {
+        return Ok(None);
+    }
+    let proof = Proof {
+        _owner: witness.owner(),
+    };
+    tick(check)?;
+    Ok(Some(proof.into_failure()))
+}
+
+// Structural evidence only: no type-comment classification or failure authority.
+// Private fields bind the validated range to the same accepted source owner.
+pub(super) struct SimpleAssignmentComment<'owner, 'src, 'check> {
+    owner: &'owner AcceptedByteModule<'src, 'check>,
+    comment_range: TextRange,
+}
+
+impl<'owner, 'src, 'check> SimpleAssignmentComment<'owner, 'src, 'check> {
+    pub(super) fn owner(&self) -> &'owner AcceptedByteModule<'src, 'check> {
+        self.owner
+    }
+
+    pub(super) fn comment_range(&self) -> TextRange {
+        self.comment_range
+    }
+}
+
+pub(super) fn prove_simple_assignment_comment<'owner, 'src, 'check>(
+    owner: &'owner AcceptedByteModule<'src, 'check>,
+    domain: ByteSourceDomain,
+    budget: &mut impl FnMut(usize) -> Result<(), failures::Error>,
+    check: &mut dyn FnMut() -> bool,
+) -> Result<Option<SimpleAssignmentComment<'owner, 'src, 'check>>, failures::Error> {
     tick(check)?;
     if domain != ByteSourceDomain::OriginalBytes {
         return Ok(None);
@@ -54,7 +105,7 @@ pub(super) fn inspect(
     budget(
         bytes
             .len()
-            .checked_add(std::mem::size_of::<Proof<'_, '_, '_>>())
+            .checked_add(std::mem::size_of::<SimpleAssignmentComment<'_, '_, '_>>())
             .ok_or(failures::Error::ResourceLimit)?,
     )?;
     let name_end = tokens[0].end().to_usize();
@@ -112,25 +163,11 @@ pub(super) fn inspect(
     }
     // Accepted tokens remap contextual match/case/type to Name; no claim about
     // their original lexer kind. Diagnostic-free acceptance excludes hard keywords.
-    let Some(raw) =
-        type_comments::raw_comment_payload(bytes, tokens[3].range(), &mut || tick(check))?
-    else {
-        return Ok(None);
-    };
-    if raw.ignore {
-        return Ok(None);
-    }
-    let payload = &bytes[raw.payload.start().to_usize()..raw.payload.end().to_usize()];
-    for _ in payload.chunks(256) {
-        tick(check)?;
-    }
-    // Safe UTF-8 validation is linear and uninterruptible, bounded here by 2 MiB.
-    if std::str::from_utf8(payload).is_ok() {
-        return Ok(None);
-    }
-    let proof = Proof { _owner: owner };
     tick(check)?;
-    Ok(Some(proof.into_failure()))
+    Ok(Some(SimpleAssignmentComment {
+        owner,
+        comment_range: tokens[3].range(),
+    }))
 }
 
 // Only inspect can construct this owner-bound proof, after full raw coverage.

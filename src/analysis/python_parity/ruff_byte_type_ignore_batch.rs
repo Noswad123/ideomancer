@@ -264,10 +264,11 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         assert_eq!(serde_json::to_value(&native.facts).unwrap(), baseline);
         assert_eq!(file.sha256, crate::analysis::hash(&input.bytes));
         assert_eq!((file.nodes, file.edges), (0, 0), "no semantic callback");
+        assert_eq!((file.compatibility_nodes, file.type_ignores), (0, 0));
         assert!(trace.is_empty(), "no raw semantic replay case {index}");
         assert!(native.diagnostics.is_empty(), "no public parse_failure");
         assert_eq!(outcomes.len(), 1);
-        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-14");
+        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-15");
         let mut callbacks = 0;
         let mut callback_outcomes = Vec::new();
         let root = byte_facts::run_context(
@@ -288,6 +289,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         assert_eq!(callback_outcomes.len(), 1);
         assert_eq!(root.files[0].failure, file.failure);
         assert_eq!(root.files[0].sha256, file.sha256);
+        assert_eq!(root.files[0].failure_reason, file.reason);
         if index < certified.len() {
             counts[0] += 1;
             let ByteOutcome::Parsed { stats, domain } = &outcomes[0] else {
@@ -360,6 +362,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
             assert!(file.reason.is_some(), "outside {why}");
             assert_ne!(file.reason, Some(MALFORMED_STANDALONE_IGNORE));
             assert_eq!(file.failure, None, "outside {why}");
+            assert_eq!(file.failure_line, None, "outside {why}");
             assert_eq!(root.files[0].failure, None, "outside {why}");
             let class = observed["classLine"][0].as_str().unwrap();
             let line = observed["classLine"][1].as_u64().unwrap();

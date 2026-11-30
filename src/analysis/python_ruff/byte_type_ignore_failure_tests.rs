@@ -120,7 +120,7 @@ fn f3d2_minimal_standalone_ignore_certifies_without_semantic_callback() {
     let (candidate, _, _) = bytes_with_trace(&sources);
     assert_eq!(
         candidate.identity.policy,
-        "python-ruff-private-byte-facts-14"
+        "python-ruff-private-byte-facts-15"
     );
     let mut outcomes = Vec::new();
     let report = byte_facts::run_context(
@@ -347,9 +347,57 @@ fn f3d2_multiple_lines_with_calls_or_syntax_errors_are_uncertified_in_both_order
 
 #[test]
 fn f3d2_attached_ignores_and_other_code_are_outside_standalone_proof() {
+    // Known other family: D3 owns this attachment, never standalone D2.
+    let bytes = b"x=1#type:ignore[\xff]";
+    assert_eq!(direct(bytes, OriginalBytes), None);
+    let sources = [source(bytes)];
+    let (report, outcomes, trace) = bytes_with_trace(&sources);
+    let file = &report.files[0];
+    assert_eq!(file.status, FactStatus::ParseFailure);
+    assert_eq!(
+        file.failure,
+        Some(failures::Failure {
+            exception: failures::Exception::UnicodeDecodeError,
+            line: 0,
+        })
+    );
+    assert_eq!(file.failure_line, Some(0));
+    assert_eq!(
+        file.reason,
+        Some("malformed UTF-8 attached assignment type-ignore tag")
+    );
+    assert_eq!(file.sha256, format!("{:x}", Sha256::digest(bytes)));
+    assert_eq!(
+        (
+            file.nodes,
+            file.edges,
+            file.compatibility_nodes,
+            file.type_ignores
+        ),
+        (0, 0, 0, 0)
+    );
+    parsed_once(&outcomes[0], OriginalBytes);
+    assert_baselines(&report, &trace);
+    let mut callback_outcomes = Vec::new();
+    let root = byte_facts::run_context(
+        &sources,
+        Limits::default(),
+        &mut Cancellation {
+            expired: false,
+            check: |_| false,
+        },
+        &mut |_, _, _, _, _| panic!("D3 certificate reached AST consumer"),
+        &mut callback_outcomes,
+    )
+    .unwrap();
+    assert_eq!(root.files[0].admission, Admission::InvalidSource);
+    assert_eq!(root.files[0].syntax, RuffSyntax::AcceptedByRuff);
+    assert_eq!(root.files[0].failure, file.failure);
+    assert_eq!(root.files[0].failure_reason, file.reason);
+    assert_eq!(root.files[0].sha256, file.sha256);
+    parsed_once(&callback_outcomes[0], OriginalBytes);
     for bytes in [
-        b"x=1#type:ignore[\xff]".as_slice(),
-        b"pass #type:ignore[\xff]",
+        b"pass #type:ignore[\xff]".as_slice(),
         b"1 #type:ignore[\xff]",
         b"after() #type:ignore[\xff]",
         b"x=(\n1 #type:ignore[\xff]\n)",

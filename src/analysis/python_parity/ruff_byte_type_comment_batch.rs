@@ -170,7 +170,7 @@ sys.stdin = original_stdin
 json.dump(outputs, sys.stdout, ensure_ascii=True)
 "#
     );
-    // Static independent class/line expectations apply ONLY to the closed family.
+    // Static expectations cover D1 and the one historical known-D3 control.
     // CPython v3.12.11 Parser/action_helpers.c _PyPegen_new_type_comment uses
     // strict PyUnicode_DecodeUTF8; the helper maps its UnicodeDecodeError to line 0.
     let expected = failures::Failure {
@@ -186,7 +186,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         .enumerate()
         .map(|(index, input)| {
             json!({
-                "expectedClassLine": if index < certified.len() {
+                "expectedClassLine": if index < certified.len() || index == certified.len() + 7 {
                     json!(["UnicodeDecodeError", 0])
                 } else {
                     Value::Null
@@ -213,8 +213,9 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
     .unwrap();
     let observed: Vec<Value> = serde_json::from_slice(&output).unwrap();
     assert_eq!(observed.len(), inputs.len());
-    let mut counts = [0; 2];
+    let mut counts = [0; 3];
     let mut outside_rejected = Vec::new();
+    let mut known_d3_outside = Vec::new();
     for (index, (input, observed)) in inputs.iter().zip(observed).enumerate() {
         let captured = std::slice::from_ref(*input);
         let mut outcomes = Vec::new();
@@ -240,10 +241,11 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         assert_eq!(serde_json::to_value(&native.facts).unwrap(), baseline);
         assert_eq!(file.sha256, crate::analysis::hash(&input.bytes));
         assert_eq!((file.nodes, file.edges), (0, 0), "no semantic callback");
+        assert_eq!((file.compatibility_nodes, file.type_ignores), (0, 0));
         assert!(trace.is_empty(), "no raw semantic replay case {index}");
         assert!(native.diagnostics.is_empty(), "no public parse_failure");
         assert_eq!(outcomes.len(), 1);
-        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-14");
+        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-15");
         let mut callbacks = 0;
         let mut callback_outcomes = Vec::new();
         let root = byte_facts::run_context(
@@ -263,13 +265,44 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         );
         assert_eq!(root.files[0].failure, file.failure);
         assert_eq!(root.files[0].sha256, file.sha256);
-        if index < certified.len() {
-            counts[0] += 1;
+        assert_eq!(root.files[0].failure_reason, file.reason);
+        let known_d3 = index == certified.len() + 7;
+        if known_d3 {
+            // D1 must decline this exact historical input even though D3 certifies it.
+            let mut parser_check = || false;
+            let owner = ruff_python_parser::byte::parse_module_checked(
+                &input.bytes,
+                options(),
+                ruff_python_parser::byte::ByteParseLimits::default(),
+                &mut parser_check,
+            )
+            .unwrap();
+            assert_eq!(
+                super::super::byte_type_comment_failure::inspect(
+                    &owner,
+                    source::ByteSourceDomain::OriginalBytes,
+                    &mut |_| Ok(()),
+                    &mut || false,
+                )
+                .unwrap(),
+                None
+            );
+            known_d3_outside.push(index - certified.len());
+        }
+        if index < certified.len() || known_d3 {
+            counts[if known_d3 { 2 } else { 0 }] += 1;
             let ByteOutcome::Parsed { stats, domain } = &outcomes[0] else {
                 panic!("certified case {index} requires Parsed: {:?}", outcomes[0]);
             };
             assert_eq!(*domain, source::ByteSourceDomain::OriginalBytes);
             assert_eq!(stats.parse_invocations, 1);
+            assert_eq!(callback_outcomes.len(), 1);
+            let ByteOutcome::Parsed { stats, domain } = &callback_outcomes[0] else {
+                panic!("certified root callback run must also parse case {index}");
+            };
+            assert_eq!(*domain, source::ByteSourceDomain::OriginalBytes);
+            assert_eq!(stats.parse_invocations, 1);
+            assert_eq!(root.files[0].syntax, RuffSyntax::AcceptedByRuff);
             assert_eq!(root.files[0].admission, Admission::InvalidSource);
             assert_eq!(observed["classLine"], json!(["UnicodeDecodeError", 0]));
             assert_eq!(file.status, FactStatus::ParseFailure, "case {index}");
@@ -277,7 +310,11 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
             assert_eq!(file.failure, Some(expected));
             assert_eq!(
                 file.reason,
-                Some("malformed UTF-8 attached assignment type comment")
+                Some(if known_d3 {
+                    "malformed UTF-8 attached assignment type-ignore tag"
+                } else {
+                    "malformed UTF-8 attached assignment type comment"
+                })
             );
             assert_eq!(
                 actual["diagnostics"],
@@ -349,7 +386,8 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
             );
         }
     }
-    assert_eq!(counts, [84, 14]);
+    assert_eq!(counts, [84, 13, 1]);
+    assert_eq!(known_d3_outside, [7]);
     assert_eq!(
         outside_rejected,
         [(12, "competing literal failure remains a generic guard")],
@@ -360,7 +398,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
     let positive_count = positives.len();
     assert_byte_oracle_sources(positives);
     eprintln!(
-        "F3d1: certified={}; outside/non-parity={}; accepted complete-facts/IDs/diagnostics/RAW-replay={positive_count}",
-        counts[0], counts[1]
+        "F3d1: certified={}; historical outside=14 (globally uncertified={}: 12 ParsedUnsupported + 1 SyntaxRejected; known-other-family D3={} at [7], not an extra D1 or unique D3 matrix case); accepted complete-facts/IDs/diagnostics/RAW-replay={positive_count}",
+        counts[0], counts[1], counts[2]
     );
 }

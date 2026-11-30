@@ -146,3 +146,73 @@ impl Proof<'_, '_, '_> {
         }
     }
 }
+
+pub(super) const MALFORMED_ATTACHED_ASSIGNMENT_IGNORE: &str =
+    "malformed UTF-8 attached assignment type-ignore tag";
+
+pub(super) fn inspect_attached_assignment(
+    owner: &AcceptedByteModule<'_, '_>,
+    domain: ByteSourceDomain,
+    budget: &mut impl FnMut(usize) -> Result<(), failures::Error>,
+    check: &mut dyn FnMut() -> bool,
+) -> Result<Option<failures::Failure>, failures::Error> {
+    let Some(witness) = super::byte_type_comment_failure::prove_simple_assignment_comment(
+        owner, domain, budget, check,
+    )?
+    else {
+        return Ok(None);
+    };
+    budget(std::mem::size_of::<Proof<'_, '_, '_>>())?;
+    let bytes = witness.owner().original_bytes();
+    let comment_range = witness.comment_range();
+    let comment_end = comment_range.end().to_usize();
+    let Some(raw) = type_comments::raw_comment_payload(bytes, comment_range, &mut || tick(check))?
+    else {
+        return Ok(None);
+    };
+    if !raw.ignore {
+        return Ok(None);
+    }
+    let payload_start = raw.payload.start().to_usize();
+    if !(0 < payload_start
+        && payload_start <= comment_end
+        && raw.payload.end().to_usize() == comment_end
+        && bytes[payload_start..comment_end].starts_with(b"ignore"))
+    {
+        return Ok(None);
+    }
+    let Some(tag_start) = payload_start.checked_add(6) else {
+        return Ok(None);
+    };
+    let Some(tag) = bytes.get(tag_start..comment_end) else {
+        return Ok(None);
+    };
+    let Some(&first) = tag.first() else {
+        return Ok(None);
+    };
+    if !first.is_ascii() || first.is_ascii_alphanumeric() {
+        return Ok(None);
+    }
+    // The classifier proves an ASCII prefix through 'ignore', confining any
+    // malformed UTF-8 to the complete tag. Code at byte zero makes this line
+    // cookie-ineligible: CPython get_coding_spec returns before the comment.
+    // Unlike standalone inspect, ':' and '=' in the tag therefore need no ban.
+    for _ in tag.chunks(256) {
+        tick(check)?;
+    }
+    // Safe linear validation is precharged but uninterruptible, at most 2 MiB.
+    if std::str::from_utf8(tag).is_ok() {
+        return Ok(None);
+    }
+    // _PyPegen_fill_token buffers/skips TYPE_IGNORE. The parser-facing stream is
+    // Name Equal NUMBER NEWLINE ENDMARKER, yielding an ordinary Assign without a
+    // type comment. On this nonblank line the buffered tag excludes the newline.
+    // _PyPegen_make_module strictly decodes it before TypeIgnore/Module creation;
+    // non-SyntaxError PyErr survives the second-pass gate. No visitor runs, and
+    // the helper reports absent lineno as zero, retaining its module baseline.
+    let proof = Proof {
+        _owner: witness.owner(),
+    };
+    tick(check)?;
+    Ok(Some(proof.into_failure()))
+}

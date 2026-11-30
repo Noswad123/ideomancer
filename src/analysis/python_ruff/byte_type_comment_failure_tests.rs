@@ -285,12 +285,70 @@ fn f3d1_ignore_boundary_matches_the_existing_raw_classifier() {
         b"x=1 # type: ignore \xff",
         b"x=1 # type: ignore\t\xff",
     ] {
+        let mut parser_check = || false;
+        let owner = ruff_python_parser::byte::parse_module_checked(
+            bytes,
+            options(),
+            ruff_python_parser::byte::ByteParseLimits::default(),
+            &mut parser_check,
+        )
+        .unwrap();
+        assert_eq!(
+            super::super::byte_type_comment_failure::inspect(
+                &owner,
+                OriginalBytes,
+                &mut |_| Ok(()),
+                &mut || false,
+            )
+            .unwrap(),
+            None
+        );
         let sources = [source(bytes)];
         let (report, outcomes, trace) = bytes_with_trace(&sources);
-        assert_eq!(report.files[0].status, FactStatus::UnsupportedSyntax);
-        assert_eq!(report.files[0].failure, None);
+        let file = &report.files[0];
+        assert_eq!(file.status, FactStatus::ParseFailure);
+        assert_eq!(
+            file.failure,
+            Some(failures::Failure {
+                exception: failures::Exception::UnicodeDecodeError,
+                line: 0,
+            })
+        );
+        assert_eq!(file.failure_line, Some(0));
+        assert_eq!(
+            file.reason,
+            Some("malformed UTF-8 attached assignment type-ignore tag")
+        );
+        assert_eq!(file.sha256, format!("{:x}", Sha256::digest(bytes)));
+        assert_eq!(
+            (
+                file.nodes,
+                file.edges,
+                file.compatibility_nodes,
+                file.type_ignores
+            ),
+            (0, 0, 0, 0)
+        );
         parsed_once(&outcomes[0], OriginalBytes);
         assert_baselines(&report, &trace);
+        let mut callback_outcomes = Vec::new();
+        let root = byte_facts::run_context(
+            &sources,
+            Limits::default(),
+            &mut Cancellation {
+                expired: false,
+                check: |_| false,
+            },
+            &mut |_, _, _, _, _| panic!("D3 certificate reached AST consumer"),
+            &mut callback_outcomes,
+        )
+        .unwrap();
+        assert_eq!(root.files[0].admission, Admission::InvalidSource);
+        assert_eq!(root.files[0].syntax, RuffSyntax::AcceptedByRuff);
+        assert_eq!(root.files[0].failure, file.failure);
+        assert_eq!(root.files[0].failure_reason, file.reason);
+        assert_eq!(root.files[0].sha256, file.sha256);
+        parsed_once(&callback_outcomes[0], OriginalBytes);
     }
     assert_text_control(b"x=1 # type: ignore[unit]\n", OriginalBytes);
 }
@@ -650,6 +708,56 @@ fn f3d1_compatibility_budget_failures_cannot_publish_a_certificate() {
     );
     assert_eq!(denied, Err(failures::Error::ResourceLimit));
     assert_eq!(charges, 1);
+    let mut accepted_charges = Vec::new();
+    assert!(inspect(
+        &owner,
+        OriginalBytes,
+        &mut |charge| {
+            accepted_charges.push(charge);
+            Ok(())
+        },
+        &mut || false,
+    )
+    .unwrap()
+    .is_some());
+    assert_eq!(
+        accepted_charges,
+        [
+            bytes.len()
+                + std::mem::size_of::<
+                    super::super::byte_type_comment_failure::SimpleAssignmentComment<'_, '_, '_>,
+                >(),
+            // The private Proof contains exactly one accepted-owner reference.
+            std::mem::size_of::<&ruff_python_parser::byte::AcceptedByteModule<'_, '_>>(),
+        ]
+    );
+    for stop in 1..=accepted_charges.len() {
+        let mut seen = 0;
+        let mut ticks = 0;
+        assert_eq!(
+            inspect(
+                &owner,
+                OriginalBytes,
+                &mut |_| {
+                    seen += 1;
+                    if seen == stop {
+                        Err(failures::Error::ResourceLimit)
+                    } else {
+                        Ok(())
+                    }
+                },
+                &mut || {
+                    ticks += 1;
+                    false
+                },
+            ),
+            Err(failures::Error::ResourceLimit)
+        );
+        assert_eq!(seen, stop);
+        if stop == 1 {
+            assert!(ticks <= 2, "source scan began before precharge");
+        }
+    }
     let transformed = inspect(
         &owner,
         DecodedUtf8,

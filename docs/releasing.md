@@ -18,26 +18,32 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3d2 experimental source closure — bounded delivery PASS
+### Current F3d3 experimental source closure — bounded delivery PASS
 
-The [central F3d2 ledger](python-analysis.md#f3d2-closed-standalone-type-ignore-byte-failure-certificate)
-owns exact root-only standalone certificate API/domain/cookie proof/deferred-decode
-references and actual final bounded implementation/delivery **PASS** receipts,
-including exact outside pins/retained F3d1 preservation and fresh consumer/guarded
-cleanup with snapshot limits (`source_snapshot_not_git_commit`, not later receipt
-prose/final hash).
-F3d1 remains separate. No vendor/scripts/data/parser/limits/profile/source-API change;
-**schema 13 unchanged, no fourteenth patch**. HEAD `3e3e638` (`f3 d1`) contains
-committed F3d1; initial F3d2 tree clean, new F3d2 uncommitted/unstaged. Source **293
-verified**. Target absent, follow-up `already_clean`, no Cargo after cleanup; no
-inherited F3d1 consumer/cache PASS. Only the centrally identified tested snapshot
-is consumer-attested, not a changed final source hash.
+The [central F3d3 ledger](python-analysis.md#f3d3-closed-simple-assignment-attached-type-ignore-certificate)
+owns exact structural witness/attached-ignore interfaces, separate cookie premises,
+proof references and actual final bounded implementation/delivery **PASS** receipts,
+including exact pins/cross-family accounting and fresh consumer/guarded cleanup with
+snapshot limits (`source_snapshot_not_git_commit`, not later receipt prose/final hash).
+**Schema 13 unchanged, no fourteenth patch**; no vendor/
+scripts/data/parser/numeric-limit/source-API expansion. Existing runtime fingerprints
+cover modified files; new unit/oracle paths give **295 verified**.
+HEAD `7a3d02a`, subject **`f3 d3`**, contains complete **F3d2**, not new attached
+logic; initial F3d3 tree clean, new F3d3 uncommitted/unstaged. Target absent, follow-up
+`already_clean`, no Cargo after cleanup; no inherited F3d2 consumer/cache PASS.
+Only the centrally identified tested snapshot is consumer-attested, not a changed
+final source hash.
 
-Byte-facts-14 leaves normal facts-7/frontend-5, production static-8 / selected
-Python >=3.12 helper, API/schema/evidence/default/versions unchanged. No expanded
-tag-cookie/attached/whole-file/public/version work, Git writes, release/cutover or
-dependency/license expansion. **Docs frozen** for main's final read-only Python/
-source, Git and helper checks, without rebuilding. Editor runs no gates/cleanup.
+Byte-facts-15 leaves normal facts-7/frontend-5, production static-8 / selected
+Python >=3.12 helper, API/schema/evidence/default/versions unchanged. No broader
+certificate/public/version work, Git writes, release/cutover or dependency/license
+expansion. **Docs frozen** for main's final read-only Python/source, Git and helper
+checks, without rebuilding. Editor runs no gates/cleanup.
+
+**Historical F3d2:** exact completed consumer/cleanup/snapshot receipts remain
+centrally, now committed at `7a3d02a`; subject text is not an attached-F3d3 commit.
+Earlier HEAD/uncommitted/cache statements and snapshot limits remain historical;
+old WORKTREE inputs/hashes are not rebased by later commits.
 
 **Historical F3d1:** exact completed consumer/cleanup/snapshot receipts remain
 centrally, now committed at `3e3e638`; prior HEAD/uncommitted/cache statements and

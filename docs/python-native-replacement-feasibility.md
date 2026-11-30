@@ -6,23 +6,27 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current F3d2: separate closed standalone TYPE_IGNORE byte failure certificate.**
-The [central F3d2 ledger](python-analysis.md#f3d2-closed-standalone-type-ignore-byte-failure-certificate)
-owns exact owner-bound API/domain, cookie-impossibility/deferred Module-decode proof,
-actual final bounded implementation/delivery **PASS** receipts, including exact
-outside pins/retained F3d1 preservation and fresh consumer/guarded cleanup with
-snapshot limits. F3d1 remains
-separate; TYPE_IGNORE buffering is not eager initialize_token decoding, and later
-grammar can win before Module construction. HEAD `3e3e638` (`f3 d1`) contains
-user-committed F3d1; initial F3d2 tree clean, new F3d2 uncommitted/unstaged.
-Byte-facts-14 leaves normal facts-7/frontend-5, production static-8 / selected
-Python >=3.12 helper, API/schema/evidence/default/versions unchanged. No vendor/
-resource changes or fourteenth patch. Target absent, follow-up `already_clean`,
-no Cargo after cleanup; no inherited F3d1 consumer/
-cache PASS. No expanded tag-cookie/attached/whole-file/public/version work, Git writes
-or full F3/G4 cutover. **Docs frozen** for main's final read-only Python/source, Git
-and helper checks, without rebuilding.
-Editor runs no commands/cleanup.
+**Current F3d3: closed simple-assignment attached TYPE_IGNORE certificate.** The
+[central F3d3 ledger](python-analysis.md#f3d3-closed-simple-assignment-attached-type-ignore-certificate)
+owns structural-only sharing, code-before-comment no-cookie/deferred Module-decode
+proof and actual final bounded implementation/delivery **PASS** receipts,
+including exact pins/cross-family accounting, proportional post-lint rerun limits
+and fresh consumer/guarded cleanup with snapshot limits.
+Unlike standalone D2, attached tag colons/equals are allowed only under this closed
+code-at-byte-zero premise; no source-cookie API or generic precedence expansion.
+HEAD `7a3d02a`, subject **`f3 d3`**, contains completed **F3d2**, not new attached
+logic. Initial F3d3 tree clean, new F3d3 uncommitted/unstaged. Byte-facts-15 leaves
+normal facts-7/frontend-5, production static-8 / selected Python >=3.12 helper,
+API/schema/evidence/default/versions unchanged. No vendor/parser/limits changes or
+fourteenth patch. Target absent, follow-up `already_clean`, no Cargo after cleanup;
+no inherited F3d2 consumer/cache PASS. No further
+certificate/public/version work, Git writes or full F3/G4 cutover. **Docs frozen**
+for main's final read-only Python/source, Git and helper checks, without rebuilding.
+Editor runs no commands/gates/cleanup.
+
+**Historical F3d2:** exact receipts remain centrally, now committed at `7a3d02a`;
+subject text does not attest F3d3. Earlier HEAD/uncommitted/cache statements and old
+WORKTREE history remain historical, not rebased by the commit.
 
 **Historical F3d1:** exact completed receipts remain centrally, now committed at
 `3e3e638`; earlier HEAD/uncommitted/cache statements are historical only. Preserve
