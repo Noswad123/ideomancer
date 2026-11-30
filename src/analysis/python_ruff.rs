@@ -1,6 +1,7 @@
 //! Private captured-byte Ruff frontend, not evidence or a compatibility backend.
 //! The separate private fact candidate consumes only validated, borrowed ASTs.
 
+mod byte_type_comment_failure;
 mod codecs312;
 mod expressions;
 mod facts;

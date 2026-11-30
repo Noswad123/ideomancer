@@ -18,28 +18,31 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3c10 experimental source closure — bounded delivery PASS
+### Current F3d1 experimental source closure — bounded delivery PASS
 
-The [central F3c10 ledger](python-analysis.md#f3c10-whole-class-fields-and-closed-declaration-handoff)
-owns exact schema-13 hashes/reversal, ordered class/declaration APIs, conditional
-proof and actual final bounded implementation/delivery **PASS** receipts, including
-fresh consumer/guarded cleanup with snapshot limits (`source_snapshot_not_git_commit`,
-not later receipt prose or its changed final source hash). Reverse
-thirteenth to frozen **uncommitted F3c9 WORKTREE**, not HEAD F3c8 `be61383`, before
-twelve old layers. Preserve untracked twelfth, all old maps/pristine/F2 and eighth/
-eleventh WORKTREE history; later commits must not rebase thirteenth input either.
-F3c10 started **dirty with completed uncommitted F3c9**, now plus uncommitted/unstaged
-F3c10, no F3c9 Git commit/clean start. Source **287 verified**.
-Target absent, follow-up `already_clean`, no Cargo after cleanup; no inherited F3c9
-consumer/cache PASS. **Docs frozen** for main's final read-only Python/source, Git
-and helper checks, without rebuilding.
+The [central F3d1 ledger](python-analysis.md#f3d1-closed-attached-assignment-type-comment-byte-failure-certificate)
+owns exact root-only certificate API/domain/proof/source references and actual final
+bounded implementation/delivery **PASS** receipts, including final target variants
+and fresh consumer/guarded cleanup with snapshot limits (`source_snapshot_not_git_commit`,
+not later receipt prose/final hash). No vendor,
+scripts/data/codecs/parser/resource/scope changes; **schema 13 unchanged, no
+fourteenth patch**. Old hashes and WORKTREE inputs stay frozen. HEAD `ec4ae2c`
+(`f3 c10`) contains committed F3c9+F3c10; initial F3d1 tree clean, new F3d1
+uncommitted/unstaged. Source **290 verified**. Target absent, follow-up `already_clean`,
+no Cargo after cleanup; no inherited F3c10 consumer/cache PASS. Only the centrally
+identified tested snapshot is consumer-attested, not a changed final source hash.
 
-Only whole-class fields/closed declaration handoff newly authorized, not internal
-type/argument-field splits or generic resets. Byte-facts-12 leaves normal facts-7/
-frontend-5, production static-8 / selected Python >=3.12 helper, API/schema/evidence/
-default/versions unchanged. Full-gate empty resource pins are finite-corpus evidence,
-not full resource equivalence. No further families/public/version work, Git writes,
-release/cutover or dependency/license expansion. Editor runs no commands/gates/cleanup.
+Byte-facts-13 leaves normal facts-7/frontend-5, production static-8 / selected
+Python >=3.12 helper, API/schema/evidence/default/versions unchanged. Only one closed
+negative family is authorized, not general byte failure parity or debug synthesis.
+No broader certificate/public/version work, Git writes, release/cutover or dependency/
+license expansion. **Docs frozen** for main's final read-only Python/source, Git
+and helper checks, without rebuilding. Editor runs no gates/cleanup.
+
+**Historical F3c10:** exact completed consumer/cleanup/snapshot receipts remain
+centrally, now committed with F3c9 at `ec4ae2c`; prior dirty/uncommitted/cache
+statements and old snapshot limits are historical only. Thirteenth WORKTREE input
+is not rebased by the later commit.
 
 **Historical F3c9 WORKTREE:** exact completed consumer/cleanup/snapshot receipts
 remain centrally, still uncommitted; clean pre-F3c9/absent-target statements are

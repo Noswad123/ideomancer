@@ -271,6 +271,49 @@ pub(super) fn analyze_module_with_limits(
     Ok(pass.plan)
 }
 
+pub(super) struct RawCommentPayload {
+    pub(super) ignore: bool,
+    pub(super) payload: TextRange,
+}
+
+/// Raw CPython type-comment classification, with the normal pass's exact
+/// whitespace checkpoints. Bounds and the comment marker are checked before use.
+pub(super) fn raw_comment_payload<E>(
+    bytes: &[u8],
+    range: TextRange,
+    tick: &mut impl FnMut() -> Result<(), E>,
+) -> Result<Option<RawCommentPayload>, E> {
+    let Some(raw) = bytes.get(range.start().to_usize()..range.end().to_usize()) else {
+        return Ok(None);
+    };
+    if raw.first() != Some(&b'#') {
+        return Ok(None);
+    }
+    let mut start = range.start().to_usize() + 1;
+    let end = range.end().to_usize();
+    while start < end && matches!(bytes[start], b' ' | b'\t') {
+        tick()?;
+        start += 1;
+    }
+    if !bytes[start..end].starts_with(b"type:") {
+        return Ok(None);
+    }
+    start += 5;
+    while start < end && matches!(bytes[start], b' ' | b'\t') {
+        tick()?;
+        start += 1;
+    }
+    let tail = &bytes[start..end];
+    let ignore = tail.starts_with(b"ignore")
+        && tail
+            .get(6)
+            .is_none_or(|byte| !byte.is_ascii_alphanumeric() && byte.is_ascii());
+    Ok(Some(RawCommentPayload {
+        ignore,
+        payload: TextRange::new(TextSize::new(start as u32), range.end()),
+    }))
+}
+
 struct Pass<'a, 'b, B> {
     bytes: &'a [u8],
     tokens: &'a [Token],
@@ -324,26 +367,7 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
     /// suffix boundary is ASCII alphanumeric OR any non-ASCII byte, not XID.
     fn comment_kind(&mut self, range: TextRange) -> Result<Option<bool>, Error> {
         let bytes = self.bytes;
-        let mut start = range.start().to_usize() + 1;
-        let end = range.end().to_usize();
-        while start < end && matches!(bytes[start], b' ' | b'\t') {
-            self.tick()?;
-            start += 1;
-        }
-        if !bytes[start..end].starts_with(b"type:") {
-            return Ok(None);
-        }
-        start += 5;
-        while start < end && matches!(bytes[start], b' ' | b'\t') {
-            self.tick()?;
-            start += 1;
-        }
-        let tail = &bytes[start..end];
-        let ignore = tail.starts_with(b"ignore")
-            && tail
-                .get(6)
-                .is_none_or(|byte| !byte.is_ascii_alphanumeric() && byte.is_ascii());
-        Ok(Some(ignore))
+        Ok(raw_comment_payload(bytes, range, &mut || self.tick())?.map(|raw| raw.ignore))
     }
 
     fn syntax(&mut self, at: TextSize) -> Result<Error, Error> {

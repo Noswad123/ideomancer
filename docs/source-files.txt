@@ -88,6 +88,7 @@ src/analysis/python_parity/phase_batch.rs
 src/analysis/python_parity/ruff_facts_batch.rs
 src/analysis/python_parity/ruff_failure_batch.rs
 src/analysis/python_parity/ruff_compat_batch.rs
+src/analysis/python_parity/ruff_byte_type_comment_batch.rs
 src/analysis/python_parity/ruff_codec_batch.rs
 src/analysis/python_parity/ruff_visitor_batch.rs
 src/analysis/python_ruff.rs
@@ -107,6 +108,8 @@ src/analysis/python_ruff/byte_parameter_tests.rs
 src/analysis/python_ruff/byte_plain_name_call_tests.rs
 src/analysis/python_ruff/byte_sequence_tests.rs
 src/analysis/python_ruff/byte_suite_tests.rs
+src/analysis/python_ruff/byte_type_comment_failure.rs
+src/analysis/python_ruff/byte_type_comment_failure_tests.rs
 src/analysis/python_ruff/codecs312.rs
 src/analysis/python_ruff/codecs312/LICENSE.txt
 src/analysis/python_ruff/codecs312/NOTICES.md

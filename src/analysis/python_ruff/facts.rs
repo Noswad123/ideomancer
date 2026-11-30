@@ -28,6 +28,10 @@ mod byte_fact_tests;
 #[path = "byte_codec_tests.rs"]
 mod byte_codec_tests;
 
+#[cfg(test)]
+#[path = "byte_type_comment_failure_tests.rs"]
+mod byte_type_comment_failure_tests;
+
 pub(in crate::analysis) use byte_facts::ByteOutcome;
 
 /// Separate private experiment identity; never substitutes for the text policy.
@@ -190,6 +194,10 @@ fn fact_identity<F: FnMut(Checkpoint) -> bool>(cancel: &mut Cancellation<F>) -> 
         ("facts.rs", include_bytes!("facts.rs").as_slice()),
         ("byte_facts.rs", include_bytes!("byte_facts.rs").as_slice()),
         (
+            "byte_type_comment_failure.rs",
+            include_bytes!("byte_type_comment_failure.rs").as_slice(),
+        ),
+        (
             "expressions.rs",
             include_bytes!("expressions.rs").as_slice(),
         ),
@@ -345,7 +353,7 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
         diagnostics: Vec::new(),
     };
     if matches!(lane, FactLane::Bytes) {
-        report.identity.policy = "python-ruff-private-byte-facts-12";
+        report.identity.policy = "python-ruff-private-byte-facts-13";
         report.identity.sha256.clear();
         report.identity.sha256 = digest(
             &serde_json::to_vec(&report.identity).expect("fixed identity"),
@@ -1845,6 +1853,10 @@ mod ruff_compat_batch;
 #[cfg(test)]
 #[path = "../python_parity/ruff_failure_batch.rs"]
 mod ruff_failure_batch;
+
+#[cfg(test)]
+#[path = "../python_parity/ruff_byte_type_comment_batch.rs"]
+mod ruff_byte_type_comment_batch;
 
 #[cfg(test)]
 #[path = "../python_parity/ruff_codec_batch.rs"]

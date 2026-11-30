@@ -39,30 +39,30 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3c10 provenance and license boundary
+### Current F3d1 provenance and license boundary
 
-Schema 13 adds the thirteenth class-field patch for authored parser `src/byte.rs`,
-`src/token_source.rs` and `src/parser/statement.rs`. Reverse first to frozen
-**uncommitted F3c9 WORKTREE**, not HEAD F3c8 `be61383`, then twelve old layers.
-Preserve all old patches/maps (including untracked twelfth), 65 pristine anchors,
-F2 authored history and eighth/eleventh/new thirteenth WORKTREE inputs. The
-[central F3c10 ledger](python-analysis.md#f3c10-whole-class-fields-and-closed-declaration-handoff)
-owns hashes, verified closure, ordered APIs/conditional proof and actual final bounded
-implementation/delivery **PASS** receipts, including fresh consumer/guarded cleanup
-with snapshot limits. F3c10 started **dirty with completed uncommitted F3c9**, now
-plus uncommitted/unstaged F3c10; no F3c9 Git commit. Target absent, follow-up
-`already_clean`, no Cargo after cleanup; no inherited F3c9 consumer/cache PASS.
-**Docs frozen** for main's final read-only Python/source, Git and helper checks,
-without rebuilding.
+F3d1 adds a root-only closed byte failure certifier and tests, **not vendor code**.
+Schema **13** and all old patches/maps, 65 pristine anchors, F2 authored history
+and WORKTREE predecessors remain unchanged; **no fourteenth patch**. The
+[central F3d1 ledger](python-analysis.md#f3d1-closed-attached-assignment-type-comment-byte-failure-certificate)
+owns exact API/domain/proof/pinned CPython source references and actual final bounded
+implementation/delivery **PASS** receipts, including fresh unchanged vendor checks
+and consumer/guarded cleanup with snapshot limits. Those read-only references
+do not vendor CPython runtime C or change license terms. HEAD `ec4ae2c` contains
+committed F3c9+F3c10; initial F3d1 tree clean, new F3d1 uncommitted/unstaged.
+Target absent, follow-up `already_clean`, no Cargo after cleanup; no inherited
+F3c10 consumer/cache PASS. **Docs frozen** for main's final read-only Python/source,
+Git and helper checks, without rebuilding.
 
-Only whole-class fields/closed declaration handoff newly authorized, not internal
-type/argument-field splits or generic resets. Byte-facts-12 leaves normal facts-7/
-frontend-5, production static-8 / selected Python >=3.12 helper, API/schema/evidence/
-default/versions unchanged. Full-gate empty resource pins are finite-corpus evidence
-only. Retain root MIT, complete Ruff/RustPython, Unicode and full PSF/codec notices;
-no dependency/data/manifest-policy/license expansion or binary/legal clearance.
-No further families/public/version/cutover work or Git writes; editor runs no
-commands/gates/cleanup.
+Byte-facts-13 leaves normal facts-7/frontend-5, production static-8 / selected
+Python >=3.12 helper, API/schema/evidence/default/versions unchanged. Retain root
+MIT, complete Ruff/RustPython, Unicode and full PSF/codec notices; no dependency/
+data/manifest-policy/license expansion or binary/legal clearance. No broader
+certificate/debug/public/version/cutover work or Git writes; editor runs no gates/cleanup.
+
+**Historical F3c10:** completed receipts remain centrally, now committed with F3c9
+at `ec4ae2c`; prior dirty/uncommitted/cache statements are historical only. Old
+hashes/thirteenth WORKTREE input stay intact, not rebased by the later commit.
 
 **Historical F3c9 WORKTREE:** exact completed receipts remain centrally, still
 uncommitted; earlier clean pre-F3c9/absent-target statements are historical only.

@@ -111,8 +111,12 @@ pub(super) fn run_context_with_source_limits<'src, F: FnMut(Checkpoint) -> bool>
         worst.unsupported_version_errors = usize::MAX;
         worst.tokens_checked = usize::MAX;
         worst.max_lexical_depth = usize::MAX;
+        worst.failure = Some(failures::Failure {
+            exception: failures::Exception::UnicodeDecodeError,
+            line: usize::MAX,
+        });
         // Closed static reasons fit this allowance; raw diagnostics never enter
-        // the serialized report. No byte-path exception/line is certified.
+        // the serialized report. Reserve the closed certificate explicitly too.
         reserved = reserved
             .checked_add(json_size(&worst, limits.report)?)
             .and_then(|count| count.checked_add(512 + usize::from(index != 0)))
@@ -372,6 +376,23 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
                     Admission::UnsupportedCompatibility,
                     Diagnostic::CompatibilityFailure,
                     detected.reason,
+                ));
+            }
+            Ok(None) => {}
+            Err(failures::Error::InvalidSource) => return Err(invalid),
+            Err(failures::Error::Cancelled) => return Err(deadline),
+            Err(failures::Error::ResourceLimit) => return Err(resource),
+        }
+        match byte_type_comment_failure::inspect(&accepted, domain, &mut budget, &mut check) {
+            Ok(Some(failure)) => {
+                if check() {
+                    return Err(deadline);
+                }
+                file.failure = Some(failure);
+                return Err((
+                    Admission::InvalidSource,
+                    Diagnostic::SourceSyntax,
+                    byte_type_comment_failure::MALFORMED_ATTACHED_ASSIGNMENT,
                 ));
             }
             Ok(None) => {}

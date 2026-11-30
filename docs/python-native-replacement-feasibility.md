@@ -6,22 +6,26 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current F3c10: whole-class fields/closed declaration decorator handoff.** The
-[central F3c10 ledger](python-analysis.md#f3c10-whole-class-fields-and-closed-declaration-handoff)
-owns ordered APIs/data flow, conditional proof, schema-13 WORKTREE hashes and actual
-final bounded implementation/delivery **PASS** receipts, including fresh consumer/
-guarded cleanup with snapshot limits. HEAD still F3c8 `be61383`;
-F3c10 started **dirty with completed uncommitted F3c9**, including untracked twelfth
-patch, now plus uncommitted/unstaged F3c10. No F3c9 Git commit/clean start.
-Byte-facts-12 leaves normal facts-7/frontend-5, production static-8 / selected
-Python >=3.12 helper, API/schema/evidence/default/versions unchanged. Full visitor gate
-20 matches / zero resources, exact pin []; finite positive-corpus closure only,
-not all-valid-Python resource equivalence or full F3/G4. Target absent, follow-up
-`already_clean`, no Cargo after cleanup; no inherited
-F3c9 consumer/cache PASS. No further families/profile/public/version work, Git writes
-or cutover. **Docs frozen** for main's final read-only Python/source, Git and helper
-checks, without rebuilding.
-This docs editor runs no commands/cleanup.
+**Current F3d1: closed attached-assignment type-comment byte failure certificate.**
+The [central F3d1 ledger](python-analysis.md#f3d1-closed-attached-assignment-type-comment-byte-failure-certificate)
+owns exact owner-bound API/domain, proof/source references, data flow and actual
+final bounded implementation/delivery **PASS** receipts, including final target
+variants and fresh consumer/guarded cleanup with snapshot limits. Main prioritized
+the observable failure gap; debug constants are not currently fact-observable, so
+no debug/vendor changes. HEAD `ec4ae2c` (`f3 c10`) contains user-committed F3c9+F3c10;
+initial F3d1 tree clean, new F3d1 uncommitted/unstaged. Byte-facts-13 leaves normal
+facts-7/frontend-5, production static-8 / selected Python >=3.12 helper, API/schema/
+evidence/default/versions unchanged. No vendor/resource changes or fourteenth patch.
+Target absent, follow-up `already_clean`, no Cargo after cleanup; no inherited
+F3c10 consumer/cache PASS. No general byte failure
+parity, further certificate/debug/public/version work, Git writes or full F3/G4
+cutover. **Docs frozen** for main's final read-only Python/source, Git and helper
+checks, without rebuilding. Editor runs no commands/cleanup.
+
+**Historical F3c10:** exact completed receipts remain centrally, now committed with
+F3c9 at `ec4ae2c`; prior dirty/uncommitted/cache statements and finite-corpus resource
+closure are historical, not F3d1 validation or universal resource equivalence.
+Old hashes/thirteenth WORKTREE input are not rebased by the later commit.
 
 **Historical F3c9 WORKTREE:** exact receipts remain centrally, still uncommitted;
 earlier clean pre-F3c9/absent-target statements describe that handoff only. Preserve

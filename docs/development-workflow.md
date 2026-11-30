@@ -74,24 +74,26 @@ Never use `cargo fmt --all`, which recursively touches local path dependencies.
 Scope Clippy to product code with `--all-targets --no-deps -- -D warnings`.
 The preserved Ruff sources are verified by hash and patch provenance instead of
 product formatting/Clippy policy; upstream compiler warnings remain visible.
-Current F3c10 uses **schema 13**: reverse thirteenth class-field patch to frozen
-**uncommitted F3c9 WORKTREE** hashes/bytes first, not Git HEAD F3c8 `be61383`, then
-twelve old layers. Preserve all old patches/maps (including untracked twelfth),
-65 pristine anchors, F2 authored history and eighth/eleventh WORKTREE histories.
-The [central F3c10 ledger](python-analysis.md#f3c10-whole-class-fields-and-closed-declaration-handoff)
-owns ordered APIs/data flow/conditional proof, hashes and actual final bounded
-implementation/delivery **PASS** receipts, including verified **287-path** source
-closure and fresh consumer/guarded cleanup with snapshot limits.
-F3c10 started **dirty with completed uncommitted F3c9**, now plus uncommitted/unstaged
-F3c10; no F3c9 Git commit/clean start. Target absent, follow-up `already_clean`, no
-Cargo after cleanup; no inherited F3c9 consumer/cache
-PASS. Only whole-class fields/closed declaration handoff newly authorized; no
-internal type/argument-field split or generic reset. Byte-facts-12 leaves normal
-facts-7/frontend-5, production static-8 / selected Python >=3.12 helper, API/schema/
-evidence/default/versions unchanged. No further families/public/version work/cutover
-or Git writes. **Docs frozen** for main's final read-only Python/source, Git and
-helper checks, without rebuilding.
-This docs editor runs no commands/gates/cleanup.
+Current **F3d1** is root-only: one closed attached-assignment TYPE_COMMENT byte
+failure certificate, not a vendor/parser/resource/scope change. **Schema 13 stays
+unchanged; no fourteenth patch.** Preserve all hashes/maps, 65 pristine anchors,
+F2 history and old WORKTREE inputs. The
+[central F3d1 ledger](python-analysis.md#f3d1-closed-attached-assignment-type-comment-byte-failure-certificate)
+owns exact API/domain/proof and actual final bounded implementation/delivery
+**PASS** receipts, including final target variants, verified **290-path** source and
+fresh unchanged **501-test** Python/vendor preservation; not inherited F3c10 PASS. HEAD
+`ec4ae2c` contains committed F3c9+F3c10; initial F3d1 tree clean, new F3d1
+uncommitted/unstaged. Fresh consumer/guarded cleanup PASS with snapshot limits
+centrally; target absent, follow-up `already_clean`, no Cargo after cleanup.
+Byte-facts-13 leaves normal facts-7/frontend-5, production static-8 / selected
+Python >=3.12 helper, API/schema/evidence/default/versions unchanged. No broader
+certificate/debug/public/version work/cutover or Git writes. **Docs frozen** for main's
+final read-only Python/source, Git and helper checks, without rebuilding. This docs
+editor runs no commands/gates/cleanup.
+
+**Historical F3c10:** exact completed receipts remain centrally, now committed with
+F3c9 at `ec4ae2c`; prior dirty/uncommitted/cache statements are historical only.
+The thirteenth patch still starts from frozen F3c9 WORKTREE, not rebased by that commit.
 
 **Historical F3c9 WORKTREE:** exact completed receipts remain centrally, still
 uncommitted; clean pre-F3c9/absent-target statements are historical only. Preserve
