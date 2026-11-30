@@ -178,7 +178,21 @@ modes/constructors; the AST-only predicate adds class-first and later-sequence
 child admission, not singleton-first admission. The independent
 missing-separator controls pass in both modes/constructors, not by weakening tests.
 
-**Current F3d3: closed simple-assignment attached TYPE_IGNORE certificate.** The
+**Current F3d4: closed pass-attached TYPE_IGNORE certificate.** The
+[central F3d4 ledger](docs/python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate)
+owns the independent predicate/proof and final bounded **implementation/delivery
+PASS** receipts: Rust/API, all 200 explicit gates, lint, source/vendor and fresh
+consumer/guarded cleanup with snapshot limits. **Docs frozen for main's final
+read-only source/vendor/Git/helper checks, without rebuilding**.
+Git-observed HEAD `bc59087` (`f3 complete`) contains complete D3; initial tree clean,
+new D4 unstaged/uncommitted. Target absent, follow-up `already_clean`, no Cargo after
+cleanup; no historical PASS inherited. No broader/public/version/production approval.
+Byte-facts-16 leaves normal facts-7/frontend-5, production/helper/API/default and
+schema 13 unchanged; no vendor/parser/limit/source-API changes or fourteenth patch.
+
+**Historical F3d3, now committed at `bc59087`:** all status/cache/authorization
+statements in the following preserved checkpoint are historical, not current D4.
+**At F3d3: closed simple-assignment attached TYPE_IGNORE certificate.** The
 [central F3d3 ledger](docs/python-analysis.md#f3d3-closed-simple-assignment-attached-type-ignore-certificate)
 owns the structural-only shared witness, separate cookie/authority premises,
 deferred-decode proof and actual final bounded implementation/delivery **PASS**

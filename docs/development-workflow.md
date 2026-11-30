@@ -74,7 +74,22 @@ Never use `cargo fmt --all`, which recursively touches local path dependencies.
 Scope Clippy to product code with `--all-targets --no-deps -- -D warnings`.
 The preserved Ruff sources are verified by hash and patch provenance instead of
 product formatting/Clippy policy; upstream compiler warnings remain visible.
-Current **F3d3** is root-only: closed simple-assignment attached TYPE_IGNORE with
+Current **F3d4** is root-only, independent closed pass-attached TYPE_IGNORE.
+The [central ledger](python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate)
+records final bounded **implementation/delivery PASS**: 1,089 Rust / 206 ignored, 18 adapter
+/ 8 engine, 200 explicit gates, first actual fmt/Clippy and source/vendor checks.
+Source **297 (+2 tests) PASS**; historical 501 Python / 249 vendor-script tests were
+not rerun for D4. Fresh consumer/guarded cleanup **PASS** with snapshot limits
+centrally; target absent, follow-up `already_clean`, no Cargo after cleanup, no owned
+artifacts retained. Docs frozen for final read-only source/vendor/Git/helper checks,
+without rebuilding; no broader/public/version/production approval. Git-observed HEAD `bc59087`
+(`f3 complete`) contains complete D3; initially clean, D4 unstaged/uncommitted.
+Byte-facts-16; schema 13 unchanged, no vendor/parser/limit/source-API change or
+patch 14. Editor runs no commands/gates/cleanup; main supplies receipts.
+
+**Historical D3, now committed at `bc59087`:** following status/cache/authorization
+statements and receipts are preserved D3 history, not current D4 validation.
+At **F3d3**, root-only: closed simple-assignment attached TYPE_IGNORE with
 structural-only sharing in existing runtime files. **Schema 13 unchanged, no
 fourteenth patch**; no vendor/scripts/data/parser/limits/source-API changes.
 Preserve old hashes/maps/pristine/F2/WORKTREE inputs. The

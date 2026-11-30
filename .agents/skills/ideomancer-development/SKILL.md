@@ -95,7 +95,18 @@ guidance for coding agents, not an interpretation prompt for analyzed applicatio
 - Vendored Ruff changes: run `python3.12 -B scripts/check_ruff_vendor.py`; review
   immutable pin, checker anchors, provenance, patch reversal, manifests and notices
   together. Never use `cargo fmt --all`: recursive formatting touches path dependencies.
-    Current F3d3 is root-only: closed simple-assignment attached TYPE_IGNORE entry
+    Current F3d4 is root-only, closed pass-attached TYPE_IGNORE; byte-facts-16,
+    schema 13 unchanged, no patch 14/vendor/parser/limit/source-API expansion.
+    Central F3d4 ledger owns final implementation/delivery PASS: Rust/API, 200 explicit
+    gates, lint, source 297 and unchanged vendor checker. Historical 501 Python /
+    249 vendor-script tests not rerun for D4. Fresh consumer/guarded cleanup PASS
+    with snapshot limits centrally; target absent, follow-up already_clean, no
+    Cargo after cleanup, no owned artifacts retained. Docs frozen for final
+    read-only source/vendor/Git/helper checks, without rebuilding. This editor
+    runs no commands or cleanup; no historical consumer/cache PASS inherited.
+    Historical D3 follows, now committed at bc59087; old status/cache/receipts
+    are not D4 validation. Preserve old hashes and WORKTREE inputs.
+    At F3d3, root-only: closed simple-assignment attached TYPE_IGNORE entry
     point and structural-only witness, no vendor/parser/numeric-limit/source-API
     expansion or fourteenth patch. Schema 13 and old patches/maps/65 pristine/F2/
     WORKTREE inputs stay frozen. See central F3d3 ledger for exact interfaces/
@@ -190,7 +201,23 @@ evidence, CLI and default are unchanged. The same five local crates, dependency
 pins and Git delivery with `publish = false` remain; F1 extends the reviewed
 vendor patch closure. No public migration is approved.
 
-**Current F3d3: closed simple-assignment attached TYPE_IGNORE certificate.** The
+**Current F3d4: closed pass-attached TYPE_IGNORE certificate.** User “continue”
+authorizes this family only. The [central ledger](../../../../docs/python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate)
+owns independent API/predicate/proof, cumulative metering and final bounded
+**implementation/delivery PASS**: 1,089 Rust / 206 ignored, 18 adapter / 8 engine, 200 explicit
+gates (not all parity), formatting/Clippy, source 297 and unchanged vendor checks.
+Fresh consumer/guarded cleanup **PASS** with snapshot limits centrally; target absent,
+follow-up `already_clean`, no Cargo after cleanup, no owned artifacts retained.
+Docs frozen for final read-only source/vendor/Git/helper checks, without rebuilding.
+No broader/public/version/production approval. Git-observed HEAD `bc59087` (`f3 complete`) contains
+complete D3; initially clean, new D4 unstaged/uncommitted. Byte-facts-16; no normal
+facts-7/frontend-5, production static-8/helper/public/default/version change.
+Schema 13 unchanged, no patch 14/vendor/parser/limit/source-API expansion.
+No historical PASS inherited; docs editor runs no commands/gates/cleanup/Git writes.
+
+**Historical D3, now committed at `bc59087`:** following status/cache/authorization
+statements and receipts are preserved D3 history, not current D4 validation.
+**At F3d3: closed simple-assignment attached TYPE_IGNORE certificate.** The
 [central F3d3 ledger](../../../../docs/python-analysis.md#f3d3-closed-simple-assignment-attached-type-ignore-certificate)
 owns structural-only witness/interfaces, separate cookie/authority premises,
 actual final bounded implementation/delivery **PASS** receipts, including exact

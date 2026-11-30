@@ -40,6 +40,10 @@ mod byte_type_ignore_failure_tests;
 #[path = "byte_type_attached_ignore_failure_tests.rs"]
 mod byte_type_attached_ignore_failure_tests;
 
+#[cfg(test)]
+#[path = "byte_type_pass_ignore_failure_tests.rs"]
+mod byte_type_pass_ignore_failure_tests;
+
 pub(in crate::analysis) use byte_facts::ByteOutcome;
 
 /// Separate private experiment identity; never substitutes for the text policy.
@@ -365,7 +369,7 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
         diagnostics: Vec::new(),
     };
     if matches!(lane, FactLane::Bytes) {
-        report.identity.policy = "python-ruff-private-byte-facts-15";
+        report.identity.policy = "python-ruff-private-byte-facts-16";
         report.identity.sha256.clear();
         report.identity.sha256 = digest(
             &serde_json::to_vec(&report.identity).expect("fixed identity"),
@@ -1877,6 +1881,10 @@ mod ruff_byte_type_ignore_batch;
 #[cfg(test)]
 #[path = "../python_parity/ruff_byte_attached_ignore_batch.rs"]
 mod ruff_byte_attached_ignore_batch;
+
+#[cfg(test)]
+#[path = "../python_parity/ruff_byte_pass_ignore_batch.rs"]
+mod ruff_byte_pass_ignore_batch;
 
 #[cfg(test)]
 #[path = "../python_parity/ruff_codec_batch.rs"]

@@ -145,7 +145,7 @@ fn f3d3_minimal_attached_ignore_certifies_without_consuming_allocated_ast() {
     let (candidate, _, _) = bytes_with_trace(&sources);
     assert_eq!(
         candidate.identity.policy,
-        "python-ruff-private-byte-facts-15"
+        "python-ruff-private-byte-facts-16"
     );
     let mut outcomes = Vec::new();
     let report = byte_facts::run_context(
@@ -481,9 +481,12 @@ fn f3d3_actual_payload_and_standalone_ignore_keep_separate_failure_authorities()
 
 #[test]
 fn f3d3_extra_statements_expression_shapes_and_fstrings_are_not_closed_assignments() {
+    // Known D4 family, never a direct D3 assignment certificate.
+    let bytes = b"pass #type:ignore[\xff]";
+    assert_eq!(direct(bytes, OriginalBytes), None);
+    assert_certificate_reason(bytes, "malformed UTF-8 attached pass type-ignore tag");
     for bytes in [
-        b"pass #type:ignore[\xff]".as_slice(),
-        b"1 #type:ignore[\xff]",
+        b"1 #type:ignore[\xff]".as_slice(),
         b"x=y=1#type:ignore[\xff]",
         b"x: T=1#type:ignore[\xff]",
         b"x,y=1#type:ignore[\xff]",

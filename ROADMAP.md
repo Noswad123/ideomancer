@@ -23,7 +23,7 @@ or that a whole application is understood. There are no promised dates.
 | I2 | Read-only facts and validated class-model augmentation | Synthetic integration and a bounded real-source explicit-configuration slice accepted | Preserve immutability, identity checks and provenance; broader framework/runtime interpretation remains separate |
 | I3 | Harden and release the consumable engine | **Next: release and history review** | An approved immutable release works as an upstream or mirrored dependency |
 | P0 | Shared parser backend and native JS/TS Tree-sitter migration | Scoped source/facts, rendered-diagram usefulness and external explicit-configuration boundary accepted; release gates separate | Preserve fact/proof/output contracts; no Node discovery prerequisite; package/consumer checks and supported-platform release validation |
-| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; all bounded F3d3 implementation/delivery gates PASS; production helper retained | [F3d3 ledger](docs/python-analysis.md#f3d3-closed-simple-assignment-attached-type-ignore-certificate): structural-only witness, separate cookie/authority premises and actual validation/cross-family/fresh consumer/guarded-cleanup receipts with snapshot limits. 511 byte positives / 252 primary negative comparisons / 41 globally uncertified controls plus one known-cross control separately counted. Docs frozen for final read-only checks, without rebuilding. No vendor/resource changes. Full F3/G4, version policy and G5/G6/cutover remain open; no further certificate/public/version work authorized |
+| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed**; all bounded F3d4 implementation/delivery gates PASS; production helper retained | [F3d4 ledger](docs/python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate): 364 normal / 527 byte positives, 336 matrix negatives and 200 explicit gates PASS (including known limits, not all parity); fresh consumer/guarded cleanup PASS with snapshot limits. Docs frozen for final read-only checks, without rebuilding. Full F3/G4, version policy and G5/G6/cutover remain open. |
 | P2 | Rust Tree-sitter backend and language facts | Next parser milestone; Rust analysis not implemented | Model Rust structs, enums, traits, impls, functions and modules honestly; no build scripts or macro execution |
 | I4 | Broader language/model capabilities | Later | Independent use cases justify each extension without weakening the boundary |
 
@@ -38,7 +38,19 @@ Node/Chromium tooling independently of JS/TS discovery.
 
 ### Parser Acceptance
 
-**Current F3d3:** one closed simple-assignment attached TYPE_IGNORE entry point,
+**Current F3d4:** user “continue” authorizes only the closed pass-attached family.
+[Central ledger](docs/python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate):
+final bounded **implementation/delivery PASS**: 1,089 Rust, 18 adapter / 8 engine,
+200 explicit gates, formatting/Clippy, source **297** / unchanged vendor checks and
+fresh consumer/guarded cleanup with snapshot limits. Docs frozen for final read-only
+source/vendor/Git/helper checks, without rebuilding. Git-observed
+HEAD `bc59087` (`f3 complete`) contains complete D3; initially clean,
+D4 unstaged/uncommitted. Target absent, follow-up `already_clean`, no Cargo after
+cleanup. No broader approval. Byte-facts-16; no production/public/default/
+version/vendor/parser/limit/source-API changes; schema 13 unchanged, no patch 14.
+
+**Historical D3, now committed at `bc59087`:** following status/receipts are not D4.
+**At F3d3:** one closed simple-assignment attached TYPE_IGNORE entry point,
 not general RHS/whole-file precedence. The
 [central F3d3 ledger](docs/python-analysis.md#f3d3-closed-simple-assignment-attached-type-ignore-certificate)
 owns exact interfaces/no-cookie proof and actual final bounded implementation/

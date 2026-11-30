@@ -1,4 +1,4 @@
-//! Closed negative certificate for one standalone raw-byte TYPE_IGNORE.
+//! Closed negative certificates for standalone and attached raw-byte TYPE_IGNORE.
 //!
 //! Private proof reference: CPython v3.12.11, not a restriction of production
 //! Python >=3.12. In Parser/pegen.c, `_PyPegen_fill_token` buffers/skips TYPE_IGNORE
@@ -133,7 +133,9 @@ pub(super) fn inspect(
     Ok(Some(proof.into_failure()))
 }
 
-// Constructed only after the complete predicate; neither owner nor tag escapes.
+// Separate constructors in inspect, inspect_attached_assignment and
+// inspect_attached_pass establish their own shape/cookie predicates. Only the
+// fixed UDE@0 conclusion is shared; neither owner nor tag escapes.
 struct Proof<'owner, 'src, 'check> {
     _owner: &'owner AcceptedByteModule<'src, 'check>,
 }
@@ -213,6 +215,114 @@ pub(super) fn inspect_attached_assignment(
     let proof = Proof {
         _owner: witness.owner(),
     };
+    tick(check)?;
+    Ok(Some(proof.into_failure()))
+}
+
+pub(super) const MALFORMED_ATTACHED_PASS_IGNORE: &str =
+    "malformed UTF-8 attached pass type-ignore tag";
+
+pub(super) fn inspect_attached_pass(
+    owner: &AcceptedByteModule<'_, '_>,
+    domain: ByteSourceDomain,
+    budget: &mut impl FnMut(usize) -> Result<(), failures::Error>,
+    check: &mut dyn FnMut() -> bool,
+) -> Result<Option<failures::Failure>, failures::Error> {
+    tick(check)?;
+    if domain != ByteSourceDomain::OriginalBytes {
+        return Ok(None);
+    }
+    let tokens = owner.tokens();
+    // EOF is omitted; the logical Newline is real or zero-width at EOF.
+    if tokens.len() != 3
+        || tokens[0].kind() != TokenKind::Pass
+        || tokens[1].kind() != TokenKind::Comment
+        || tokens[2].kind() != TokenKind::Newline
+        || tokens[0].start().to_usize() != 0
+        || tokens[0].end().to_usize() != 4
+    {
+        return Ok(None);
+    }
+    let bytes = owner.original_bytes();
+    if bytes.len() > 2 * 1024 * 1024 {
+        return Err(failures::Error::ResourceLimit);
+    }
+    // Cumulative conservative charge before any linear work; no payload copy,
+    // separate witness, retained batch state or successful-charge refund.
+    budget(
+        bytes
+            .len()
+            .checked_add(std::mem::size_of::<Proof<'_, '_, '_>>())
+            .ok_or(failures::Error::ResourceLimit)?,
+    )?;
+    let comment_start = tokens[1].start().to_usize();
+    let comment_end = tokens[1].end().to_usize();
+    if !(4 < comment_start && comment_start < comment_end && comment_end <= bytes.len())
+        || bytes.get(..4) != Some(b"pass".as_slice())
+        || tokens[2].start().to_usize() != comment_end
+        || tokens[2].end().to_usize() != bytes.len()
+        || !matches!(&bytes[comment_end..], b"" | b"\n" | b"\r" | b"\r\n")
+    {
+        return Ok(None);
+    }
+    // Cover every byte independently of token ownership: no hidden line, NUL,
+    // formfeed, indentation/BOM, or punctuation in the mandatory SP/TAB gap.
+    for (chunk_index, chunk) in bytes.chunks(256).enumerate() {
+        tick(check)?;
+        for (offset, &byte) in chunk.iter().enumerate() {
+            let at = chunk_index * 256 + offset;
+            if matches!(byte, 0 | b'\x0c')
+                || (at < comment_end && matches!(byte, b'\r' | b'\n'))
+                || ((4..comment_start).contains(&at) && !matches!(byte, b' ' | b'\t'))
+            {
+                return Ok(None);
+            }
+        }
+    }
+    let Some(raw) =
+        type_comments::raw_comment_payload(bytes, tokens[1].range(), &mut || tick(check))?
+    else {
+        return Ok(None);
+    };
+    if !raw.ignore {
+        return Ok(None);
+    }
+    let payload_start = raw.payload.start().to_usize();
+    if !(comment_start < payload_start
+        && payload_start <= comment_end
+        && raw.payload.end().to_usize() == comment_end
+        && bytes[payload_start..comment_end].starts_with(b"ignore"))
+    {
+        return Ok(None);
+    }
+    let Some(tag_start) = payload_start.checked_add(6) else {
+        return Ok(None);
+    };
+    let Some(tag) = bytes.get(tag_start..comment_end) else {
+        return Ok(None);
+    };
+    let Some(&first) = tag.first() else {
+        return Ok(None);
+    };
+    if !first.is_ascii() || first.is_ascii_alphanumeric() {
+        return Ok(None);
+    }
+    // Byte-zero pass code makes get_coding_spec return before this comment;
+    // ':'/'=' cookie-lookalikes are allowed. Do not skip any leading tag byte.
+    for _ in tag.chunks(256) {
+        tick(check)?;
+    }
+    // Safe strict validation is precharged but uninterruptible, at most 2 MiB.
+    if std::str::from_utf8(tag).is_ok() {
+        return Ok(None);
+    }
+    // CPython v3.12.11 _PyPegen_fill_token buffers/skips TYPE_IGNORE, leaving
+    // parser-facing pass NEWLINE ENDMARKER. Grammar/python.gram consumes
+    // simple_stmt 'pass' -> simple_stmts !';' NEWLINE -> file ENDMARKER.
+    // _PyPegen_make_module then strictly decodes TAG before TypeIgnore/Module;
+    // the non-SyntaxError PyErr survives the second-pass gate. UDE has no lineno:
+    // the helper reports zero and keeps only its module baseline, with no visitor.
+    let proof = Proof { _owner: owner };
     tick(check)?;
     Ok(Some(proof.into_failure()))
 }

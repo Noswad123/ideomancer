@@ -6,7 +6,22 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current F3d3: closed simple-assignment attached TYPE_IGNORE certificate.** The
+**Current F3d4: closed pass-attached TYPE_IGNORE certificate.** User “continue”
+authorizes this family only. The [central ledger](python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate)
+owns its independent predicate, pinned simple_stmt/deferred-module-decode proof,
+metering and final bounded **implementation/delivery PASS** receipts: Rust/API,
+200 explicit gates, lint, source/vendor and fresh consumer/guarded cleanup with
+snapshot limits. Target absent, follow-up `already_clean`, no Cargo after cleanup;
+no historical PASS inherited. Docs frozen for main's final read-only source/vendor/
+Git/helper checks, without rebuilding; no broader/public/version/production approval.
+Git-observed HEAD `bc59087`
+(`f3 complete`) contains complete D3; initially clean, D4 unstaged/uncommitted.
+Byte-facts-16; no production/public/default/version/parser/vendor/limit/source-API
+changes. Schema 13 unchanged, no fourteenth patch; full F3/G4 stays open.
+
+**Historical D3, now committed at `bc59087`:** following status/cache/authorization
+statements and receipts describe D3 only.
+**At F3d3: closed simple-assignment attached TYPE_IGNORE certificate.** The
 [central F3d3 ledger](python-analysis.md#f3d3-closed-simple-assignment-attached-type-ignore-certificate)
 owns structural-only sharing, code-before-comment no-cookie/deferred Module-decode
 proof and actual final bounded implementation/delivery **PASS** receipts,

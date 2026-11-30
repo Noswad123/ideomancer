@@ -39,7 +39,25 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3d3 provenance and license boundary
+### Current F3d4 provenance and license boundary
+
+Root-only closed pass-attached TYPE_IGNORE; no vendor/parser/limit/source-API,
+dependency/data/license expansion. Byte-facts-16; schema 13 unchanged, no patch 14.
+Retain existing MIT/Ruff/RustPython/Unicode/PSF notices and frozen hashes/WORKTREE
+inputs. The [central ledger](python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate)
+owns proof/final bounded **implementation/delivery PASS** receipts, including unchanged
+vendor checker **99 files / 67 sources / 2,392,196 bytes**. Python/vendor-script
+tests were not rerun for D4. Fresh consumer/guarded cleanup **PASS** with snapshot
+limits centrally; target absent, follow-up `already_clean`, no Cargo after cleanup,
+no owned artifacts retained. Docs frozen for final read-only source/vendor/Git/helper
+checks, without rebuilding. No broader/public/version/production approval. Git-observed HEAD `bc59087`
+(`f3 complete`) contains complete D3; initially clean,
+D4 unstaged/uncommitted. No historical PASS inherited or binary/legal clearance.
+
+### Historical F3d3 provenance and license boundary
+
+Now committed at `bc59087`; following status/cache/authorization and receipts are
+historical D3 only, not current D4. Existing hashes and WORKTREE inputs stay intact.
 
 F3d3 changes root-only runtime files/tests for one closed attached-assignment
 TYPE_IGNORE entry point and structural-only witness, **not vendor code**. Schema

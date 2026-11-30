@@ -268,7 +268,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         assert!(trace.is_empty(), "no raw semantic replay case {index}");
         assert!(native.diagnostics.is_empty(), "no public parse_failure");
         assert_eq!(outcomes.len(), 1);
-        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-15");
+        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-16");
         let mut callbacks = 0;
         let mut callback_outcomes = Vec::new();
         let root = byte_facts::run_context(

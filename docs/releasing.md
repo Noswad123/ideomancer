@@ -18,7 +18,27 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3d3 experimental source closure — bounded delivery PASS
+### Current F3d4 experimental source closure — bounded delivery PASS
+
+The [central ledger](python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate)
+owns the closed pass-attached certificate and final bounded **implementation/delivery PASS**
+receipts: Rust/API, 200 explicit gates, lint, source **297** and unchanged vendor.
+Fresh post-freeze consumer **PASS**: 105 fresh-lock packages, one native TypeScript
+public-API test, five contained Ruff crates, ABI 0.1.5 and hash rechecks. Tested source
+snapshot `26059a2cc4df8d861ff407c6b7538e84a6065fff018378d3eafb2a04afe02b2c`
+is **not a Git commit or later receipt-prose attestation**; exact receipt centrally.
+Guarded cleanup **PASS**, target absent, follow-up `already_clean`, no Cargo after
+cleanup; no owned artifacts retained or historical consumer/cache PASS inherited.
+Docs frozen for final read-only source/vendor/Git/helper checks, without rebuilding.
+Git-observed HEAD
+`bc59087` (`f3 complete`) contains complete D3; initially clean, D4 unstaged/uncommitted.
+Byte-facts-16; schema 13 unchanged, no patch 14/vendor/parser/limit/source-API or
+production/public/default/version changes. No Git writes or release approval.
+
+### Historical F3d3 experimental source closure — bounded delivery PASS
+
+Now committed at `bc59087`; all following HEAD/uncommitted/cache/authorization
+statements and snapshot receipts describe D3 only, not current D4 delivery.
 
 The [central F3d3 ledger](python-analysis.md#f3d3-closed-simple-assignment-attached-type-ignore-certificate)
 owns exact structural witness/attached-ignore interfaces, separate cookie premises,

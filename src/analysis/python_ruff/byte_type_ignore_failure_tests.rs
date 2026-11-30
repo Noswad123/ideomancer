@@ -120,7 +120,7 @@ fn f3d2_minimal_standalone_ignore_certifies_without_semantic_callback() {
     let (candidate, _, _) = bytes_with_trace(&sources);
     assert_eq!(
         candidate.identity.policy,
-        "python-ruff-private-byte-facts-15"
+        "python-ruff-private-byte-facts-16"
     );
     let mut outcomes = Vec::new();
     let report = byte_facts::run_context(
@@ -396,9 +396,39 @@ fn f3d2_attached_ignores_and_other_code_are_outside_standalone_proof() {
     assert_eq!(root.files[0].failure_reason, file.reason);
     assert_eq!(root.files[0].sha256, file.sha256);
     parsed_once(&callback_outcomes[0], OriginalBytes);
+    // Known D4 family, still outside the direct standalone D2 inspector.
+    let bytes = b"pass #type:ignore[\xff]";
+    assert_eq!(direct(bytes, OriginalBytes), None);
+    let sources = [source(bytes)];
+    let (report, outcomes, trace) = bytes_with_trace(&sources);
+    let file = &report.files[0];
+    assert_eq!(file.status, FactStatus::ParseFailure);
+    assert_eq!(
+        file.failure,
+        Some(failures::Failure {
+            exception: failures::Exception::UnicodeDecodeError,
+            line: 0,
+        })
+    );
+    assert_eq!(file.failure_line, Some(0));
+    assert_eq!(
+        file.reason,
+        Some("malformed UTF-8 attached pass type-ignore tag")
+    );
+    assert_eq!(file.sha256, format!("{:x}", Sha256::digest(bytes)));
+    assert_eq!(
+        (
+            file.nodes,
+            file.edges,
+            file.compatibility_nodes,
+            file.type_ignores
+        ),
+        (0, 0, 0, 0)
+    );
+    parsed_once(&outcomes[0], OriginalBytes);
+    assert_baselines(&report, &trace);
     for bytes in [
-        b"pass #type:ignore[\xff]".as_slice(),
-        b"1 #type:ignore[\xff]",
+        b"1 #type:ignore[\xff]".as_slice(),
         b"after() #type:ignore[\xff]",
         b"x=(\n1 #type:ignore[\xff]\n)",
         b"sink(f'{x #type:ignore[\xff]\n}')",
