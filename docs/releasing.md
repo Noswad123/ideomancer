@@ -18,26 +18,30 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3d1 experimental source closure — bounded delivery PASS
+### Current F3d2 experimental source closure — bounded delivery PASS
 
-The [central F3d1 ledger](python-analysis.md#f3d1-closed-attached-assignment-type-comment-byte-failure-certificate)
-owns exact root-only certificate API/domain/proof/source references and actual final
-bounded implementation/delivery **PASS** receipts, including final target variants
-and fresh consumer/guarded cleanup with snapshot limits (`source_snapshot_not_git_commit`,
-not later receipt prose/final hash). No vendor,
-scripts/data/codecs/parser/resource/scope changes; **schema 13 unchanged, no
-fourteenth patch**. Old hashes and WORKTREE inputs stay frozen. HEAD `ec4ae2c`
-(`f3 c10`) contains committed F3c9+F3c10; initial F3d1 tree clean, new F3d1
-uncommitted/unstaged. Source **290 verified**. Target absent, follow-up `already_clean`,
-no Cargo after cleanup; no inherited F3c10 consumer/cache PASS. Only the centrally
-identified tested snapshot is consumer-attested, not a changed final source hash.
+The [central F3d2 ledger](python-analysis.md#f3d2-closed-standalone-type-ignore-byte-failure-certificate)
+owns exact root-only standalone certificate API/domain/cookie proof/deferred-decode
+references and actual final bounded implementation/delivery **PASS** receipts,
+including exact outside pins/retained F3d1 preservation and fresh consumer/guarded
+cleanup with snapshot limits (`source_snapshot_not_git_commit`, not later receipt
+prose/final hash).
+F3d1 remains separate. No vendor/scripts/data/parser/limits/profile/source-API change;
+**schema 13 unchanged, no fourteenth patch**. HEAD `3e3e638` (`f3 d1`) contains
+committed F3d1; initial F3d2 tree clean, new F3d2 uncommitted/unstaged. Source **293
+verified**. Target absent, follow-up `already_clean`, no Cargo after cleanup; no
+inherited F3d1 consumer/cache PASS. Only the centrally identified tested snapshot
+is consumer-attested, not a changed final source hash.
 
-Byte-facts-13 leaves normal facts-7/frontend-5, production static-8 / selected
-Python >=3.12 helper, API/schema/evidence/default/versions unchanged. Only one closed
-negative family is authorized, not general byte failure parity or debug synthesis.
-No broader certificate/public/version work, Git writes, release/cutover or dependency/
-license expansion. **Docs frozen** for main's final read-only Python/source, Git
-and helper checks, without rebuilding. Editor runs no gates/cleanup.
+Byte-facts-14 leaves normal facts-7/frontend-5, production static-8 / selected
+Python >=3.12 helper, API/schema/evidence/default/versions unchanged. No expanded
+tag-cookie/attached/whole-file/public/version work, Git writes, release/cutover or
+dependency/license expansion. **Docs frozen** for main's final read-only Python/
+source, Git and helper checks, without rebuilding. Editor runs no gates/cleanup.
+
+**Historical F3d1:** exact completed consumer/cleanup/snapshot receipts remain
+centrally, now committed at `3e3e638`; prior HEAD/uncommitted/cache statements and
+old snapshot limits are historical only. Old WORKTREE input history remains frozen.
 
 **Historical F3c10:** exact completed consumer/cleanup/snapshot receipts remain
 centrally, now committed with F3c9 at `ec4ae2c`; prior dirty/uncommitted/cache

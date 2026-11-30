@@ -400,6 +400,23 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
             Err(failures::Error::Cancelled) => return Err(deadline),
             Err(failures::Error::ResourceLimit) => return Err(resource),
         }
+        match byte_type_ignore_failure::inspect(&accepted, domain, &mut budget, &mut check) {
+            Ok(Some(failure)) => {
+                if check() {
+                    return Err(deadline);
+                }
+                file.failure = Some(failure);
+                return Err((
+                    Admission::InvalidSource,
+                    Diagnostic::SourceSyntax,
+                    byte_type_ignore_failure::MALFORMED_STANDALONE_IGNORE,
+                ));
+            }
+            Ok(None) => {}
+            Err(failures::Error::InvalidSource) => return Err(invalid),
+            Err(failures::Error::Cancelled) => return Err(deadline),
+            Err(failures::Error::ResourceLimit) => return Err(resource),
+        }
         match type_comments::check_byte_comment_payloads(bytes, accepted.tokens(), &mut check) {
             Ok(()) => {}
             Err(type_comments::Error::Cancelled) => return Err(deadline),

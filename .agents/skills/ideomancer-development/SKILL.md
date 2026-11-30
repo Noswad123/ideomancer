@@ -95,17 +95,18 @@ guidance for coding agents, not an interpretation prompt for analyzed applicatio
 - Vendored Ruff changes: run `python3.12 -B scripts/check_ruff_vendor.py`; review
   immutable pin, checker anchors, provenance, patch reversal, manifests and notices
   together. Never use `cargo fmt --all`: recursive formatting touches path dependencies.
-    Current F3d1 is root-only: closed attached-assignment TYPE_COMMENT byte failure
-    certificate, no vendor/parser/resource/scope changes or fourteenth patch.
+    Current F3d2 is root-only: separate closed standalone TYPE_IGNORE certificate,
+    no vendor/parser/limits/profile/source-API changes or fourteenth patch.
     Schema 13 and old patches/maps/65 pristine anchors/F2/WORKTREE inputs stay
-    frozen. See central F3d1 ledger for exact API/domain/proof/source references,
-    actual final bounded implementation/delivery PASS receipts, including final
-    target variants, verified source 290 and fresh unchanged 501-test Python/vendor
-    preservation and fresh consumer/guarded cleanup with snapshot limits. Docs frozen
-    for main's final read-only Python/source, Git and helper checks, without rebuilding.
-    Target absent, follow-up `already_clean`, no Cargo after cleanup; no inherited F3c10 consumer/
-    cache PASS. F3c9+F3c10 now committed at `ec4ae2c`; thirteenth patch remains
-    relative to frozen F3c9 WORKTREE, not rebased by that commit.
+    frozen. See central F3d2 ledger for exact API/domain/cookie proof/deferred-decode
+    references and actual final bounded implementation/delivery PASS receipts,
+    including source 293 verified, exact outside pins/retained F3d1 preservation,
+    fresh unchanged 501-test Python/249 vendor-test preservation and fresh consumer/
+    guarded cleanup with snapshot limits. Docs frozen for main's final read-only
+    Python/source, Git and helper checks, without rebuilding. Target absent,
+    follow-up `already_clean`, no Cargo after cleanup; no inherited F3d1
+    consumer/cache PASS. F3d1 now committed at `3e3e638`; preserve historical
+    receipts/hashes and old WORKTREE inputs without rebasing.
     Historical completed, uncommitted F3c4 WORKTREE receipts follow; their policy,
     authorization and cache state do not validate F3c5 or attest a Git commit.
     At F3c4, schema 7: reverse the seventh sequence-construction delta to
@@ -189,20 +190,25 @@ evidence, CLI and default are unchanged. The same five local crates, dependency
 pins and Git delivery with `publish = false` remain; F1 extends the reviewed
 vendor patch closure. No public migration is approved.
 
-**Current F3d1: one closed attached-assignment TYPE_COMMENT byte failure certificate.**
-The [central F3d1 ledger](../../../../docs/python-analysis.md#f3d1-closed-attached-assignment-type-comment-byte-failure-certificate)
-owns exact owner-bound API/domain/proof/source references and actual final bounded
-implementation/delivery **PASS** receipts, including final target variants and fresh
-consumer/guarded cleanup with snapshot limits. HEAD `ec4ae2c` (`f3 c10`)
-contains committed F3c9+F3c10; initial F3d1 tree clean, new F3d1 uncommitted/unstaged.
-Byte-facts-13 leaves normal facts-7/frontend-5, production static-8 / selected
-Python >=3.12 helper, API/schema/evidence/default/versions unchanged. No vendor,
-parser/resource/scope/debug changes; schema 13 stays, no fourteenth patch. Target
-absent, follow-up `already_clean`, no Cargo after cleanup; no inherited F3c10
-consumer/cache PASS. No general byte failure parity,
-broader certificate/debug/public/version work, Git writes or full F3/G4 cutover.
-**Docs frozen** for main's final read-only Python/source, Git and helper checks,
-without rebuilding. This docs editor runs no gates/cleanup.
+**Current F3d2: separate closed standalone TYPE_IGNORE byte failure certificate.**
+The [central F3d2 ledger](../../../../docs/python-analysis.md#f3d2-closed-standalone-type-ignore-byte-failure-certificate)
+owns exact API/domain/cookie proof/deferred Module-decode references and actual final
+bounded implementation/delivery **PASS** receipts, including exact outside pins/
+retained F3d1 preservation and fresh consumer/guarded cleanup with snapshot limits.
+HEAD `3e3e638` (`f3 d1`) contains
+committed F3d1; initial F3d2 tree clean, new F3d2 uncommitted/unstaged. Byte-facts-14
+leaves normal facts-7/frontend-5, production static-8 / selected Python >=3.12 helper,
+API/schema/evidence/default/versions unchanged. F3d1 remains separate; no vendor/
+resource changes or fourteenth patch. Target absent, follow-up `already_clean`,
+no Cargo after cleanup; no inherited F3d1 consumer/
+cache PASS. No expanded tag-cookie/attached/whole-file/public/version work, Git writes
+or full F3/G4 cutover. **Docs frozen** for main's final read-only Python/source, Git
+and helper checks, without rebuilding.
+Editor runs no gates/cleanup.
+
+**Historical F3d1:** exact completed receipts remain centrally, now committed at
+`3e3e638`; prior HEAD/uncommitted/cache statements are historical only. Preserve
+old hashes and WORKTREE inputs, not rebased by later commits.
 
 **Historical F3c10:** completed receipts remain centrally, now committed with F3c9
 at `ec4ae2c`; dirty/uncommitted/cache statements below are historical only. Old

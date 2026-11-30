@@ -39,26 +39,30 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3d1 provenance and license boundary
+### Current F3d2 provenance and license boundary
 
-F3d1 adds a root-only closed byte failure certifier and tests, **not vendor code**.
-Schema **13** and all old patches/maps, 65 pristine anchors, F2 authored history
-and WORKTREE predecessors remain unchanged; **no fourteenth patch**. The
-[central F3d1 ledger](python-analysis.md#f3d1-closed-attached-assignment-type-comment-byte-failure-certificate)
-owns exact API/domain/proof/pinned CPython source references and actual final bounded
-implementation/delivery **PASS** receipts, including fresh unchanged vendor checks
-and consumer/guarded cleanup with snapshot limits. Those read-only references
-do not vendor CPython runtime C or change license terms. HEAD `ec4ae2c` contains
-committed F3c9+F3c10; initial F3d1 tree clean, new F3d1 uncommitted/unstaged.
-Target absent, follow-up `already_clean`, no Cargo after cleanup; no inherited
-F3c10 consumer/cache PASS. **Docs frozen** for main's final read-only Python/source,
-Git and helper checks, without rebuilding.
+F3d2 adds a separate root-only standalone TYPE_IGNORE certifier/tests, **not vendor
+code**. Schema **13**, all old patches/maps, 65 pristine anchors, F2 authored history
+and WORKTREE inputs remain unchanged; **no fourteenth patch**. The
+[central F3d2 ledger](python-analysis.md#f3d2-closed-standalone-type-ignore-byte-failure-certificate)
+owns exact API/domain/cookie proof/deferred-decode CPython references and actual
+final bounded implementation/delivery **PASS** receipts, including fresh unchanged
+vendor preservation and consumer/guarded cleanup with snapshot limits. Read-only pinned-source
+references do not copy runtime C or expand licenses. HEAD `3e3e638` contains
+committed F3d1; initial F3d2 tree clean, new F3d2 uncommitted/unstaged. Target absent,
+follow-up `already_clean`, no Cargo after cleanup; no inherited F3d1 consumer/cache
+PASS. **Docs frozen** for main's final read-only Python/source, Git and helper checks,
+without rebuilding.
 
-Byte-facts-13 leaves normal facts-7/frontend-5, production static-8 / selected
+Byte-facts-14 leaves normal facts-7/frontend-5, production static-8 / selected
 Python >=3.12 helper, API/schema/evidence/default/versions unchanged. Retain root
 MIT, complete Ruff/RustPython, Unicode and full PSF/codec notices; no dependency/
 data/manifest-policy/license expansion or binary/legal clearance. No broader
-certificate/debug/public/version/cutover work or Git writes; editor runs no gates/cleanup.
+tag-cookie/attached/whole-file/public/version/cutover work or Git writes; editor runs no gates/cleanup.
+
+**Historical F3d1:** completed receipts remain centrally, now committed at `3e3e638`;
+earlier HEAD/uncommitted/cache statements are historical only. Old hashes and
+WORKTREE predecessor history stay intact, not rebased by later commits.
 
 **Historical F3c10:** completed receipts remain centrally, now committed with F3c9
 at `ec4ae2c`; prior dirty/uncommitted/cache statements are historical only. Old

@@ -178,20 +178,25 @@ modes/constructors; the AST-only predicate adds class-first and later-sequence
 child admission, not singleton-first admission. The independent
 missing-separator controls pass in both modes/constructors, not by weakening tests.
 
-**Current F3d1: one closed original-byte attached-assignment type-comment failure
-certificate**, not general byte failure parity. The
-[central F3d1 ledger](docs/python-analysis.md#f3d1-closed-attached-assignment-type-comment-byte-failure-certificate)
-owns exact API/domain, owner-bound proof/source references, data flow and actual
-final bounded implementation/delivery **PASS** receipts, including `__debug__`
-variants and fresh consumer/guarded cleanup with snapshot limits. HEAD `ec4ae2c`
-(`f3 c10`) contains user-committed F3c9+F3c10; initial F3d1 tree clean, new F3d1
-uncommitted/unstaged. Byte-facts-13 leaves normal facts-7/frontend-5, production
-static-8 / selected Python >=3.12 helper, API/wire schema/evidence/default/versions
-unchanged. No vendor/resource/debug changes or fourteenth patch; schema 13 stays.
-Target absent, follow-up `already_clean`, no Cargo after cleanup; no inherited
-F3c10 consumer/cache PASS. No broader certificate/debug/public/version work or full
-F3/G4 cutover. **Docs frozen** for main's final read-only Python/source, Git and
-helper checks, without rebuilding. This docs editor runs no commands/gates/cleanup or Git writes.
+**Current F3d2: separate closed standalone TYPE_IGNORE byte failure certificate**,
+retaining F3d1's attached family, not general failure parity. The
+[central F3d2 ledger](docs/python-analysis.md#f3d2-closed-standalone-type-ignore-byte-failure-certificate)
+owns exact API/domain, cookie-impossibility/deferred Module-decode proof and actual
+final bounded implementation/delivery **PASS** receipts, including exact outside
+pins and fresh consumer/guarded cleanup with snapshot limits. HEAD `3e3e638` (`f3 d1`)
+contains user-committed F3d1; initial F3d2 tree clean, new F3d2 uncommitted/unstaged.
+Byte-facts-14 leaves normal facts-7/frontend-5, production static-8 / selected
+Python >=3.12 helper, API/wire schema/evidence/default/versions unchanged. No vendor/
+parser/resource changes or fourteenth patch; schema 13 stays. Target absent,
+follow-up `already_clean`, no Cargo after cleanup;
+no inherited F3d1 consumer/cache PASS. No expanded tag-cookie/attached/whole-file
+precedence or public/version/cutover work. **Docs frozen** for main's final read-only
+Python/source, Git and helper checks, without rebuilding. This docs editor runs no
+commands/gates/cleanup or Git writes.
+
+**Historical F3d1:** exact completed receipts remain centrally, now user-committed
+at `3e3e638`; earlier HEAD/uncommitted/cache statements are historical only. Old
+hashes and WORKTREE predecessor inputs remain intact, not rebased by later commits.
 
 **Historical F3c10:** exact completed receipts remain centrally, now user-committed
 with F3c9 at `ec4ae2c`; earlier dirty/uncommitted/cache statements are historical

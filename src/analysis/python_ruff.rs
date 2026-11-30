@@ -2,6 +2,7 @@
 //! The separate private fact candidate consumes only validated, borrowed ASTs.
 
 mod byte_type_comment_failure;
+mod byte_type_ignore_failure;
 mod codecs312;
 mod expressions;
 mod facts;

@@ -1,0 +1,148 @@
+//! Closed negative certificate for one standalone raw-byte TYPE_IGNORE.
+//!
+//! Private proof reference: CPython v3.12.11, not a restriction of production
+//! Python >=3.12. In Parser/pegen.c, `_PyPegen_fill_token` buffers/skips TYPE_IGNORE
+//! rather than strictly decoding it in initialize_token. Grammar/python.gram's
+//! file rule consumes optional statements and ENDMARKER, then calls
+//! `_PyPegen_make_module`. That action in Parser/action_helpers.c calls
+//! `_PyPegen_new_type_comment`, whose strict PyUnicode_DecodeUTF8 fails before
+//! TypeIgnore construction. The string tokenizer normalizes/appends newlines;
+//! a buffered tag may include an ASCII LF, which cannot repair invalid UTF-8.
+//! The non-SyntaxError PyErr is preserved before the parser's second pass.
+//!
+//! This single-comment file has no competing grammar failure. Its stored ignore
+//! lineno (1) is not an exception attribute: UnicodeDecodeError has no lineno, so
+//! the helper reports 0 and retains only its module baseline, without visiting.
+//! Broader files and later-error precedence are outside this proof.
+use super::{failures, source::ByteSourceDomain, type_comments};
+use ruff_python_parser::byte::AcceptedByteModule;
+use ruff_python_parser::TokenKind;
+use ruff_text_size::Ranged;
+
+pub(super) const MALFORMED_STANDALONE_IGNORE: &str = "malformed UTF-8 standalone type-ignore tag";
+
+fn tick(check: &mut dyn FnMut() -> bool) -> Result<(), failures::Error> {
+    if check() {
+        Err(failures::Error::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
+pub(super) fn inspect(
+    owner: &AcceptedByteModule<'_, '_>,
+    domain: ByteSourceDomain,
+    budget: &mut impl FnMut(usize) -> Result<(), failures::Error>,
+    check: &mut dyn FnMut() -> bool,
+) -> Result<Option<failures::Failure>, failures::Error> {
+    tick(check)?;
+    if domain != ByteSourceDomain::OriginalBytes {
+        return Ok(None);
+    }
+    let tokens = owner.tokens();
+    // EOF is not retained. Accept no synthetic logical Newline or skipped trivia.
+    if !matches!(tokens.len(), 1 | 2)
+        || tokens[0].kind() != TokenKind::Comment
+        || tokens[0].start().to_usize() != 0
+    {
+        return Ok(None);
+    }
+    let bytes = owner.original_bytes();
+    if bytes.len() > 2 * 1024 * 1024 {
+        return Err(failures::Error::ResourceLimit);
+    }
+    // Cumulative conservative compatibility-working charge before linear work;
+    // no payload allocation/copy, retained batch state or successful-charge refund.
+    budget(
+        bytes
+            .len()
+            .checked_add(std::mem::size_of::<Proof<'_, '_, '_>>())
+            .ok_or(failures::Error::ResourceLimit)?,
+    )?;
+    let comment_end = tokens[0].end().to_usize();
+    if !(0 < comment_end && comment_end <= bytes.len()) {
+        return Ok(None);
+    }
+    match &bytes[comment_end..] {
+        b"" if tokens.len() == 1 => {}
+        b"\n" | b"\r" | b"\r\n"
+            if tokens.len() == 2
+                && tokens[1].kind() == TokenKind::NonLogicalNewline
+                && tokens[1].start().to_usize() == comment_end
+                && tokens[1].end().to_usize() == bytes.len() => {}
+        _ => return Ok(None),
+    }
+    // Full monotonic raw coverage, independently of accepted token ownership.
+    // Only the exact physical terminator above may contain CR or LF.
+    for (chunk_index, chunk) in bytes.chunks(256).enumerate() {
+        tick(check)?;
+        for (offset, &byte) in chunk.iter().enumerate() {
+            let at = chunk_index * 256 + offset;
+            if byte == 0 || (at < comment_end && matches!(byte, b'\r' | b'\n')) {
+                return Ok(None);
+            }
+        }
+    }
+    let Some(raw) =
+        type_comments::raw_comment_payload(bytes, tokens[0].range(), &mut || tick(check))?
+    else {
+        return Ok(None);
+    };
+    if !raw.ignore {
+        return Ok(None);
+    }
+    let payload_start = raw.payload.start().to_usize();
+    let payload_end = raw.payload.end().to_usize();
+    if !(0 < payload_start && payload_start <= payload_end && payload_end == comment_end) {
+        return Ok(None);
+    }
+    let payload = &bytes[payload_start..payload_end];
+    if !payload.starts_with(b"ignore") {
+        return Ok(None);
+    }
+    let Some(tag_start) = payload_start.checked_add(6) else {
+        return Ok(None);
+    };
+    let Some(tag) = bytes.get(tag_start..comment_end) else {
+        return Ok(None);
+    };
+    let Some(&first) = tag.first() else {
+        return Ok(None);
+    };
+    if !first.is_ascii() || first.is_ascii_alphanumeric() {
+        return Ok(None);
+    }
+    // The shared helper proves the entire prefix is ASCII:
+    // '#' + SP/TAB + 'type:' + SP/TAB + 'ignore'. It contains no 'coding';
+    // its earlier colon cannot complete a future coding[:=] cookie. Excluding
+    // both delimiters anywhere in the tag therefore proves no eligible cookie.
+    // Do not skip tag-leading whitespace, underscore, '[' or '#'.
+    for chunk in tag.chunks(256) {
+        tick(check)?;
+        if chunk.iter().any(|&byte| matches!(byte, b':' | b'=')) {
+            return Ok(None);
+        }
+    }
+    // Once, safely, after precharging and polling the entire tag. This linear
+    // validation is uninterruptible, bounded by 2 MiB, not a hard deadline.
+    if std::str::from_utf8(tag).is_ok() {
+        return Ok(None);
+    }
+    let proof = Proof { _owner: owner };
+    tick(check)?;
+    Ok(Some(proof.into_failure()))
+}
+
+// Constructed only after the complete predicate; neither owner nor tag escapes.
+struct Proof<'owner, 'src, 'check> {
+    _owner: &'owner AcceptedByteModule<'src, 'check>,
+}
+
+impl Proof<'_, '_, '_> {
+    fn into_failure(self) -> failures::Failure {
+        failures::Failure {
+            exception: failures::Exception::UnicodeDecodeError,
+            line: 0,
+        }
+    }
+}

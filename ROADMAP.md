@@ -23,7 +23,7 @@ or that a whole application is understood. There are no promised dates.
 | I2 | Read-only facts and validated class-model augmentation | Synthetic integration and a bounded real-source explicit-configuration slice accepted | Preserve immutability, identity checks and provenance; broader framework/runtime interpretation remains separate |
 | I3 | Harden and release the consumable engine | **Next: release and history review** | An approved immutable release works as an upstream or mirrored dependency |
 | P0 | Shared parser backend and native JS/TS Tree-sitter migration | Scoped source/facts, rendered-diagram usefulness and external explicit-configuration boundary accepted; release gates separate | Preserve fact/proof/output contracts; no Node discovery prerequisite; package/consumer checks and supported-platform release validation |
-| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; all bounded F3d1 implementation/delivery gates PASS; production helper retained | [F3d1 ledger](docs/python-analysis.md#f3d1-closed-attached-assignment-type-comment-byte-failure-certificate): exact domain/API/proof and actual validation/fresh consumer/guarded-cleanup receipts with snapshot limits; verified negative certificates, outside controls and positives counted separately. No vendor/resource/debug changes. Docs frozen for final read-only checks, without rebuilding. Finite positive-corpus resource closure is not universal equivalence. Full F3/G4, version policy and G5/G6/cutover remain open; no further certificate/public/version work authorized |
+| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; all bounded F3d2 implementation/delivery gates PASS; production helper retained | [F3d2 ledger](docs/python-analysis.md#f3d2-closed-standalone-type-ignore-byte-failure-certificate): exact domain/API/cookie-impossibility/deferred-decode proof and actual validation/fresh consumer/guarded-cleanup receipts with snapshot limits; positives/verified negatives/outside controls counted separately. F3d1 separate; no vendor/resource changes. Docs frozen for final read-only checks, without rebuilding. Full F3/G4, version policy and G5/G6/cutover remain open; no expanded certificate/public/version work authorized |
 | P2 | Rust Tree-sitter backend and language facts | Next parser milestone; Rust analysis not implemented | Model Rust structs, enums, traits, impls, functions and modules honestly; no build scripts or macro execution |
 | I4 | Broader language/model capabilities | Later | Independent use cases justify each extension without weakening the boundary |
 
@@ -38,19 +38,24 @@ Node/Chromium tooling independently of JS/TS discovery.
 
 ### Parser Acceptance
 
-**Current F3d1:** one closed accepted-byte negative certificate for malformed UTF-8
-attached assignment TYPE_COMMENT, not general precedence/failure parity. The
-[central F3d1 ledger](docs/python-analysis.md#f3d1-closed-attached-assignment-type-comment-byte-failure-certificate)
-owns exact API/domain/proof/source references and actual final bounded implementation/
-delivery **PASS** receipts, including final `__debug__` variants and fresh consumer/
-guarded cleanup with snapshot limits. HEAD `ec4ae2c` (`f3 c10`) contains committed
-F3c9+F3c10; initial F3d1 tree clean, new F3d1 uncommitted/unstaged. Byte-facts-13
+**Current F3d2:** separate closed standalone TYPE_IGNORE certificate, not general
+failure precedence or eager token-initialization decoding. The
+[central F3d2 ledger](docs/python-analysis.md#f3d2-closed-standalone-type-ignore-byte-failure-certificate)
+owns exact API/domain/cookie proof/deferred-decode references and actual final bounded
+implementation/delivery **PASS** receipts, including both families/exact outside
+pins and fresh consumer/guarded cleanup with snapshot limits. HEAD `3e3e638` (`f3 d1`) contains
+committed F3d1; initial F3d2 tree clean, new F3d2 uncommitted/unstaged. Byte-facts-14
 changes no normal facts-7/frontend-5, production static-8 / selected Python >=3.12
-helper, API/schema/evidence/default/versions. No vendor/resource/debug changes;
-schema 13 stays. Target absent, follow-up `already_clean`, no Cargo after cleanup;
-no inherited F3c10 consumer/cache PASS. No further certificates/public/version work/
-cutover or Git writes. **Docs frozen** for main's final read-only Python/source,
-Git and helper checks, without rebuilding. This docs editor runs no commands/cleanup.
+helper, API/schema/evidence/default/versions. Schema 13 stays; no vendor/resource
+changes or fourteenth patch. Target absent, follow-up `already_clean`, no Cargo
+after cleanup; no inherited F3d1 consumer/cache PASS.
+No broader tag-cookie/attached/whole-file/public/version work/cutover or Git writes.
+**Docs frozen** for main's final read-only Python/source, Git and helper checks,
+without rebuilding. This docs editor runs no commands/cleanup.
+
+**Historical F3d1:** exact completed receipts remain centrally, now committed at
+`3e3e638`; prior HEAD/uncommitted/cache statements are historical only. Preserve
+old hashes and thirteenth WORKTREE history, not rebased by later commits.
 
 **Historical F3c10:** completed receipts remain centrally, now committed with F3c9
 at `ec4ae2c`; earlier dirty/uncommitted/cache statements are historical only.
