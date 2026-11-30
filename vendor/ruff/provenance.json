@@ -69,6 +69,23 @@
       "patched_sha256": "10299d30e835a0ce411bba04f46855a485a65bb16f3ac763312d00d5f6113408"
     }
   },
+  "class_field_construction_experiment": {
+    "crates/ruff_python_parser/src/byte.rs": {
+      "original_bytes": 32120,
+      "original_sha256": "20a2b6164669604e320df93fecadfa273eeb1b30325566fd20cf55c6095d29b2",
+      "patched_sha256": "6b71abc84dd335881d29344c2b37f7bf5c6e8633d295058c58fc962185dbb375"
+    },
+    "crates/ruff_python_parser/src/parser/statement.rs": {
+      "original_bytes": 159005,
+      "original_sha256": "59fac68416433f7d87e8bfaf05d5642b44529668a2375d6b2e102d2f51a1eee5",
+      "patched_sha256": "60b9d5a6fd4b90245ba5bfb8fd2d27e5b956feab23192fbfe6af570e7f7d89a9"
+    },
+    "crates/ruff_python_parser/src/token_source.rs": {
+      "original_bytes": 39829,
+      "original_sha256": "82a774c292a0df8bd1c3b798fc16b09f19c0f8d2472e063ae666e772b195f77d",
+      "patched_sha256": "59c896e30ea9525b7b32da1de61c5ba8ec34c345ea539f5ce41e70ab252fb775"
+    }
+  },
   "decorator_construction_experiment": {
     "crates/ruff_python_parser/src/byte.rs": {
       "original_bytes": 20233,
@@ -109,8 +126,8 @@
       "sha256": "3209c0b7fb7257c05b16433728c1e974bac40000fef171b8e9e89f095623c954"
     },
     "README.md": {
-      "bytes": 24839,
-      "sha256": "7acd14ef72a43aee19acb864d18c4f50b634eea82724b55721f0cae1ba746abe"
+      "bytes": 29360,
+      "sha256": "8f49594ed90ef5e16eac78e198a0af6865a00441633a2e1b41b6b9c6a85b2a62"
     },
     "crates/ruff_python_ast/Cargo.toml": {
       "bytes": 972,
@@ -229,8 +246,8 @@
       "sha256": "6b9e384120782776c65e67292bf1a851f4e6937b6e14e28e62c477e9af9102e5"
     },
     "crates/ruff_python_parser/src/byte.rs": {
-      "bytes": 29670,
-      "sha256": "7fb4ee4c53dcf786ff2df682a9623d765681e19d9888759b5260185253e3acfd"
+      "bytes": 34639,
+      "sha256": "6b71abc84dd335881d29344c2b37f7bf5c6e8633d295058c58fc962185dbb375"
     },
     "crates/ruff_python_parser/src/error.rs": {
       "bytes": 40515,
@@ -261,8 +278,8 @@
       "sha256": "bfa4857b5fd5b6a1026ddf6dc4d4588d9c9636173667f3e9ead202c2d887b160"
     },
     "crates/ruff_python_parser/src/parser/expression.rs": {
-      "bytes": 123599,
-      "sha256": "e9518672e4837921a3ec928afb8fddafa5d60ed8aa04ddd33e8033615deb4494"
+      "bytes": 125382,
+      "sha256": "58d45cc96b3e9dc4a62b94db94dff08626a3cc061a60cd55bb73457e1cc6ef3a"
     },
     "crates/ruff_python_parser/src/parser/helpers.rs": {
       "bytes": 4434,
@@ -289,8 +306,8 @@
       "sha256": "9ed829ddc74180393658a42991ffd067f68f1cd7c2ee4ead29c16477cda2bd5a"
     },
     "crates/ruff_python_parser/src/parser/statement.rs": {
-      "bytes": 159005,
-      "sha256": "59fac68416433f7d87e8bfaf05d5642b44529668a2375d6b2e102d2f51a1eee5"
+      "bytes": 159865,
+      "sha256": "60b9d5a6fd4b90245ba5bfb8fd2d27e5b956feab23192fbfe6af570e7f7d89a9"
     },
     "crates/ruff_python_parser/src/semantic_errors.rs": {
       "bytes": 67809,
@@ -309,8 +326,8 @@
       "sha256": "b9e0b92f7bbd24636ab6a7675e36371370a518f0f471a9b2ac969ee32c449ffe"
     },
     "crates/ruff_python_parser/src/token_source.rs": {
-      "bytes": 37578,
-      "sha256": "e128f507dd89baa1883421dd97fc6cab38e7b2c0ae530c62724a7bcaaefa3679"
+      "bytes": 42575,
+      "sha256": "59c896e30ea9525b7b32da1de61c5ba8ec34c345ea539f5ce41e70ab252fb775"
     },
     "crates/ruff_python_parser/src/typing.rs": {
       "bytes": 3073,
@@ -432,6 +449,10 @@
       "bytes": 185240,
       "sha256": "c4a65d811a5d8bd8d2aca121c75219e6a5f2c00a4b04957278dc02157d9daf45"
     },
+    "patches/class-field-construction-experiment.patch": {
+      "bytes": 13096,
+      "sha256": "282e2e864cfc13a17f5e9f0998044867fee2ae6cdaa20e516b6c103fb1ef3b03"
+    },
     "patches/decorator-construction-experiment.patch": {
       "bytes": 5623,
       "sha256": "aa8c9eb259e162eb512f834a1cf18574159ed4d902f1e82fb0f872d2a622ac3d"
@@ -451,6 +472,10 @@
     "patches/parameter-construction-experiment.patch": {
       "bytes": 8779,
       "sha256": "5a98d1ccd3823c48037d4770200ba4c7145446a58fde4863ea83a0468f18ec98"
+    },
+    "patches/plain-name-first-call-construction-experiment.patch": {
+      "bytes": 8193,
+      "sha256": "db1f5291a0b5dd44235c70ca79be916c2274d14d976a7c0fc86e3b8b618b6e4c"
     },
     "patches/sequence-construction-experiment.patch": {
       "bytes": 7035,
@@ -508,11 +533,11 @@
   },
   "local_sources": {
     "crates/ruff_python_parser/src/byte.rs": {
-      "bytes": 29670,
+      "bytes": 34639,
       "license": "MIT",
       "origin": "Ideomancer-authored",
       "previous_sha256": "3ff0ea87b77a23f7a594477007d6c8e180456dca0467dafb7012165b6f635e86",
-      "sha256": "7fb4ee4c53dcf786ff2df682a9623d765681e19d9888759b5260185253e3acfd"
+      "sha256": "6b71abc84dd335881d29344c2b37f7bf5c6e8633d295058c58fc962185dbb375"
     },
     "crates/ruff_python_parser/src/lexer/byte.rs": {
       "bytes": 20182,
@@ -554,6 +579,23 @@
       "original_bytes": 20895,
       "original_sha256": "b8e6a1445656934916887f2917456d798a137d753df63e9b921e647d19207837",
       "patched_sha256": "b26e639339d40afc615fa2a98a68cccfe4df2af2a5563208e1bd83a41f41feee"
+    }
+  },
+  "plain_name_first_call_construction_experiment": {
+    "crates/ruff_python_parser/src/byte.rs": {
+      "original_bytes": 29670,
+      "original_sha256": "7fb4ee4c53dcf786ff2df682a9623d765681e19d9888759b5260185253e3acfd",
+      "patched_sha256": "20a2b6164669604e320df93fecadfa273eeb1b30325566fd20cf55c6095d29b2"
+    },
+    "crates/ruff_python_parser/src/parser/expression.rs": {
+      "original_bytes": 123599,
+      "original_sha256": "e9518672e4837921a3ec928afb8fddafa5d60ed8aa04ddd33e8033615deb4494",
+      "patched_sha256": "58d45cc96b3e9dc4a62b94db94dff08626a3cc061a60cd55bb73457e1cc6ef3a"
+    },
+    "crates/ruff_python_parser/src/token_source.rs": {
+      "original_bytes": 37578,
+      "original_sha256": "e128f507dd89baa1883421dd97fc6cab38e7b2c0ae530c62724a7bcaaefa3679",
+      "patched_sha256": "82a774c292a0df8bd1c3b798fc16b09f19c0f8d2472e063ae666e772b195f77d"
     }
   },
   "policy": {
@@ -836,7 +878,7 @@
       "sha256": "3aef3ac8ac0f1dad4cfa1ccbe1469b2b4a1fcf684f97a985bbe88a0a3d2b0fb3"
     }
   },
-  "schema_version": 11,
+  "schema_version": 13,
   "sequence_construction_experiment": {
     "crates/ruff_python_parser/src/byte.rs": {
       "original_bytes": 21094,

@@ -2128,6 +2128,10 @@ impl<'src, 'check> Parser<'src, 'check> {
         start: TextSize,
     ) -> PResult<ast::StmtClassDef> {
         let _guard = self.enter_parse()?;
+        // Capture B_C at C after the original class guard. The statement guard
+        // pays StmtClassDef on saved decorator paths; this guard need not fund it.
+        // Header type parameters, whole Arguments and the entire body stay intact.
+        let mut field_scope = self.tokens.begin_class_field_construction()?;
         self.bump(TokenKind::Class)?;
 
         // test_err class_def_missing_name
@@ -2160,12 +2164,18 @@ impl<'src, 'check> Parser<'src, 'check> {
         // test_ok class_def_arguments
         // class Foo: ...
         // class Foo(): ...
+        if let Some(scope) = &mut field_scope {
+            self.tokens.begin_class_arguments(scope)?;
+        }
         let arguments = if self.at(TokenKind::Lpar) {
             Some(Box::new(self.parse_arguments()?))
         } else {
             None
         };
 
+        if let Some(scope) = &mut field_scope {
+            self.tokens.begin_class_body(scope)?;
+        }
         self.expect(TokenKind::Colon)?;
 
         // test_err class_def_empty_body
@@ -2174,6 +2184,9 @@ impl<'src, 'check> Parser<'src, 'check> {
         // x = 42
         let body = self.parse_body(Clause::Class)?;
 
+        if let Some(scope) = &mut field_scope {
+            self.tokens.finish_class_field_construction(scope)?;
+        }
         Ok(ast::StmtClassDef {
             range: self.node_range(start),
             decorator_list,
@@ -2900,12 +2913,12 @@ impl<'src, 'check> Parser<'src, 'check> {
     fn parse_decorators(&mut self) -> PResult<Stmt> {
         let _guard = self.enter_parse()?;
         // Capture B_D at D before any decorator work. The kind is not yet known:
-        // class/recovery only join, preserving all decorator charges. On functions,
-        // parse_statement pays StmtFunctionDef and this entry pays Decorator even
-        // on saved paths; the function guard need not pay the decorator path.
+        // only known functions/classes may transition; invalid recovery only joins.
+        // parse_statement pays StmtFunctionDef/StmtClassDef and this entry pays
+        // Decorator even on saved paths; declaration guards need not pay that path.
         // Retained paths use max(current, all saved maxima). This preserves only
         // the conditional four-wrappers-per-entry proof, not a stack/RSS bound.
-        let mut handoff_scope = self.tokens.begin_decorated_function_handoff()?;
+        let mut handoff_scope = self.tokens.begin_decorated_declaration_handoff()?;
         let start = self.node_start();
 
         let mut decorators = vec![];
@@ -3047,15 +3060,19 @@ impl<'src, 'check> Parser<'src, 'check> {
                 }
                 let function = self.parse_function_definition(decorators, start)?;
                 if let Some(scope) = &mut handoff_scope {
-                    self.tokens.finish_decorated_function_handoff(scope)?;
+                    self.tokens.finish_decorated_declaration_handoff(scope)?;
                 }
                 Stmt::FunctionDef(function)
             }
             TokenKind::Class => {
                 if let Some(scope) = &mut handoff_scope {
-                    self.tokens.finish_decorated_function_handoff(scope)?;
+                    self.tokens.transition_to_class(scope)?;
                 }
-                Stmt::ClassDef(self.parse_class_definition(decorators, start)?)
+                let class = self.parse_class_definition(decorators, start)?;
+                if let Some(scope) = &mut handoff_scope {
+                    self.tokens.finish_decorated_declaration_handoff(scope)?;
+                }
+                Stmt::ClassDef(class)
             }
             TokenKind::Async if self.peek()? == TokenKind::Def => {
                 if let Some(scope) = &mut handoff_scope {
@@ -3064,7 +3081,7 @@ impl<'src, 'check> Parser<'src, 'check> {
                 self.bump(TokenKind::Async)?;
                 let function = self.parse_function_definition(decorators, start)?;
                 if let Some(scope) = &mut handoff_scope {
-                    self.tokens.finish_decorated_function_handoff(scope)?;
+                    self.tokens.finish_decorated_declaration_handoff(scope)?;
                 }
 
                 // test_ok decorator_async_function
@@ -3082,7 +3099,7 @@ impl<'src, 'check> Parser<'src, 'check> {
                 // @foo
                 // x = 1
                 if let Some(scope) = &mut handoff_scope {
-                    self.tokens.finish_decorated_function_handoff(scope)?;
+                    self.tokens.finish_decorated_declaration_handoff(scope)?;
                 }
                 self.add_error(
                     ParseErrorType::OtherError(

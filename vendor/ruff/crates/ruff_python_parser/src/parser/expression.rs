@@ -12,6 +12,7 @@ use ruff_python_ast::{
 };
 use ruff_text_size::{Ranged, TextLen, TextRange, TextSize};
 
+use crate::byte::PlainNameFirstCallConstructionScope;
 use crate::error::{FStringKind, StarTupleKind, UnparenthesizedNamedExprKind};
 use crate::parser::progress::ParserProgress;
 use crate::parser::{FunctionKind, PResult, Parser, helpers};
@@ -349,10 +350,43 @@ impl<'src, 'check> Parser<'src, 'check> {
             return self.parse_prefix_expression(left_precedence, context);
         }
 
+        if token == TokenKind::Name {
+            return self.parse_plain_name_lhs_expression(start);
+        }
+
         let lhs = self.parse_atom()?;
 
         Ok(ParsedExpr {
-            expr: self.parse_postfix_expression(lhs.expr, start)?,
+            expr: self.parse_postfix_expression(lhs.expr, start, None)?,
+            is_parenthesized: lhs.is_parenthesized,
+        })
+    }
+
+    // Keep the owned scope out of the recursive non-Name/parenthesis stack frame.
+    #[inline(never)]
+    fn parse_plain_name_lhs_expression(&mut self, start: TextSize) -> PResult<ParsedExpr> {
+        // The existing LHS entry pays for the shared Call root and fixed Name
+        // within the conditional four-wrappers allowance, before capturing B.
+        let mut construction_scope = self.tokens.begin_plain_name_first_call()?;
+        let lhs = self.parse_atom()?;
+        let first_call = !lhs.is_parenthesized
+            && matches!(&lhs.expr, Expr::Name(name) if !name.id.is_empty() && name.ctx != ExprContext::Invalid)
+            && self.at(TokenKind::Lpar);
+
+        if let Some(scope) = &mut construction_scope {
+            if first_call {
+                self.tokens.plain_name_begin_first_call(scope)?;
+            } else {
+                self.tokens.plain_name_finish_without_call(scope)?;
+            }
+        }
+
+        Ok(ParsedExpr {
+            expr: self.parse_postfix_expression(
+                lhs.expr,
+                start,
+                if first_call { construction_scope.as_mut() } else { None },
+            )?,
             is_parenthesized: lhs.is_parenthesized,
         })
     }
@@ -682,7 +716,12 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// expression, `[` for a subscript expression, or `.` for an attribute expression.
     ///
     /// This method does nothing if the current token is not a candidate for a postfix expression.
-    pub(super) fn parse_postfix_expression(&mut self, mut lhs: Expr, start: TextSize) -> PResult<Expr> {
+    fn parse_postfix_expression(
+        &mut self,
+        mut lhs: Expr,
+        start: TextSize,
+        mut first_call_scope: Option<&mut PlainNameFirstCallConstructionScope>,
+    ) -> PResult<Expr> {
         let mut guard = self.enter_parse()?;
         Ok(loop {
             lhs = match self.current_token_kind() {
@@ -700,6 +739,11 @@ impl<'src, 'check> Parser<'src, 'check> {
                 }
                 _ => break lhs,
             };
+            // Only the immediate first call receives a scope. Join at D + 2
+            // before checking or precharging any later adopting suffix.
+            if let Some(scope) = first_call_scope.take() {
+                self.tokens.plain_name_finish_first_call(scope)?;
+            }
         })
     }
 

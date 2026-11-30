@@ -1,7 +1,7 @@
 use ruff_python_ast::{DebugSourceId, DebugSourceRanges, DebugText};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
-use crate::byte::{DecoratedFunctionHandoffScope, FunctionFieldConstructionScope};
+use crate::byte::{ClassFieldConstructionScope, DecoratedDeclarationHandoffScope, FunctionFieldConstructionScope, PlainNameFirstCallConstructionScope};
 use crate::byte::{ArgumentConstructionScope, DecoratorConstructionScope, DictionaryItemConstructionScope, IndentedSuiteConstructionScope, InlineSuiteConstructionScope, MatchCaseConstructionScope, ParameterConstructionScope, SequenceLiteralConstructionScope, ParserFailure, ByteParseLimits, ParseGuard, ParserBudget};
 use crate::error::LexicalError;
 use crate::lexer::byte::{ByteLexFailure, ByteLexer, ByteLexerCheckpoint, ByteViewError, SourceControl};
@@ -642,12 +642,12 @@ impl<'src, 'check> TokenSource<'src, 'check> {
         }
     }
 
-    pub(crate) fn begin_decorated_function_handoff(&mut self) -> PResult<Option<DecoratedFunctionHandoffScope>> {
+    pub(crate) fn begin_decorated_declaration_handoff(&mut self) -> PResult<Option<DecoratedDeclarationHandoffScope>> {
         match &mut self.bank {
             TokenSourceBank::Legacy { .. } => Ok(None),
             TokenSourceBank::Bytes { lexer, budget, .. } => {
                 lexer.parser_work(0)?;
-                match budget.begin_decorated_function_handoff() {
+                match budget.begin_decorated_declaration_handoff() {
                     Ok(scope) => Ok(Some(scope)),
                     Err(_) => lexer.parser_resource_limit().map_err(Into::into),
                 }
@@ -655,7 +655,7 @@ impl<'src, 'check> TokenSource<'src, 'check> {
         }
     }
 
-    pub(crate) fn transition_to_function(&mut self, scope: &mut DecoratedFunctionHandoffScope) -> PResult<()> {
+    pub(crate) fn transition_to_function(&mut self, scope: &mut DecoratedDeclarationHandoffScope) -> PResult<()> {
         match &mut self.bank {
             TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
             TokenSourceBank::Bytes { lexer, budget, .. } => {
@@ -668,7 +668,20 @@ impl<'src, 'check> TokenSource<'src, 'check> {
         }
     }
 
-    pub(crate) fn finish_decorated_function_handoff(&mut self, scope: &mut DecoratedFunctionHandoffScope) -> PResult<()> {
+    pub(crate) fn transition_to_class(&mut self, scope: &mut DecoratedDeclarationHandoffScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                if scope.transition_to_class(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn finish_decorated_declaration_handoff(&mut self, scope: &mut DecoratedDeclarationHandoffScope) -> PResult<()> {
         match &mut self.bank {
             TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
             TokenSourceBank::Bytes { lexer, budget, .. } => {
@@ -739,6 +752,110 @@ impl<'src, 'check> TokenSource<'src, 'check> {
             TokenSourceBank::Bytes { lexer, budget, .. } => {
                 lexer.parser_work(0)?;
                 if scope.finish(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn begin_class_field_construction(&mut self) -> PResult<Option<ClassFieldConstructionScope>> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Ok(None),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                match budget.begin_class_field_construction() {
+                    Ok(scope) => Ok(Some(scope)),
+                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
+                }
+            }
+        }
+    }
+
+    pub(crate) fn begin_class_arguments(&mut self, scope: &mut ClassFieldConstructionScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                if scope.begin_arguments(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn begin_class_body(&mut self, scope: &mut ClassFieldConstructionScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                if scope.begin_body(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn finish_class_field_construction(&mut self, scope: &mut ClassFieldConstructionScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                if scope.finish(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn begin_plain_name_first_call(&mut self) -> PResult<Option<PlainNameFirstCallConstructionScope>> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Ok(None),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                match budget.begin_plain_name_first_call() {
+                    Ok(scope) => Ok(Some(scope)),
+                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
+                }
+            }
+        }
+    }
+
+    pub(crate) fn plain_name_begin_first_call(&mut self, scope: &mut PlainNameFirstCallConstructionScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                if scope.begin_first_call(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn plain_name_finish_without_call(&mut self, scope: &mut PlainNameFirstCallConstructionScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                if scope.finish_without_call(budget).is_err() {
+                    return lexer.parser_resource_limit().map_err(Into::into);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn plain_name_finish_first_call(&mut self, scope: &mut PlainNameFirstCallConstructionScope) -> PResult<()> {
+        match &mut self.bank {
+            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
+            TokenSourceBank::Bytes { lexer, budget, .. } => {
+                lexer.parser_work(0)?;
+                if scope.finish_first_call(budget).is_err() {
                     return lexer.parser_resource_limit().map_err(Into::into);
                 }
                 Ok(())

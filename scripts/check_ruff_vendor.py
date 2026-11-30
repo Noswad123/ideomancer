@@ -19,7 +19,7 @@ import tomllib
 COMMIT = "87f0feb21a1af67195bebf94d811770393f9f447"
 ARCHIVE_SHA256 = "e4613ad9fe6f7293510586649aab788e10610ab80fe9dd509ba7ac2364413631"
 LOCK_SHA256 = "ccc843838d16f203d18a3410dd120e72e750a89ee42164145ae9cbf181fb6f47"
-PROVENANCE_SHA256 = "f2ff1d7148a9cde1d777ff288541798bf4839461e7a51a58d1b463caeca304db"
+PROVENANCE_SHA256 = "b9ac3e0b90163dfb5b3e8cf18123117eb44a8fa51fbba1ac8dd144d1405aa6ed"
 ARGUMENT_PATCH_SHA256 = "86adf7b07725e475632949159eeb895eceb7d89d9bc9c1ca5503b624d1c1fc3f"
 ARGUMENT_SOURCE_SHA256 = "34162bcf2c6f5179a38a787c9ce1bd49751dac7b243ababe24644ce01bee7df4"
 PARAMETER_PATCH_SHA256 = "5a98d1ccd3823c48037d4770200ba4c7145446a58fde4863ea83a0468f18ec98"
@@ -36,6 +36,10 @@ DICTIONARY_ITEM_PATCH_SHA256 = "d4a38ca88fcb986c8778a43fb90a588f4c88b0d2412ec761
 DICTIONARY_ITEM_SOURCE_SHA256 = "c0940cbc5fa30b13c642a9c6a5f9a36d81bceed01ebb83470b44915ddbde70a5"
 FUNCTION_FIELD_PATCH_SHA256 = "11e3c8ca87c4848c7b2eeab5c379de063ce75fbd03bac53f29eb354e66a9c3ca"
 FUNCTION_FIELD_SOURCE_SHA256 = "7fb4ee4c53dcf786ff2df682a9623d765681e19d9888759b5260185253e3acfd"
+PLAIN_NAME_FIRST_CALL_PATCH_SHA256 = "db1f5291a0b5dd44235c70ca79be916c2274d14d976a7c0fc86e3b8b618b6e4c"
+PLAIN_NAME_FIRST_CALL_SOURCE_SHA256 = "20a2b6164669604e320df93fecadfa273eeb1b30325566fd20cf55c6095d29b2"
+CLASS_FIELD_PATCH_SHA256 = "282e2e864cfc13a17f5e9f0998044867fee2ae6cdaa20e516b6c103fb1ef3b03"
+CLASS_FIELD_SOURCE_SHA256 = "6b71abc84dd335881d29344c2b37f7bf5c6e8633d295058c58fc962185dbb375"
 PRISTINE_SHA256 = "7e25402b858763700567914d71410161c80128b29605de3cdb29c8f03eafe44b"
 POLICY_PATCH_SHA256 = "e79a66530f58f63371c0423f5f0469ff82f9b0193f57b6ba8672c3c33aa4e90e"
 BYTE_PATCH_SHA256 = "4f4d3a244236a3e730ab805716f23f581483fa6e7a38060b1ea10c344fe5aac5"
@@ -142,6 +146,31 @@ F3C7_PREDECESSORS = dict(zip(FUNCTION_FIELD_FILES, (
     {"bytes": 25600, "sha256": DICTIONARY_ITEM_SOURCE_SHA256},
     {"bytes": 33137, "sha256": "9cd3bbadf3076cf9c8c5a01b73304f5e71b5448fa23c8655051af653d2c5c842"},
     {"bytes": 156447, "sha256": "7c1cd70863f9558aa20ad41275328d6525c0e3e363215d521ec71b4ffafe84e7"},
+), strict=True))
+PLAIN_NAME_FIRST_CALL_PATCH = "patches/plain-name-first-call-construction-experiment.patch"
+PLAIN_NAME_FIRST_CALL_FILES = (
+    BYTE_PARSER_SOURCE,
+    "crates/ruff_python_parser/src/token_source.rs",
+    "crates/ruff_python_parser/src/parser/expression.rs",
+)
+# Exact be61383/F3c8 outputs; expression.rs is unchanged since F3c7.
+F3C8_PREDECESSORS = dict(zip(PLAIN_NAME_FIRST_CALL_FILES, (
+    {"bytes": 29670, "sha256": FUNCTION_FIELD_SOURCE_SHA256},
+    {"bytes": 37578, "sha256": "e128f507dd89baa1883421dd97fc6cab38e7b2c0ae530c62724a7bcaaefa3679"},
+    {"bytes": 123599, "sha256": "e9518672e4837921a3ec928afb8fddafa5d60ed8aa04ddd33e8033615deb4494"},
+), strict=True))
+CLASS_FIELD_PATCH = "patches/class-field-construction-experiment.patch"
+CLASS_FIELD_FILES = (
+    BYTE_PARSER_SOURCE,
+    "crates/ruff_python_parser/src/token_source.rs",
+    "crates/ruff_python_parser/src/parser/statement.rs",
+)
+# Frozen F3c9 working-tree outputs, not HEAD (be61383/F3c8).
+# Reconstruct via the pinned twelfth patch; statement.rs is unchanged since F3c8.
+F3C9_PREDECESSORS = dict(zip(CLASS_FIELD_FILES, (
+    {"bytes": 32120, "sha256": PLAIN_NAME_FIRST_CALL_SOURCE_SHA256},
+    {"bytes": 39829, "sha256": "82a774c292a0df8bd1c3b798fc16b09f19c0f8d2472e063ae666e772b195f77d"},
+    {"bytes": 159005, "sha256": "59fac68416433f7d87e8bfaf05d5642b44529668a2375d6b2e102d2f51a1eee5"},
 ), strict=True))
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_TOTAL_BYTES = 4 * 1024 * 1024
@@ -263,8 +292,10 @@ def parse_provenance(data):
         "suite_construction_experiment", "match_case_construction_experiment",
         "dictionary_item_construction_experiment",
         "function_field_construction_experiment",
+        "plain_name_first_call_construction_experiment",
+        "class_field_construction_experiment",
     }, "unknown or missing provenance fields")
-    require(type(value["schema_version"]) is int and value["schema_version"] == 11, "unknown schema version")
+    require(type(value["schema_version"]) is int and value["schema_version"] == 13, "unknown schema version")
     require(value["upstream"] == {
         "repository": "https://github.com/astral-sh/ruff", "tag": "0.12.0",
         "commit": COMMIT,
@@ -292,12 +323,15 @@ def parse_provenance(data):
                          ("suite_construction_experiment", SUITE_FILES),
                          ("match_case_construction_experiment", MATCH_CASE_FILES),
                          ("dictionary_item_construction_experiment", DICTIONARY_ITEM_FILES),
-                         ("function_field_construction_experiment", FUNCTION_FIELD_FILES)):
+                         ("function_field_construction_experiment", FUNCTION_FIELD_FILES),
+                         ("plain_name_first_call_construction_experiment", PLAIN_NAME_FIRST_CALL_FILES),
+                         ("class_field_construction_experiment", CLASS_FIELD_FILES)):
         require(isinstance(value[group], dict) and set(value[group]) == set(names), f"unexpected {group} files")
         if group not in ("argument_construction_experiment", "parameter_construction_experiment",
                          "decorator_construction_experiment", "sequence_construction_experiment",
                           "suite_construction_experiment", "match_case_construction_experiment",
-                           "dictionary_item_construction_experiment", "function_field_construction_experiment"):
+                            "dictionary_item_construction_experiment", "function_field_construction_experiment",
+                             "plain_name_first_call_construction_experiment", "class_field_construction_experiment"):
             require(set(names) <= set(pristine), f"non-upstream {group} files")
         for name in names:
             require(name in files, f"missing {group} inventory: {name}")
@@ -354,7 +388,7 @@ def parse_provenance(data):
                     "original_bytes": F3C6_PREDECESSORS[name]["bytes"],
                     "original_sha256": F3C6_PREDECESSORS[name]["sha256"],
                     "patched_sha256": (F3C7_PREDECESSORS[name]["sha256"] if name in F3C7_PREDECESSORS
-                                       else files[name]["sha256"]),
+                                       else F3C8_PREDECESSORS[name]["sha256"]),
                 }, f"{group} hash mapping changed: {name}")
                 require(type(value[group][name]["original_bytes"]) is int,
                         f"{group} predecessor size changed: {name}")
@@ -363,6 +397,26 @@ def parse_provenance(data):
                 require(value[group][name] == {
                     "original_bytes": F3C7_PREDECESSORS[name]["bytes"],
                     "original_sha256": F3C7_PREDECESSORS[name]["sha256"],
+                    "patched_sha256": (F3C8_PREDECESSORS[name]["sha256"] if name in F3C8_PREDECESSORS
+                                       else F3C9_PREDECESSORS[name]["sha256"]),
+                }, f"{group} hash mapping changed: {name}")
+                require(type(value[group][name]["original_bytes"]) is int,
+                        f"{group} predecessor size changed: {name}")
+                continue
+            if group == "plain_name_first_call_construction_experiment":
+                require(value[group][name] == {
+                    "original_bytes": F3C8_PREDECESSORS[name]["bytes"],
+                    "original_sha256": F3C8_PREDECESSORS[name]["sha256"],
+                    "patched_sha256": (F3C9_PREDECESSORS[name]["sha256"] if name in F3C9_PREDECESSORS
+                                       else files[name]["sha256"]),
+                }, f"{group} hash mapping changed: {name}")
+                require(type(value[group][name]["original_bytes"]) is int,
+                        f"{group} predecessor size changed: {name}")
+                continue
+            if group == "class_field_construction_experiment":
+                require(value[group][name] == {
+                    "original_bytes": F3C9_PREDECESSORS[name]["bytes"],
+                    "original_sha256": F3C9_PREDECESSORS[name]["sha256"],
                     "patched_sha256": files[name]["sha256"],
                 }, f"{group} hash mapping changed: {name}")
                 require(type(value[group][name]["original_bytes"]) is int,
@@ -393,7 +447,7 @@ def parse_provenance(data):
     require(isinstance(local, dict) and set(local) == {BYTE_SOURCE, BYTE_PARSER_SOURCE}, "unexpected local source files")
     require(set(local).isdisjoint(pristine), "local source claimed as upstream pristine")
     for name, expected in ((BYTE_SOURCE, BYTE_SOURCE_SHA256),
-                           (BYTE_PARSER_SOURCE, FUNCTION_FIELD_SOURCE_SHA256)):
+                           (BYTE_PARSER_SOURCE, CLASS_FIELD_SOURCE_SHA256)):
         require(name in files, f"missing local source inventory: {name}")
         metadata = {**files[name], "origin": "Ideomancer-authored", "license": "MIT"}
         if name == BYTE_SOURCE:
@@ -415,9 +469,11 @@ def parse_provenance(data):
                            (SUITE_PATCH, SUITE_PATCH_SHA256),
                             (MATCH_CASE_PATCH, MATCH_CASE_PATCH_SHA256),
                              (DICTIONARY_ITEM_PATCH, DICTIONARY_ITEM_PATCH_SHA256),
-                             (FUNCTION_FIELD_PATCH, FUNCTION_FIELD_PATCH_SHA256)):
+                              (FUNCTION_FIELD_PATCH, FUNCTION_FIELD_PATCH_SHA256),
+                               (PLAIN_NAME_FIRST_CALL_PATCH, PLAIN_NAME_FIRST_CALL_PATCH_SHA256),
+                               (CLASS_FIELD_PATCH, CLASS_FIELD_PATCH_SHA256)):
         require(name in files and files[name]["sha256"] == expected, f"reviewed patch hash changed: {name}")
-    require(len(files) == 96, "unexpected reviewed file count")
+    require(len(files) == 98, "unexpected reviewed file count")
     # Pin the whole reviewed inventory, not hashes supplied by a mutable sidecar.
     require(digest(data) == PROVENANCE_SHA256, "reviewed provenance digest changed")
     return value
@@ -748,6 +804,42 @@ def reverse_function_field_patch(patch, sources, mappings):
     return intermediate
 
 
+def reverse_plain_name_first_call_patch(patch, sources, mappings):
+    """Remove only F3c9 and restore all three frozen F3c8 hashes and byte counts."""
+    require(set(sources) == set(mappings) == set(PLAIN_NAME_FIRST_CALL_FILES),
+            "unexpected plain-name-first-call source files")
+    for name, content in sources.items():
+        require(set(mappings[name]) == {"original_bytes", "original_sha256", "patched_sha256"},
+                f"plain-name-first-call F3c8 mapping mismatch: {name}")
+        require(digest(content) == mappings[name]["patched_sha256"],
+                f"plain-name-first-call output source mismatch: {name}")
+        require(type(mappings[name]["original_bytes"]) is int and {
+            "bytes": mappings[name]["original_bytes"], "sha256": mappings[name]["original_sha256"],
+        } == F3C8_PREDECESSORS[name], f"plain-name-first-call F3c8 mapping mismatch: {name}")
+    intermediate = reverse_policy_patch(patch, sources)
+    for name, content in intermediate.items():
+        require({"bytes": len(content), "sha256": digest(content)} == F3C8_PREDECESSORS[name],
+                f"plain-name-first-call F3c8 predecessor mismatch: {name}")
+    return intermediate
+
+
+def reverse_class_field_patch(patch, sources, mappings):
+    """Remove only F3c10 and restore the frozen F3c9 working-tree hashes and sizes."""
+    require(set(sources) == set(mappings) == set(CLASS_FIELD_FILES), "unexpected class-field source files")
+    for name, content in sources.items():
+        require(set(mappings[name]) == {"original_bytes", "original_sha256", "patched_sha256"},
+                f"class-field F3c9 mapping mismatch: {name}")
+        require(digest(content) == mappings[name]["patched_sha256"], f"class-field output source mismatch: {name}")
+        require(type(mappings[name]["original_bytes"]) is int and {
+            "bytes": mappings[name]["original_bytes"], "sha256": mappings[name]["original_sha256"],
+        } == F3C9_PREDECESSORS[name], f"class-field F3c9 mapping mismatch: {name}")
+    intermediate = reverse_policy_patch(patch, sources)
+    for name, content in intermediate.items():
+        require({"bytes": len(content), "sha256": digest(content)} == F3C9_PREDECESSORS[name],
+                f"class-field F3c9 predecessor mismatch: {name}")
+    return intermediate
+
+
 def check_vendor(root):
     root = Path(root)
     require(not root.is_symlink() and not root.parent.is_symlink(), "symlink vendor boundary")
@@ -759,13 +851,22 @@ def check_vendor(root):
     files = {**provenance["files"], "provenance.json": {"bytes": len(data), "sha256": digest(data)}}
     validate_inventory(root, files)
     pristine = provenance["pristine_sources"]
+    f3c9 = reverse_class_field_patch(
+        (root / CLASS_FIELD_PATCH).read_bytes().decode("utf-8"),
+        {name: (root / name).read_bytes() for name in CLASS_FIELD_FILES},
+        provenance["class_field_construction_experiment"])
+    f3c8 = reverse_plain_name_first_call_patch(
+        (root / PLAIN_NAME_FIRST_CALL_PATCH).read_bytes().decode("utf-8"),
+        {name: f3c9[name] if name in f3c9 else (root / name).read_bytes() for name in PLAIN_NAME_FIRST_CALL_FILES},
+        provenance["plain_name_first_call_construction_experiment"])
+    restored = {**f3c9, **f3c8}
     f3c7 = reverse_function_field_patch(
         (root / FUNCTION_FIELD_PATCH).read_bytes().decode("utf-8"),
-        {name: (root / name).read_bytes() for name in FUNCTION_FIELD_FILES},
+        {name: restored[name] for name in FUNCTION_FIELD_FILES},
         provenance["function_field_construction_experiment"])
     f3c6 = reverse_dictionary_item_patch(
         (root / DICTIONARY_ITEM_PATCH).read_bytes().decode("utf-8"),
-        {name: f3c7[name] if name in f3c7 else (root / name).read_bytes() for name in DICTIONARY_ITEM_FILES},
+        {name: f3c7[name] if name in f3c7 else f3c8[name] for name in DICTIONARY_ITEM_FILES},
         provenance["dictionary_item_construction_experiment"])
     restored = {**f3c7, **f3c6}
     f3c5 = reverse_match_case_patch(

@@ -92,6 +92,7 @@ src/analysis/python_parity/ruff_codec_batch.rs
 src/analysis/python_parity/ruff_visitor_batch.rs
 src/analysis/python_ruff.rs
 src/analysis/python_ruff/byte_argument_tests.rs
+src/analysis/python_ruff/byte_class_field_tests.rs
 src/analysis/python_ruff/byte_codec_tests.rs
 src/analysis/python_ruff/byte_decorator_tests.rs
 src/analysis/python_ruff/byte_dictionary_tests.rs
@@ -103,6 +104,7 @@ src/analysis/python_ruff/byte_lexer_tests.rs
 src/analysis/python_ruff/byte_match_case_tests.rs
 src/analysis/python_ruff/byte_parser_tests.rs
 src/analysis/python_ruff/byte_parameter_tests.rs
+src/analysis/python_ruff/byte_plain_name_call_tests.rs
 src/analysis/python_ruff/byte_sequence_tests.rs
 src/analysis/python_ruff/byte_suite_tests.rs
 src/analysis/python_ruff/codecs312.rs
@@ -275,6 +277,8 @@ vendor/ruff/patches/suite-construction-experiment.patch
 vendor/ruff/patches/match-case-construction-experiment.patch
 vendor/ruff/patches/dictionary-item-construction-experiment.patch
 vendor/ruff/patches/function-field-construction-experiment.patch
+vendor/ruff/patches/plain-name-first-call-construction-experiment.patch
+vendor/ruff/patches/class-field-construction-experiment.patch
 vendor/ruff/patches/byte-lexer-experiment.patch
 vendor/ruff/patches/byte-parser-experiment.patch
 vendor/ruff/provenance.json

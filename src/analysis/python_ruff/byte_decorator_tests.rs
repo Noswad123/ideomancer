@@ -208,7 +208,7 @@ fn f3c8_decorator_maximum_is_independent_of_function_return_and_body() {
 }
 
 #[test]
-fn f3c8_function_type_bounds_are_independent_but_class_fields_stay_conservative() {
+fn f3c10_decorator_maxima_are_independent_of_function_bounds_and_class_fields() {
     let deep = format!("leaf{}", ".a".repeat(24));
     for definition in [
         "def f[T: bound.a.a.a.a.a.a.a.a]():pass\n",
@@ -227,18 +227,15 @@ fn f3c8_function_type_bounds_are_independent_but_class_fields_stay_conservative(
                 "class C:pass\n"
             };
             let before = accepted(&format!("{prefix}{baseline}"), ByteParseLimits::default());
-            if definition.starts_with("def ") {
-                let remainder = accepted(&shallow, ByteParseLimits::default());
-                // Only confirmed functions gain the outer decorator-field fork.
-                assert_eq!(
-                    stats.construction_entries_peak,
-                    before
-                        .construction_entries_peak
-                        .max(remainder.construction_entries_peak)
-                );
-            } else {
-                assert!(stats.construction_entries_peak > before.construction_entries_peak);
-            }
+            let remainder = accepted(&shallow, ByteParseLimits::default());
+            // F3c10 extends the confirmed-declaration handoff to classes;
+            // function bounds retain the same F3c8 independence control.
+            assert_eq!(
+                stats.construction_entries_peak,
+                before
+                    .construction_entries_peak
+                    .max(remainder.construction_entries_peak)
+            );
         }
     }
 }

@@ -178,21 +178,29 @@ modes/constructors; the AST-only predicate adds class-first and later-sequence
 child admission, not singleton-first admission. The independent
 missing-separator controls pass in both modes/constructors, not by weakening tests.
 
-**Current F3c8: function-only whole fields and prospective decorator handoff.** The
-[central F3c8 ledger](docs/python-analysis.md#f3c8-function-only-fields-and-prospective-decorator-handoff)
-owns exact ordered APIs, pre-phase baselines, conditional proof, schema-11 WORKTREE
-provenance and actual final bounded implementation/delivery **PASS** receipts,
-including fresh consumer/guarded cleanup with snapshot limits. HEAD is
-still F3c6 `bd6d0a4`: F3c8 started **dirty with completed uncommitted F3c7**, including
-the untracked tenth patch; F3c8 is additional uncommitted/unstaged work. No F3c7 Git
-commit or clean F3c8 start. Byte-facts-10 leaves normal facts-7/frontend-5, production
-static-8 / selected Python >=3.12 helper, API/wire schema/evidence/default unchanged.
-Full preservation passed with exact resource pin [18], not a match. Target absent,
-follow-up `already_clean`, no Cargo after cleanup; no inherited F3c7
-consumer/cache PASS. No class-field/generic-type/comprehension/pattern/default-
-annotation split, further families/public/version work or full F3/G4 cutover.
+**Current F3c10: whole-class fields and closed function/class decorator handoff.**
+The [central F3c10 ledger](docs/python-analysis.md#f3c10-whole-class-fields-and-closed-declaration-handoff)
+owns exact ordered APIs/data flow, conditional proof, schema-13 WORKTREE hashes,
+actual final bounded implementation/delivery **PASS** receipts, including fresh
+consumer/guarded cleanup with snapshot limits. HEAD still F3c8
+`be61383`: F3c10 started **dirty with completed uncommitted F3c9**, including
+untracked twelfth patch; F3c10 is additional uncommitted/unstaged work. No F3c9
+Git commit/clean F3c10 start. Byte-facts-12 leaves normal facts-7/frontend-5,
+production static-8 / selected Python >=3.12 helper, wire/API/evidence/default/
+versions unchanged. Full visitor gate 20 matches, resource pin []; finite positive-
+corpus closure only, not all-valid-Python resource equivalence/full F3/G4.
+Target absent, follow-up `already_clean`, no Cargo after cleanup; no inherited F3c9
+consumer/cache PASS. No further families/profile/public/version work or cutover.
 **Docs frozen** for main's final read-only Python/source, Git and helper checks,
-without rebuilding. No commands/gates/cleanup or Git writes by this docs editor.
+without rebuilding. This docs editor runs no commands/gates/cleanup or Git writes.
+
+**Historical F3c9 WORKTREE:** exact completed receipts remain centrally, still
+uncommitted; earlier clean pre-F3c9/absent-target statements are historical only.
+Preserve all working bytes and eighth/eleventh/new thirteenth WORKTREE input history.
+
+**Historical F3c8:** exact completed receipts remain centrally, now user-committed
+with F3c7 at `be61383`. Prior dirty/uncommitted/cache statements describe that
+handoff only; eighth/eleventh WORKTREE patch inputs are not rebased by the commit.
 
 **Historical F3c7 WORKTREE:** exact completed receipts remain centrally, still
 uncommitted; prior clean pre-F3c7/absent-target statements are historical, not F3c8

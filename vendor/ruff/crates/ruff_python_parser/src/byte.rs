@@ -61,14 +61,21 @@ pub struct ByteParseLimits {
     pub lexer: ByteLexerLimits,
     pub parser_work: usize,
     /// Active grammar/reduction depth AND conservative construction-path entries.
-    /// Only seven audited whole-sibling families (call arguments, function/lambda
+    /// Only seven audited whole-item families (call arguments, function/lambda
     /// parameters, decorators, plain list/tuple/set expression continuations,
     /// statement suites in indented and inline forms, whole match cases,
     /// plain dictionary-display item continuations)
     /// fork from a shared baseline and join their maximum;
-    /// Fixed-phase function-only scopes also separate whole declaration fields
-    /// and prospectively captured decorators; classes and recovery do not reset.
-    /// Other regions accumulate per top-level statement, including non-function headers,
+    /// Fixed-phase function and class scopes also separate whole declaration fields
+    /// and prospectively captured decorators once the declaration kind is known;
+    /// invalid decorator recovery only joins conservatively, without resetting.
+    /// A separate plain-Name first-call scope captures the charged LHS prefix,
+    /// separates only a valid unparenthesized Name from its immediate first call,
+    /// and joins before any later postfix adoption. Grouped, dotted, subscripted,
+    /// recovered-keyword and non-Name soft-keyword callees do not reset.
+    /// These seven whole-item families, Name-call scope and function/class fields
+    /// are ten conceptual families; type-parameter internal width is not separated.
+    /// Other regions accumulate per top-level statement, including other headers,
     /// branches and speculative alternatives
     /// within an item. During a fork the retained-path bound is the maximum of
     /// current entries and all active scopes' saved maxima, not current alone.
@@ -315,16 +322,28 @@ impl ParserBudget {
         Ok(DictionaryItemConstructionScope(self.begin_sibling_construction()?))
     }
 
-    pub(crate) fn begin_decorated_function_handoff(&self) -> PResult<DecoratedFunctionHandoffScope> {
+    pub(crate) fn begin_decorated_declaration_handoff(&self) -> PResult<DecoratedDeclarationHandoffScope> {
         let mut engine = self.begin_sibling_construction()?;
         engine.next_sibling_at(self, Some(engine.depth))?;
-        Ok(DecoratedFunctionHandoffScope { engine, phase: DecoratedFunctionHandoffPhase::Decorators })
+        Ok(DecoratedDeclarationHandoffScope { engine, phase: DecoratedDeclarationHandoffPhase::Decorators })
     }
 
     pub(crate) fn begin_function_field_construction(&self) -> PResult<FunctionFieldConstructionScope> {
         let mut engine = self.begin_sibling_construction()?;
         engine.next_sibling_at(self, Some(engine.depth))?;
         Ok(FunctionFieldConstructionScope { engine, phase: FunctionFieldConstructionPhase::Header })
+    }
+
+    pub(crate) fn begin_class_field_construction(&self) -> PResult<ClassFieldConstructionScope> {
+        let mut engine = self.begin_sibling_construction()?;
+        engine.next_sibling_at(self, Some(engine.depth))?;
+        Ok(ClassFieldConstructionScope { engine, phase: ClassFieldConstructionPhase::Header })
+    }
+
+    pub(crate) fn begin_plain_name_first_call(&self) -> PResult<PlainNameFirstCallConstructionScope> {
+        let mut engine = self.begin_sibling_construction()?;
+        engine.next_sibling_at(self, Some(engine.depth))?;
+        Ok(PlainNameFirstCallConstructionScope { engine, phase: PlainNameFirstCallConstructionPhase::Prospective })
     }
 
     fn begin_sibling_construction(&self) -> PResult<SiblingConstructionScope> {
@@ -471,38 +490,49 @@ impl DictionaryItemConstructionScope {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum DecoratedFunctionHandoffPhase {
+enum DecoratedDeclarationHandoffPhase {
     Decorators,
     FunctionRemainder,
+    ClassRemainder,
     Finished,
 }
 
-/// Captures the enclosing prefix before the declaration kind is known. Classes
-/// and recovery only join; a verified function alone may restart from that prefix.
+/// Captures the enclosing prefix before the declaration kind is known. Only a
+/// verified function or class may restart from it; invalid recovery only joins.
 #[derive(Debug)]
-pub(crate) struct DecoratedFunctionHandoffScope {
+pub(crate) struct DecoratedDeclarationHandoffScope {
     engine: SiblingConstructionScope,
-    phase: DecoratedFunctionHandoffPhase,
+    phase: DecoratedDeclarationHandoffPhase,
 }
 
-impl DecoratedFunctionHandoffScope {
+impl DecoratedDeclarationHandoffScope {
     pub(crate) fn transition_to_function(&mut self, budget: &ParserBudget) -> PResult<()> {
         budget.update(|_, _| {
-            if self.phase != DecoratedFunctionHandoffPhase::Decorators { return None; }
+            if self.phase != DecoratedDeclarationHandoffPhase::Decorators { return None; }
             Some(())
         })?;
         self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
-        self.phase = DecoratedFunctionHandoffPhase::FunctionRemainder;
+        self.phase = DecoratedDeclarationHandoffPhase::FunctionRemainder;
+        Ok(())
+    }
+
+    pub(crate) fn transition_to_class(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase != DecoratedDeclarationHandoffPhase::Decorators { return None; }
+            Some(())
+        })?;
+        self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
+        self.phase = DecoratedDeclarationHandoffPhase::ClassRemainder;
         Ok(())
     }
 
     pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
         budget.update(|_, _| {
-            if self.phase == DecoratedFunctionHandoffPhase::Finished { return None; }
+            if self.phase == DecoratedDeclarationHandoffPhase::Finished { return None; }
             Some(())
         })?;
         self.engine.finish(budget)?;
-        self.phase = DecoratedFunctionHandoffPhase::Finished;
+        self.phase = DecoratedDeclarationHandoffPhase::Finished;
         Ok(())
     }
 }
@@ -565,7 +595,100 @@ impl FunctionFieldConstructionScope {
     }
 }
 
-// The two fixed-phase function scopes also reuse this unchanged engine.
+#[derive(Debug, PartialEq, Eq)]
+enum ClassFieldConstructionPhase {
+    Header,
+    Arguments,
+    Body,
+    Finished,
+}
+
+/// Whole class fields share the charged entry prefix, never partial children.
+#[derive(Debug)]
+pub(crate) struct ClassFieldConstructionScope {
+    engine: SiblingConstructionScope,
+    phase: ClassFieldConstructionPhase,
+}
+
+impl ClassFieldConstructionScope {
+    pub(crate) fn begin_arguments(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase != ClassFieldConstructionPhase::Header { return None; }
+            Some(())
+        })?;
+        self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
+        self.phase = ClassFieldConstructionPhase::Arguments;
+        Ok(())
+    }
+
+    pub(crate) fn begin_body(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase != ClassFieldConstructionPhase::Arguments { return None; }
+            Some(())
+        })?;
+        self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
+        self.phase = ClassFieldConstructionPhase::Body;
+        Ok(())
+    }
+
+    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase != ClassFieldConstructionPhase::Body { return None; }
+            Some(())
+        })?;
+        self.engine.finish(budget)?;
+        self.phase = ClassFieldConstructionPhase::Finished;
+        Ok(())
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum PlainNameFirstCallConstructionPhase {
+    Prospective,
+    FirstCall,
+    Finished,
+}
+
+/// Only an original plain Name may separate its first immediate call's construction.
+#[derive(Debug)]
+pub(crate) struct PlainNameFirstCallConstructionScope {
+    engine: SiblingConstructionScope,
+    phase: PlainNameFirstCallConstructionPhase,
+}
+
+impl PlainNameFirstCallConstructionScope {
+    pub(crate) fn begin_first_call(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase != PlainNameFirstCallConstructionPhase::Prospective { return None; }
+            Some(())
+        })?;
+        self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
+        self.phase = PlainNameFirstCallConstructionPhase::FirstCall;
+        Ok(())
+    }
+
+    pub(crate) fn finish_without_call(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase != PlainNameFirstCallConstructionPhase::Prospective { return None; }
+            Some(())
+        })?;
+        self.engine.finish(budget)?;
+        self.phase = PlainNameFirstCallConstructionPhase::Finished;
+        Ok(())
+    }
+
+    pub(crate) fn finish_first_call(&mut self, budget: &ParserBudget) -> PResult<()> {
+        budget.update(|_, _| {
+            if self.phase != PlainNameFirstCallConstructionPhase::FirstCall { return None; }
+            Some(())
+        })?;
+        self.engine.finish_at(budget, self.engine.depth.checked_add(2))?;
+        self.phase = PlainNameFirstCallConstructionPhase::Finished;
+        Ok(())
+    }
+}
+
+// The fixed-phase declaration and plain-Name first-call scopes also reuse this engine.
 /// Private engine shared only by the seven closed whole-item families above
 /// (statement suites have distinct indented and inline wrappers).
 /// No checkpoint owns this state; speculation inside an item remains charged.
@@ -604,9 +727,13 @@ impl SiblingConstructionScope {
     }
 
     fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+        self.finish_at(budget, Some(self.depth))
+    }
+
+    fn finish_at(&mut self, budget: &ParserBudget, expected_depth: Option<usize>) -> PResult<()> {
         let owned = self.active && Rc::ptr_eq(&self.budget.0, &budget.0);
         budget.update(|state, _| {
-            if !owned || state.sibling_scope_top != self.id || state.depth != self.depth {
+            if !owned || state.sibling_scope_top != self.id || expected_depth != Some(state.depth) {
                 return None;
             }
             state.construction_entries = state.construction_entries.max(self.maximum);

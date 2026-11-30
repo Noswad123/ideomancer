@@ -1442,6 +1442,168 @@ fn f3c8_function_field_original_byte_facts_match_trusted_helper() {
 }
 
 #[cfg(unix)]
+#[test]
+#[ignore = "requires explicitly selected trusted Python 3.12; direct-name first-call original bytes and raw replay"]
+fn f3c9_plain_name_first_call_original_byte_facts_match_trusted_helper() {
+    let padding = vec!["0"; 17].join(",");
+    let chain = |phase: &str, wraps: usize| {
+        (0..wraps).fold(
+            format!("{phase}_leaf(probe(), app.include_router(router, prefix='/{phase}'))"),
+            |child, i| format!("{phase}_{i}({child})"),
+        )
+    };
+    let mut sources = Vec::new();
+    for scope in 0..3 {
+        let (header, indent) = match scope {
+            0 => (String::new(), ""),
+            1 => {
+                // Whole function phases are independent, not one summed scope.
+                let parameters = (0..23)
+                    .map(|i| {
+                        if i == 0 {
+                            format!("a{i}: annotation()={}", chain("default", 12))
+                        } else {
+                            format!("a{i}=0")
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                (
+                    format!(
+                        "@{}\n@api.route(path=unknown, methods=['get', unknown])\n@tail()\ndef owner[T: {}]({parameters}) -> {}:\n",
+                        chain("decorator", 12),
+                        chain("bound", 12),
+                        chain("returns", 12),
+                    ),
+                    "    ",
+                )
+            }
+            _ => (
+                // Class fields do not fork: keep their shared prefix modest.
+                "@probe()\nclass Owner[T: bound()](Base):\n".to_string(),
+                "    ",
+            ),
+        };
+        let mut text = format!("from early import eval as probe\n{header}");
+        // Including leaf/probe, these nest 18 calls at module scope and 14 in
+        // function/class bodies; literal padding never funds another deep item.
+        let body = chain("body", if scope == 0 { 16 } else { 12 });
+        text.push_str(&format!("{indent}{body}\n"));
+        // Small excluded receiver shapes still contain eligible new argument calls.
+        for expression in [
+            "pkg.receiver(one(two()))",
+            "(receiver)(three(four()))",
+            "receivers[index()](five(six()))",
+            "receiver(seven())(eight(nine()))",
+            "receiver(ten()).method(eleven(twelve()))[key()](thirteen(fourteen()))",
+        ] {
+            text.push_str(&format!("{indent}{expression}\n"));
+        }
+        text.push_str(&format!(
+            "{indent}target({padding}, argument_hidden(), probe(), app.include_router(router, prefix='/hidden'))\n"
+        ));
+        let elements = (0..23)
+            .map(|i| match i {
+                17 => "sequence_hidden()".to_string(),
+                22 => "probe()".to_string(),
+                _ => "0".to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        let pairs = (0..23)
+            .map(|i| {
+                if i == 17 {
+                    format!("{i}: dictionary_hidden(probe())")
+                } else {
+                    format!("{i}: 0")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        text.push_str(&format!(
+            "{indent}values = [{elements}], ({elements}), {{{elements}}}\n{indent}mapping = {{{pairs}, **tail}}\n{indent}target(key=keyword_value(probe()), other=(head(probe()) for item in iterable() if ready()))\n{indent}match subject():\n{indent}    case 0 if guard(probe()):\n{indent}        matched(probe())\n{indent}    case 1: other_case()\n{indent}    case _: last_case()\n"
+        ));
+        for i in 0..23 {
+            text.push_str(&format!("{indent}statement_{i}()\n"));
+        }
+        // Body imports change later decorator/return/bound replay, not defaults.
+        text.push_str(&format!(
+            "{indent}from late import exec as probe\n{indent}probe()\n"
+        ));
+        let raw = match scope {
+            0 => [b"# ordinary \xff\xc0\xaf\n".as_slice(), text.as_bytes()].concat(),
+            1 => format!("\u{feff}# UTF-8 caf\u{e9}\n{text}")
+                .replace('\n', "\r\n")
+                .into_bytes(),
+            _ => [
+                b"# coding: cp1252\r\n# original \xe9\r\n".as_slice(),
+                text.replace('\n', "\r\n").as_bytes(),
+            ]
+            .concat(),
+        };
+        sources.push(source(raw));
+    }
+    // All three must be AcceptedFacts and match IDs, metadata, diagnostics and
+    // unsorted duplicate-preserving replay from ast.parse of the original bytes.
+    assert_byte_oracle_sources(sources);
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires explicitly selected trusted Python 3.12; whole class fields, original-byte facts and raw replay"]
+fn f3c10_class_field_original_byte_facts_match_trusted_helper() {
+    let padding = ["0"; 17].join(",");
+    let chain = |phase: &str| {
+        (0..14).fold("probe()".to_string(), |child, i| {
+            format!("{phase}_{i}({child})")
+        })
+    };
+    let mut sources = Vec::new();
+    for scope in 0..3 {
+        let bound = chain(&format!("class_{scope}_bound"));
+        let base = chain(&format!("class_{scope}_base"));
+        let body = chain(&format!("class_{scope}_body"));
+        let decorator = chain(&format!("class_{scope}_decorator"));
+        let decorators = if scope == 0 {
+            String::new()
+        } else {
+            format!("@api.route('/class-only', tags={decorator})\n@probe()\n")
+        };
+        // One complete bound, arguments (including a modest keyword), and body
+        // each fit 256 independently. Literal padding stays outside the header;
+        // no per-type-parameter fork or wider quota makes this witness fit.
+        let mut text = format!(
+            "from early import eval as probe\n{decorators}class Owner[T: {bound}]({base}, metaclass=class_meta(probe())):\n    {body}\n    target({padding}, class_body_hidden(probe()), app.include_router(router, prefix='/hidden'), 'REDACTION_PAYLOAD_71')\n"
+        );
+        if scope == 2 {
+            // Nested owners exercise independent alias scopes and function
+            // header/decorator replay without making a second deep class body.
+            text.push_str("    @probe()\n    class Nested[U: probe()](nested_base(probe())):\n        from nested import exec as probe\n        probe()\n        @probe()\n        def method[V: probe()](a=probe()) -> probe():\n            from method_body import eval as probe\n            probe()\n    @probe()\n    def sibling(a=probe()) -> probe():\n        from sibling_body import exec as probe\n        probe()\n");
+        }
+        // Bases replay before this import; class decorators and bounds replay
+        // after it, under Owner. Class route decorators emit no route discovery.
+        text.push_str("    from late import exec as probe\n    probe()\nprobe()\n");
+        let raw = match scope {
+            0 => text.into_bytes(),
+            1 => format!("\u{feff}# UTF-8 caf\u{e9}\n{text}")
+                .replace('\n', "\r\n")
+                .into_bytes(),
+            _ => [
+                b"# coding: cp1252\r\n# original \xe9\r\n".as_slice(),
+                text.replace('\n', "\r\n").as_bytes(),
+            ]
+            .concat(),
+        };
+        sources.push(source(raw));
+    }
+    assert_eq!(sources.len(), 3);
+    // ast.parse receives original bytes only. All cases must be AcceptedFacts;
+    // compare complete fact IDs, diagnostics, privacy and raw replay, not syntax
+    // acceptance or resource exclusions. The old visitor-domain pin is untouched.
+    assert_byte_oracle_sources(sources);
+}
+
+#[cfg(unix)]
 pub(super) fn assert_oracle_sources(sources: Vec<Source>) {
     assert_oracle_sources_mode(sources, OracleLanes::TextAndBytes);
 }
@@ -1650,7 +1812,7 @@ json.dump(traces, sys.stdout, ensure_ascii=True)
             71 => (vec![], &[]),
             44 => (vec![], &[]),
             112 => (vec![], &[]),
-            20 => (vec![], &[18]),
+            20 => (vec![], &[]),
             count => panic!("unreviewed positive oracle group: {count}"),
         };
         assert_eq!(outcodec, codec, "byte codec domain membership");

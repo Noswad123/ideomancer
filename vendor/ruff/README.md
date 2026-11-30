@@ -4,9 +4,9 @@ This Git-distributed subset is derived from Ruff tag `0.12.0`, commit
 `87f0feb21a1af67195bebf94d811770393f9f447`. It is not a registry publication,
 submodule, nested Git repository or independent Cargo workspace.
 
-The F3c8 closure contains 65 selected upstream Rust source files from five unpublished
+The F3c10 closure contains 65 selected upstream Rust source files from five unpublished
 crates, plus two original Ideomancer-authored sources, for 67 selected Rust sources
-in a 97-file vendor snapshot (96 inventory records plus `provenance.json`).
+in a 99-file vendor snapshot (98 inventory records plus `provenance.json`).
 Fixtures, snapshots, examples, benches, test resources and the standalone
 `ruff_python_parser/src/parser/tests.rs` are omitted. Mixed production/test files
 remain intact. Adapted manifests disable library tests, doctests, benchmarks and
@@ -16,7 +16,75 @@ not part of a build. No local crate needs a build script or external generated i
 
 ## Maintenance And Integrity
 
-### F3c8 Function-Field Construction
+### F3c10 Class-Field Construction
+
+Schema 13 adds a thirteenth fixed forward layer after the twelve historical layers
+below: class-field construction accounting and closed function/class decorator
+handoff. Its named group is `class_field_construction_experiment`, with exactly
+three paths under `crates/ruff_python_parser/src`: authored `byte.rs`, upstream
+`token_source.rs` and upstream `parser/statement.rs`. Its artifact is
+`patches/class-field-construction-experiment.patch`, including authored evolution.
+
+The exact input is the frozen, uncommitted F3c9 working tree, whose schema-12
+sidecar hash is `51ccd57fc8069454bfa623595a73328e864819150ab0a889911f7f2d45941e74`.
+HEAD `be61383` contains F3c8, not F3c9. Reconstruct F3c9 predecessor bytes by applying
+the frozen twelfth plain-name first-call patch to those Git inputs; statement.rs
+is unchanged since F3c8. A diff directly against HEAD for byte.rs or token_source.rs
+would incorrectly merge the twelfth and thirteenth layers.
+
+Verification reverses the thirteenth patch first and checks each restored F3c9
+input against its independent frozen SHA-256 and byte count. Its mapping records
+`original_bytes`, `original_sha256` and `patched_sha256`; the first two must equal
+the frozen F3c9 record. Only then may the unchanged twelve-layer reversal below run.
+Overlapping plain-name first-call outputs and the function-field statement output
+are historical, not current inventory hashes. All earlier meanings remain frozen,
+including the eighth and eleventh layers' original working-tree predecessors.
+
+All twelve earlier patches, historical mappings, upstream pins and the 65-source
+pristine map stay frozen, including the uncommitted twelfth artifact. The authored
+parser's `local_sources.previous_sha256` still preserves its F2 identity; the
+thirteenth mapping separately records F3c9. This adds one artifact, not a Rust
+source: 67 sources, 65 upstream plus two authored, with 14 modified and 51 unchanged
+upstream sources. Schema 13 admits no arbitrary layer or authored-path expansion.
+The closure is 99 files: 98 inventory records plus the sidecar. Bounds remain
+100 records, 2 MiB per file, 4 MiB total and a 128 KiB sidecar. Provenance integrity
+does not establish runtime behavior or compatibility.
+
+### Historical F3c9 Contract
+
+Schema 12 records twelve fixed forward layers: old AST-only policy, F1 lexer, F2
+parser/AST, F3c1 call-argument accounting, F3c2 parameter accounting, F3c3 decorator
+accounting, F3c4 sequence accounting, F3c5 suite accounting, F3c6 match-case
+accounting, F3c7 dictionary-item accounting, F3c8 function-field accounting, then
+F3c9 join-only plain-name first-call construction accounting. The twelfth named
+group is `plain_name_first_call_construction_experiment`, with exactly three paths
+under `crates/ruff_python_parser/src`: authored `byte.rs`, upstream `token_source.rs`
+and upstream `parser/expression.rs`. Its artifact is
+`patches/plain-name-first-call-construction-experiment.patch`, relative to the
+exact `be61383` F3c8 inputs, including authored source evolution.
+
+After restoring F3c9, verification reverses the twelfth patch and checks each F3c8 input
+against its independent frozen SHA-256 and byte count. Its mapping records
+`original_bytes`, `original_sha256` and `patched_sha256`; the first two must equal
+the frozen F3c8 record. The expression predecessor is unchanged since F3c7. Only
+after restoring all three paths may the unchanged eleven-layer reversal below run.
+Overlapping function-field outputs and the dictionary expression output describe
+historical bytes, not current inventory hashes.
+
+F3c7 and F3c8 were subsequently committed together in `be61383`. That does not
+rebase the eleventh patch: its input remains the frozen F3c7 working tree described
+below. The eighth patch's frozen F3c4 working-tree predecessor also remains intact.
+The authored parser's `local_sources.previous_sha256` still preserves its F2
+identity; the twelfth mapping separately records F3c8. All eleven earlier patches,
+historical mappings, upstream pins and the 65-source pristine map stay frozen.
+
+This adds one artifact, not a Rust source: 67 sources, 65 upstream plus two authored,
+with 14 modified and 51 unchanged upstream sources. Schema 12 permits no arbitrary
+layer or authored-path expansion. Bounds remain 100 records, 2 MiB per file, 4 MiB
+total and a 128 KiB sidecar. Provenance integrity does not establish runtime behavior
+or compatibility; it does not authorize arbitrary construction resets.
+
+### Historical F3c8 Contract
 
 Schema 11 records eleven fixed forward layers: old AST-only policy, F1 lexer, F2
 parser/AST, F3c1 call-argument accounting, F3c2 parameter accounting, F3c3 decorator
@@ -35,7 +103,7 @@ the frozen tenth dictionary-item patch to those Git inputs; statement.rs is
 unchanged since F3c6. A diff directly against HEAD for byte.rs or token_source.rs
 would incorrectly merge the tenth and eleventh layers.
 
-Verification reverses the eleventh patch first and checks every restored F3c7
+After restoring F3c8, verification reverses the eleventh patch and checks every F3c7
 input against its independent frozen SHA-256 and byte count. Its mapping records
 `original_bytes`, `original_sha256` and `patched_sha256`; the first two must equal
 the frozen F3c7 record. Only then may the unchanged ten-layer reversal below run.
@@ -312,11 +380,11 @@ the transitive development fingerprint.
 
 Run `python3.12 -B scripts/check_ruff_vendor.py` from the repository root for
 read-only integrity, path, metadata, manifest and policy checks. The verifier
-anchors the reviewed inventory, pristine hashes, all eleven patches, old-policy
-intermediate outputs, all three F2, F3c1, F3c2, F3c3, F3c4, F3c5, F3c6 and F3c7
+anchors the reviewed inventory, pristine hashes, all thirteen patches, old-policy
+intermediate outputs, all three F2, F3c1, F3c2, F3c3, F3c4, F3c5, F3c6, F3c7, F3c8 and F3c9
 predecessor records and both current authored source hashes in script constants.
-All eleven artifacts are independently pinned.
-Schema 11 keeps layer input/output references separate from the current file inventory
+All thirteen artifacts are independently pinned.
+Schema 13 keeps layer input/output references separate from the current file inventory
 and authored-source metadata. It checks
 the reviewed working snapshot, not GitHub or archive retrieval again. This is a review
 and accidental-tampering guard, not an attacker-controlled-checkout sandbox.

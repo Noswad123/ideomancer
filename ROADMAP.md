@@ -23,7 +23,7 @@ or that a whole application is understood. There are no promised dates.
 | I2 | Read-only facts and validated class-model augmentation | Synthetic integration and a bounded real-source explicit-configuration slice accepted | Preserve immutability, identity checks and provenance; broader framework/runtime interpretation remains separate |
 | I3 | Harden and release the consumable engine | **Next: release and history review** | An approved immutable release works as an upstream or mirrored dependency |
 | P0 | Shared parser backend and native JS/TS Tree-sitter migration | Scoped source/facts, rendered-diagram usefulness and external explicit-configuration boundary accepted; release gates separate | Preserve fact/proof/output contracts; no Node discovery prerequisite; package/consumer checks and supported-platform release validation |
-| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; all bounded F3c8 implementation/delivery gates PASS; production helper retained | [F3c8 ledger](docs/python-analysis.md#f3c8-function-only-fields-and-prospective-decorator-handoff): ordered scopes/pre-phase baselines, conditional proof, schema-11 WORKTREE closure and actual validation/domain/fresh consumer/guarded-cleanup receipts with snapshot limits. Exact resource [18], not a match. Docs frozen for final read-only checks, without rebuilding. Full F3/G4, version policy and G5/G6/cutover remain open; no further families/public/version work authorized |
+| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed** for the admitted normal Python 3.12 Module-AST lane; all bounded F3c10 implementation/delivery gates PASS; production helper retained | [F3c10 ledger](docs/python-analysis.md#f3c10-whole-class-fields-and-closed-declaration-handoff): ordered scopes, conditional proof, schema-13 WORKTREE closure and actual validation/domain/fresh consumer/guarded-cleanup receipts with snapshot limits. Exact empty resource pins in all five old byte groups; finite positive-corpus closure only. Docs frozen for final read-only checks, without rebuilding. Full F3/G4, version policy and G5/G6/cutover remain open; no further families/public/version work authorized |
 | P2 | Rust Tree-sitter backend and language facts | Next parser milestone; Rust analysis not implemented | Model Rust structs, enums, traits, impls, functions and modules honestly; no build scripts or macro execution |
 | I4 | Broader language/model capabilities | Later | Independent use cases justify each extension without weakening the boundary |
 
@@ -38,22 +38,28 @@ Node/Chromium tooling independently of JS/TS discovery.
 
 ### Parser Acceptance
 
-**Current F3c8:** only function whole fields/prospective decorator handoff newly
-authorized, retaining seven families, not class-field/generic-type/comprehension/
-pattern/default-annotation splits. The
-[central F3c8 ledger](docs/python-analysis.md#f3c8-function-only-fields-and-prospective-decorator-handoff)
-owns exact APIs/data flow/proof, schema-11 WORKTREE hashes and actual final bounded
-implementation/delivery **PASS** receipts, including fresh consumer/guarded cleanup
-with snapshot limits. HEAD still F3c6 `bd6d0a4`; F3c8 started
-**dirty with completed uncommitted F3c7**, including untracked tenth patch, now plus
-uncommitted/unstaged F3c8. Byte-facts-10 changes no normal facts-7/frontend-5,
-production static-8 / selected Python >=3.12 helper, API/schema/evidence/default/
-versions. Target absent, follow-up `already_clean`, no Cargo after cleanup;
-no inherited F3c7 consumer/cache PASS. Full preservation
-passed with exact resource [18], not a match. No further families/public/version
-work/cutover or Git writes. **Docs frozen** for main's final read-only Python/source,
-Git and helper checks, without rebuilding.
-This docs editor runs no commands/cleanup.
+**Current F3c10:** whole-class fields and closed function/class decorator handoff
+newly authorized. The [central F3c10 ledger](docs/python-analysis.md#f3c10-whole-class-fields-and-closed-declaration-handoff)
+owns exact APIs/data flow/conditional proof, schema-13 WORKTREE hashes and actual
+final bounded implementation/delivery **PASS** receipts, including fresh consumer/
+guarded cleanup with snapshot limits. HEAD still F3c8 `be61383`;
+F3c10 started **dirty with completed uncommitted F3c9**, including untracked twelfth
+patch, now plus uncommitted/unstaged F3c10. No F3c9 Git commit/clean start.
+Byte-facts-12 changes no normal facts-7/frontend-5, production static-8 / selected
+Python >=3.12 helper, API/schema/evidence/default/versions. Full visitor gate 20 matches /
+zero resources, exact []; finite corpus only, not universal resource equivalence.
+Target absent, follow-up `already_clean`, no Cargo after cleanup; no inherited F3c9
+consumer/cache PASS. No further families/profile/public/version work/cutover or
+Git writes. **Docs frozen** for main's final read-only Python/source, Git and helper
+checks, without rebuilding. This docs editor runs no commands/cleanup.
+
+**Historical F3c9 WORKTREE:** exact completed receipts remain centrally, still
+uncommitted; clean pre-F3c9/absent-target statements are historical only. Preserve
+all working bytes and old/new WORKTREE patch predecessors without rebasing.
+
+**Historical F3c8:** exact completed receipts remain centrally, now committed with
+F3c7 at `be61383`; prior dirty/uncommitted/cache statements are historical only.
+Preserve eighth/eleventh WORKTREE inputs and old hashes, not rebased by that commit.
 
 **Historical F3c7 WORKTREE:** exact completed receipts remain centrally, still
 uncommitted; earlier clean pre-F3c7/absent-target statements are historical only.

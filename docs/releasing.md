@@ -18,28 +18,36 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3c8 experimental source closure — bounded delivery PASS
+### Current F3c10 experimental source closure — bounded delivery PASS
 
-The [central F3c8 ledger](python-analysis.md#f3c8-function-only-fields-and-prospective-decorator-handoff)
-owns exact schema-11 hashes/reversal, ordered APIs/pre-phase baselines, conditional
+The [central F3c10 ledger](python-analysis.md#f3c10-whole-class-fields-and-closed-declaration-handoff)
+owns exact schema-13 hashes/reversal, ordered class/declaration APIs, conditional
 proof and actual final bounded implementation/delivery **PASS** receipts, including
 fresh consumer/guarded cleanup with snapshot limits (`source_snapshot_not_git_commit`,
-not later receipt prose). Reverse
-eleventh to frozen **uncommitted F3c7 WORKTREE**, not HEAD F3c6 `bd6d0a4`, before
-ten old layers; preserve untracked tenth and all old maps/pristine/F2/WORKTREE history.
-F3c8 started **dirty with completed uncommitted F3c7**, now plus uncommitted/unstaged
-F3c8, not a new F3c7 Git commit. Source **283 verified**.
-Target absent, follow-up `already_clean`, no Cargo after cleanup; no inherited
-F3c7 consumer/cache PASS. **Docs frozen** for main's final read-only Python/source,
-Git and helper checks, without rebuilding. The tested snapshot does not attest
-later receipt prose or its changed source hash.
+not later receipt prose or its changed final source hash). Reverse
+thirteenth to frozen **uncommitted F3c9 WORKTREE**, not HEAD F3c8 `be61383`, before
+twelve old layers. Preserve untracked twelfth, all old maps/pristine/F2 and eighth/
+eleventh WORKTREE history; later commits must not rebase thirteenth input either.
+F3c10 started **dirty with completed uncommitted F3c9**, now plus uncommitted/unstaged
+F3c10, no F3c9 Git commit/clean start. Source **287 verified**.
+Target absent, follow-up `already_clean`, no Cargo after cleanup; no inherited F3c9
+consumer/cache PASS. **Docs frozen** for main's final read-only Python/source, Git
+and helper checks, without rebuilding.
 
-Only function fields/prospective decorator handoff newly authorized, not class-field/
-generic-type/comprehension/pattern/default-annotation splits. Byte-facts-10 leaves
-normal facts-7/frontend-5, production static-8 / selected Python >=3.12 helper,
-API/schema/evidence/default/versions unchanged. No further families/public/version
-work, Git writes, release/cutover or dependency/license expansion. This docs slice
-runs no commands/gates/cleanup.
+Only whole-class fields/closed declaration handoff newly authorized, not internal
+type/argument-field splits or generic resets. Byte-facts-12 leaves normal facts-7/
+frontend-5, production static-8 / selected Python >=3.12 helper, API/schema/evidence/
+default/versions unchanged. Full-gate empty resource pins are finite-corpus evidence,
+not full resource equivalence. No further families/public/version work, Git writes,
+release/cutover or dependency/license expansion. Editor runs no commands/gates/cleanup.
+
+**Historical F3c9 WORKTREE:** exact completed consumer/cleanup/snapshot receipts
+remain centrally, still uncommitted; clean pre-F3c9/absent-target statements are
+historical only. Preserve all working bytes/hashes and patch input history.
+
+**Historical F3c8:** exact completed consumer/cleanup/snapshot receipts remain
+centrally, now committed with F3c7 at `be61383`; prior dirty/uncommitted/cache
+statements are historical only. Old snapshot limits and WORKTREE inputs remain intact.
 
 **Historical F3c7 WORKTREE:** exact completed snapshot/consumer/cleanup receipts
 remain centrally, still uncommitted. Preserve all working bytes and eighth/tenth

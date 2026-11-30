@@ -1,0 +1,187 @@
+--- a/crates/ruff_python_parser/src/byte.rs
++++ b/crates/ruff_python_parser/src/byte.rs
+@@ -64 +64 @@
+-    /// Only seven audited whole-sibling families (call arguments, function/lambda
++    /// Only seven audited whole-item families (call arguments, function/lambda
+@@ -70,0 +71,4 @@
++    /// A separate plain-Name first-call scope captures the charged LHS prefix,
++    /// separates only a valid unparenthesized Name from its immediate first call,
++    /// and joins before any later postfix adoption. Grouped, dotted, subscripted,
++    /// recovered-keyword and non-Name soft-keyword callees do not reset.
+@@ -329,0 +334,6 @@
++    pub(crate) fn begin_plain_name_first_call(&self) -> PResult<PlainNameFirstCallConstructionScope> {
++        let mut engine = self.begin_sibling_construction()?;
++        engine.next_sibling_at(self, Some(engine.depth))?;
++        Ok(PlainNameFirstCallConstructionScope { engine, phase: PlainNameFirstCallConstructionPhase::Prospective })
++    }
++
+@@ -568 +578,47 @@
+-// The two fixed-phase function scopes also reuse this unchanged engine.
++#[derive(Debug, PartialEq, Eq)]
++enum PlainNameFirstCallConstructionPhase {
++    Prospective,
++    FirstCall,
++    Finished,
++}
++
++/// Only an original plain Name may separate its first immediate call's construction.
++#[derive(Debug)]
++pub(crate) struct PlainNameFirstCallConstructionScope {
++    engine: SiblingConstructionScope,
++    phase: PlainNameFirstCallConstructionPhase,
++}
++
++impl PlainNameFirstCallConstructionScope {
++    pub(crate) fn begin_first_call(&mut self, budget: &ParserBudget) -> PResult<()> {
++        budget.update(|_, _| {
++            if self.phase != PlainNameFirstCallConstructionPhase::Prospective { return None; }
++            Some(())
++        })?;
++        self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
++        self.phase = PlainNameFirstCallConstructionPhase::FirstCall;
++        Ok(())
++    }
++
++    pub(crate) fn finish_without_call(&mut self, budget: &ParserBudget) -> PResult<()> {
++        budget.update(|_, _| {
++            if self.phase != PlainNameFirstCallConstructionPhase::Prospective { return None; }
++            Some(())
++        })?;
++        self.engine.finish(budget)?;
++        self.phase = PlainNameFirstCallConstructionPhase::Finished;
++        Ok(())
++    }
++
++    pub(crate) fn finish_first_call(&mut self, budget: &ParserBudget) -> PResult<()> {
++        budget.update(|_, _| {
++            if self.phase != PlainNameFirstCallConstructionPhase::FirstCall { return None; }
++            Some(())
++        })?;
++        self.engine.finish_at(budget, self.engine.depth.checked_add(2))?;
++        self.phase = PlainNameFirstCallConstructionPhase::Finished;
++        Ok(())
++    }
++}
++
++// The fixed-phase function and plain-Name first-call scopes also reuse this engine.
+@@ -606,0 +663,4 @@
++        self.finish_at(budget, Some(self.depth))
++    }
++
++    fn finish_at(&mut self, budget: &ParserBudget, expected_depth: Option<usize>) -> PResult<()> {
+@@ -609 +669 @@
+-            if !owned || state.sibling_scope_top != self.id || state.depth != self.depth {
++            if !owned || state.sibling_scope_top != self.id || expected_depth != Some(state.depth) {
+--- a/crates/ruff_python_parser/src/token_source.rs
++++ b/crates/ruff_python_parser/src/token_source.rs
+@@ -4 +4 @@
+-use crate::byte::{DecoratedFunctionHandoffScope, FunctionFieldConstructionScope};
++use crate::byte::{DecoratedFunctionHandoffScope, FunctionFieldConstructionScope, PlainNameFirstCallConstructionScope};
+@@ -748,0 +749,52 @@
++    pub(crate) fn begin_plain_name_first_call(&mut self) -> PResult<Option<PlainNameFirstCallConstructionScope>> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.begin_plain_name_first_call() {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    pub(crate) fn plain_name_begin_first_call(&mut self, scope: &mut PlainNameFirstCallConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.begin_first_call(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn plain_name_finish_without_call(&mut self, scope: &mut PlainNameFirstCallConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.finish_without_call(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn plain_name_finish_first_call(&mut self, scope: &mut PlainNameFirstCallConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.finish_first_call(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
+--- a/crates/ruff_python_parser/src/parser/expression.rs
++++ b/crates/ruff_python_parser/src/parser/expression.rs
+@@ -14,0 +15 @@
++use crate::byte::PlainNameFirstCallConstructionScope;
+@@ -351,0 +353,4 @@
++        if token == TokenKind::Name {
++            return self.parse_plain_name_lhs_expression(start);
++        }
++
+@@ -355 +360,30 @@
+-            expr: self.parse_postfix_expression(lhs.expr, start)?,
++            expr: self.parse_postfix_expression(lhs.expr, start, None)?,
++            is_parenthesized: lhs.is_parenthesized,
++        })
++    }
++
++    // Keep the owned scope out of the recursive non-Name/parenthesis stack frame.
++    #[inline(never)]
++    fn parse_plain_name_lhs_expression(&mut self, start: TextSize) -> PResult<ParsedExpr> {
++        // The existing LHS entry pays for the shared Call root and fixed Name
++        // within the conditional four-wrappers allowance, before capturing B.
++        let mut construction_scope = self.tokens.begin_plain_name_first_call()?;
++        let lhs = self.parse_atom()?;
++        let first_call = !lhs.is_parenthesized
++            && matches!(&lhs.expr, Expr::Name(name) if !name.id.is_empty() && name.ctx != ExprContext::Invalid)
++            && self.at(TokenKind::Lpar);
++
++        if let Some(scope) = &mut construction_scope {
++            if first_call {
++                self.tokens.plain_name_begin_first_call(scope)?;
++            } else {
++                self.tokens.plain_name_finish_without_call(scope)?;
++            }
++        }
++
++        Ok(ParsedExpr {
++            expr: self.parse_postfix_expression(
++                lhs.expr,
++                start,
++                if first_call { construction_scope.as_mut() } else { None },
++            )?,
+@@ -685 +719,6 @@
+-    pub(super) fn parse_postfix_expression(&mut self, mut lhs: Expr, start: TextSize) -> PResult<Expr> {
++    fn parse_postfix_expression(
++        &mut self,
++        mut lhs: Expr,
++        start: TextSize,
++        mut first_call_scope: Option<&mut PlainNameFirstCallConstructionScope>,
++    ) -> PResult<Expr> {
+@@ -702,0 +742,5 @@
++            // Only the immediate first call receives a scope. Join at D + 2
++            // before checking or precharging any later adopting suffix.
++            if let Some(scope) = first_call_scope.take() {
++                self.tokens.plain_name_finish_first_call(scope)?;
++            }

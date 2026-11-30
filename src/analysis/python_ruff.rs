@@ -42,6 +42,12 @@ mod byte_dictionary_tests;
 
 #[cfg(test)]
 mod byte_function_field_tests;
+
+#[cfg(test)]
+mod byte_plain_name_call_tests;
+
+#[cfg(test)]
+mod byte_class_field_tests;
 pub(super) use facts::CandidateReport;
 
 pub(super) fn extract_fact_candidates(

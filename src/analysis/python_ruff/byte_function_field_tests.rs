@@ -223,13 +223,40 @@ fn f3c8_single_decorator_real_depth_fails_before_any_handoff() {
 }
 
 #[test]
-fn f3c8_class_decorator_and_base_still_accumulate_on_original_path() {
-    let deep = format!("leaf{}", ".a".repeat(140));
+fn f3c10_class_decorator_and_base_keep_independent_maxima_and_parent_join() {
+    // Preserve the original overlarge-field rejection: it must fail before a
+    // later class handoff could help, regardless of field independence.
+    let overlarge = format!("leaf{}", ".a".repeat(140));
     resource(
+        &format!("@{overlarge}\nclass C({overlarge}):pass\n"),
+        ByteParseLimits::default(),
+    );
+    // Each field must first fit independently before testing max composition.
+    let deep = format!("leaf{}", ".a".repeat(48));
+    let peak = [
+        format!("@{deep}\nclass C(leaf):pass\n"),
+        format!("@leaf\nclass C({deep}):pass\n"),
+    ]
+    .iter()
+    .map(|source| accepted(source, ByteParseLimits::default()).construction_entries_peak)
+    .max()
+    .unwrap();
+    let both = accepted(
         &format!("@{deep}\nclass C({deep}):pass\n"),
         ByteParseLimits::default(),
     );
-    // A nested function can use its own fields without optimizing class fields.
+    assert_eq!(both.construction_entries_peak, peak);
+    // The completed declaration must rejoin before its parent's continuation.
+    let make = |first: &str, later: &str| {
+        format!("if ready:\n    @{first}\n    class C({first}):pass\nelse:\n    with manager({later}):pass\n")
+    };
+    let later = format!("leaf{}", ".a".repeat(24));
+    let parent = retained(&make(&later, &later), &make("leaf", "leaf"));
+    for source in [make(&later, "leaf"), make("leaf", &later)] {
+        let control = accepted(&source, ByteParseLimits::default());
+        assert!(parent.construction_entries_peak > control.construction_entries_peak);
+    }
+    // Nested functions keep their existing independent whole fields.
     accepted(
         &format!("class C(base):\n{}", indent(&function("", [&calls(8); 4]))),
         ByteParseLimits::default(),
@@ -237,19 +264,19 @@ fn f3c8_class_decorator_and_base_still_accumulate_on_original_path() {
 }
 
 #[test]
-fn f3c8_known_class_has_no_prospective_function_reset_at_reduced_limit() {
+fn f3c10_confirmed_class_handoff_fits_independent_max_at_reduced_limit() {
     let deep = format!("leaf{}", ".a".repeat(24));
     let make = |decorator: &str, base: &str| format!("@{decorator}\nclass C({base}):pass\n");
     let controls = [make(&deep, "leaf"), make("leaf", &deep)];
     let function_control = format!("@{deep}\ndef f(a={deep}):pass\n");
     let function_peak =
         accepted(&function_control, ByteParseLimits::default()).construction_entries_peak;
-    let peak = controls
+    let class_peak = controls
         .iter()
         .map(|source| accepted(source, ByteParseLimits::default()).construction_entries_peak)
         .max()
-        .unwrap()
-        .max(function_peak);
+        .unwrap();
+    let peak = class_peak.max(function_peak);
     let limits = ByteParseLimits {
         parser_depth: peak,
         ..ByteParseLimits::default()
@@ -258,9 +285,36 @@ fn f3c8_known_class_has_no_prospective_function_reset_at_reduced_limit() {
         accepted(&source, limits);
     }
     accepted(&function_control, limits);
-    let both = accepted(&make(&deep, &deep), ByteParseLimits::default());
+    let both = accepted(&make(&deep, &deep), limits);
+    assert_eq!(both.construction_entries_peak, class_peak);
+    retained(&make(&deep, "leaf"), &make("leaf", "leaf"));
+    retained(&make("leaf", &deep), &make("leaf", "leaf"));
+    // Neither the class field join nor the outer decorator join erases the
+    // maximum before the enclosing compound statement parses its else branch.
+    let parent = |decorator: &str, base: &str, later: &str| {
+        format!(
+            "if ready:\n{}else:\n    with manager({later}):pass\n",
+            indent(&make(decorator, base))
+        )
+    };
+    let controls = [parent(&deep, &deep, "leaf"), parent("leaf", "leaf", &deep)];
+    let peak = controls
+        .iter()
+        .map(|source| accepted(source, ByteParseLimits::default()).construction_entries_peak)
+        .max()
+        .unwrap();
+    let both = retained(
+        &parent(&deep, &deep, &deep),
+        &parent("leaf", "leaf", "leaf"),
+    );
     assert!(both.construction_entries_peak > peak);
-    resource(&make(&deep, &deep), limits);
+    resource(
+        &parent(&deep, &deep, &deep),
+        ByteParseLimits {
+            parser_depth: peak,
+            ..ByteParseLimits::default()
+        },
+    );
 }
 
 #[test]

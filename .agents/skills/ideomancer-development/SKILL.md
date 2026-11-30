@@ -95,18 +95,18 @@ guidance for coding agents, not an interpretation prompt for analyzed applicatio
 - Vendored Ruff changes: run `python3.12 -B scripts/check_ruff_vendor.py`; review
   immutable pin, checker anchors, provenance, patch reversal, manifests and notices
   together. Never use `cargo fmt --all`: recursive formatting touches path dependencies.
-    Current F3c8 uses schema 11: reverse eleventh function-field patch to frozen
-    uncommitted F3c7 WORKTREE hashes/bytes first, not HEAD F3c6 `bd6d0a4`, then ten
-    old layers. Preserve ten patches/maps (including untracked tenth), 65 pristine
-    anchors, F2 authored history and eighth WORKTREE history. See central F3c8
-    ledger for ordered APIs/pre-phase baselines/conditional proof, hashes and actual
+    Current F3c10 uses schema 13: reverse thirteenth class-field patch to frozen
+    uncommitted F3c9 WORKTREE hashes/bytes first, not HEAD F3c8 `be61383`, then twelve
+    old layers. Preserve all old patches/maps (including untracked twelfth), 65
+    pristine anchors, F2 authored history and eighth/eleventh WORKTREE histories.
+    See central F3c10 ledger for ordered APIs/conditional proof, hashes and actual
     final bounded implementation/delivery PASS receipts, including verified
-    283-path source closure and fresh consumer/guarded cleanup with snapshot limits.
+    287-path source closure and fresh consumer/guarded cleanup with snapshot limits.
     Docs frozen for main's final read-only Python/source, Git and helper checks,
     without rebuilding. Target absent, follow-up `already_clean`, no Cargo afterward;
-    no inherited F3c7 consumer/cache PASS.
-    F3c8 started dirty with completed uncommitted F3c7, not a new Git commit;
-    preserve all its working bytes and exact historical receipts.
+    no inherited F3c9 consumer/cache PASS.
+    F3c10 started dirty with completed uncommitted F3c9, not a Git commit; preserve
+    all working bytes/receipts and the new thirteenth WORKTREE predecessor history.
     Historical completed, uncommitted F3c4 WORKTREE receipts follow; their policy,
     authorization and cache state do not validate F3c5 or attest a Git commit.
     At F3c4, schema 7: reverse the seventh sequence-construction delta to
@@ -190,21 +190,30 @@ evidence, CLI and default are unchanged. The same five local crates, dependency
 pins and Git delivery with `publish = false` remain; F1 extends the reviewed
 vendor patch closure. No public migration is approved.
 
-**Current F3c8: function-only fields/prospective decorator handoff.** The
-[central F3c8 ledger](../../../../docs/python-analysis.md#f3c8-function-only-fields-and-prospective-decorator-handoff)
-owns ordered APIs/pre-phase baselines, conditional proof, schema-11 WORKTREE hashes,
-actual final bounded implementation/delivery **PASS** receipts, including fresh
-consumer/guarded cleanup with snapshot limits. HEAD still F3c6
-`bd6d0a4`; F3c8 started **dirty with completed uncommitted F3c7**, including untracked
-tenth patch, now plus uncommitted/unstaged F3c8. No F3c7 Git commit/clean F3c8 start.
-Byte-facts-10 leaves normal facts-7/frontend-5, production static-8 / selected
-Python >=3.12 helper, API/schema/evidence/default/versions unchanged. Full preservation
-passed with exact resource [18], not a match. Target absent, follow-up `already_clean`,
-no Cargo after cleanup; no inherited F3c7 consumer/cache PASS.
-No class-field/generic-type/comprehension/pattern/default-annotation split, further
-families/public/version work, Git writes or full F3/G4 cutover. **Docs frozen** for
-main's final read-only Python/source, Git and helper checks, without rebuilding.
-This docs-only slice runs no commands/gates/cleanup.
+**Current F3c10: whole-class fields/closed declaration decorator handoff.** The
+[central F3c10 ledger](../../../../docs/python-analysis.md#f3c10-whole-class-fields-and-closed-declaration-handoff)
+owns ordered APIs/data flow, conditional proof, schema-13 WORKTREE hashes and actual
+final bounded implementation/delivery **PASS** receipts, including fresh consumer/
+guarded cleanup with snapshot limits. HEAD still F3c8 `be61383`;
+F3c10 started **dirty with completed uncommitted F3c9**, including untracked twelfth
+patch, now plus uncommitted/unstaged F3c10. No F3c9 Git commit/clean start.
+Byte-facts-12 leaves normal facts-7/frontend-5, production static-8 / selected
+Python >=3.12 helper, API/schema/evidence/default/versions unchanged. Full visitor gate
+20 matches / zero resources, pin []; finite corpus only, not universal equivalence.
+Target absent, follow-up `already_clean`, no Cargo after cleanup; no inherited F3c9
+consumer/cache PASS. No internal type/argument-field
+splits/generic resets, further families/public/version work, Git writes or full
+F3/G4 cutover. **Docs frozen** for main's final read-only Python/source, Git and
+helper checks, without rebuilding.
+This docs editor runs no gates/cleanup.
+
+**Historical F3c9 WORKTREE:** exact completed receipts remain centrally, still
+uncommitted. Earlier clean pre-F3c9/absent-target statements are historical only;
+preserve all working bytes/hashes and WORKTREE patch input history without rebasing.
+
+**Historical F3c8:** exact completed receipts remain centrally, now committed with
+F3c7 at `be61383`; prior dirty/uncommitted/cache statements are historical only.
+Preserve old hashes and eighth/eleventh WORKTREE predecessor history without rebasing.
 
 **Historical F3c7 WORKTREE:** exact completed receipts remain centrally, still
 uncommitted. Preserve all working bytes/old patch history; earlier clean pre-F3c7/

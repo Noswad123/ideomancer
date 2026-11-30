@@ -1,0 +1,282 @@
+--- a/crates/ruff_python_parser/src/byte.rs
++++ b/crates/ruff_python_parser/src/byte.rs
+@@ -69,2 +69,3 @@
+-    /// Fixed-phase function-only scopes also separate whole declaration fields
+-    /// and prospectively captured decorators; classes and recovery do not reset.
++    /// Fixed-phase function and class scopes also separate whole declaration fields
++    /// and prospectively captured decorators once the declaration kind is known;
++    /// invalid decorator recovery only joins conservatively, without resetting.
+@@ -75 +76,3 @@
+-    /// Other regions accumulate per top-level statement, including non-function headers,
++    /// These seven whole-item families, Name-call scope and function/class fields
++    /// are ten conceptual families; type-parameter internal width is not separated.
++    /// Other regions accumulate per top-level statement, including other headers,
+@@ -322 +325 @@
+-    pub(crate) fn begin_decorated_function_handoff(&self) -> PResult<DecoratedFunctionHandoffScope> {
++    pub(crate) fn begin_decorated_declaration_handoff(&self) -> PResult<DecoratedDeclarationHandoffScope> {
+@@ -325 +328 @@
+-        Ok(DecoratedFunctionHandoffScope { engine, phase: DecoratedFunctionHandoffPhase::Decorators })
++        Ok(DecoratedDeclarationHandoffScope { engine, phase: DecoratedDeclarationHandoffPhase::Decorators })
+@@ -331,0 +335,6 @@
++    }
++
++    pub(crate) fn begin_class_field_construction(&self) -> PResult<ClassFieldConstructionScope> {
++        let mut engine = self.begin_sibling_construction()?;
++        engine.next_sibling_at(self, Some(engine.depth))?;
++        Ok(ClassFieldConstructionScope { engine, phase: ClassFieldConstructionPhase::Header })
+@@ -484 +493 @@
+-enum DecoratedFunctionHandoffPhase {
++enum DecoratedDeclarationHandoffPhase {
+@@ -486,0 +496 @@
++    ClassRemainder,
+@@ -490,4 +500,4 @@
+-/// Captures the enclosing prefix before the declaration kind is known. Classes
+-/// and recovery only join; a verified function alone may restart from that prefix.
+-#[derive(Debug)]
+-pub(crate) struct DecoratedFunctionHandoffScope {
++/// Captures the enclosing prefix before the declaration kind is known. Only a
++/// verified function or class may restart from it; invalid recovery only joins.
++#[derive(Debug)]
++pub(crate) struct DecoratedDeclarationHandoffScope {
+@@ -495,4 +505,4 @@
+-    phase: DecoratedFunctionHandoffPhase,
+-}
+-
+-impl DecoratedFunctionHandoffScope {
++    phase: DecoratedDeclarationHandoffPhase,
++}
++
++impl DecoratedDeclarationHandoffScope {
+@@ -501 +511 @@
+-            if self.phase != DecoratedFunctionHandoffPhase::Decorators { return None; }
++            if self.phase != DecoratedDeclarationHandoffPhase::Decorators { return None; }
+@@ -505,7 +515,17 @@
+-        self.phase = DecoratedFunctionHandoffPhase::FunctionRemainder;
+-        Ok(())
+-    }
+-
+-    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
+-        budget.update(|_, _| {
+-            if self.phase == DecoratedFunctionHandoffPhase::Finished { return None; }
++        self.phase = DecoratedDeclarationHandoffPhase::FunctionRemainder;
++        Ok(())
++    }
++
++    pub(crate) fn transition_to_class(&mut self, budget: &ParserBudget) -> PResult<()> {
++        budget.update(|_, _| {
++            if self.phase != DecoratedDeclarationHandoffPhase::Decorators { return None; }
++            Some(())
++        })?;
++        self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
++        self.phase = DecoratedDeclarationHandoffPhase::ClassRemainder;
++        Ok(())
++    }
++
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++        budget.update(|_, _| {
++            if self.phase == DecoratedDeclarationHandoffPhase::Finished { return None; }
+@@ -515 +535 @@
+-        self.phase = DecoratedFunctionHandoffPhase::Finished;
++        self.phase = DecoratedDeclarationHandoffPhase::Finished;
+@@ -578,0 +599,47 @@
++enum ClassFieldConstructionPhase {
++    Header,
++    Arguments,
++    Body,
++    Finished,
++}
++
++/// Whole class fields share the charged entry prefix, never partial children.
++#[derive(Debug)]
++pub(crate) struct ClassFieldConstructionScope {
++    engine: SiblingConstructionScope,
++    phase: ClassFieldConstructionPhase,
++}
++
++impl ClassFieldConstructionScope {
++    pub(crate) fn begin_arguments(&mut self, budget: &ParserBudget) -> PResult<()> {
++        budget.update(|_, _| {
++            if self.phase != ClassFieldConstructionPhase::Header { return None; }
++            Some(())
++        })?;
++        self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
++        self.phase = ClassFieldConstructionPhase::Arguments;
++        Ok(())
++    }
++
++    pub(crate) fn begin_body(&mut self, budget: &ParserBudget) -> PResult<()> {
++        budget.update(|_, _| {
++            if self.phase != ClassFieldConstructionPhase::Arguments { return None; }
++            Some(())
++        })?;
++        self.engine.next_sibling_at(budget, Some(self.engine.depth))?;
++        self.phase = ClassFieldConstructionPhase::Body;
++        Ok(())
++    }
++
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++        budget.update(|_, _| {
++            if self.phase != ClassFieldConstructionPhase::Body { return None; }
++            Some(())
++        })?;
++        self.engine.finish(budget)?;
++        self.phase = ClassFieldConstructionPhase::Finished;
++        Ok(())
++    }
++}
++
++#[derive(Debug, PartialEq, Eq)]
+@@ -624 +691 @@
+-// The fixed-phase function and plain-Name first-call scopes also reuse this engine.
++// The fixed-phase declaration and plain-Name first-call scopes also reuse this engine.
+--- a/crates/ruff_python_parser/src/token_source.rs
++++ b/crates/ruff_python_parser/src/token_source.rs
+@@ -4 +4 @@
+-use crate::byte::{DecoratedFunctionHandoffScope, FunctionFieldConstructionScope, PlainNameFirstCallConstructionScope};
++use crate::byte::{ClassFieldConstructionScope, DecoratedDeclarationHandoffScope, FunctionFieldConstructionScope, PlainNameFirstCallConstructionScope};
+@@ -645,14 +645,14 @@
+-    pub(crate) fn begin_decorated_function_handoff(&mut self) -> PResult<Option<DecoratedFunctionHandoffScope>> {
+-        match &mut self.bank {
+-            TokenSourceBank::Legacy { .. } => Ok(None),
+-            TokenSourceBank::Bytes { lexer, budget, .. } => {
+-                lexer.parser_work(0)?;
+-                match budget.begin_decorated_function_handoff() {
+-                    Ok(scope) => Ok(Some(scope)),
+-                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
+-                }
+-            }
+-        }
+-    }
+-
+-    pub(crate) fn transition_to_function(&mut self, scope: &mut DecoratedFunctionHandoffScope) -> PResult<()> {
++    pub(crate) fn begin_decorated_declaration_handoff(&mut self) -> PResult<Option<DecoratedDeclarationHandoffScope>> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.begin_decorated_declaration_handoff() {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    pub(crate) fn transition_to_function(&mut self, scope: &mut DecoratedDeclarationHandoffScope) -> PResult<()> {
+@@ -671 +671,14 @@
+-    pub(crate) fn finish_decorated_function_handoff(&mut self, scope: &mut DecoratedFunctionHandoffScope) -> PResult<()> {
++    pub(crate) fn transition_to_class(&mut self, scope: &mut DecoratedDeclarationHandoffScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.transition_to_class(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn finish_decorated_declaration_handoff(&mut self, scope: &mut DecoratedDeclarationHandoffScope) -> PResult<()> {
+@@ -736,0 +750,52 @@
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.finish(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn begin_class_field_construction(&mut self) -> PResult<Option<ClassFieldConstructionScope>> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.begin_class_field_construction() {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.parser_resource_limit().map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    pub(crate) fn begin_class_arguments(&mut self, scope: &mut ClassFieldConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.begin_arguments(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn begin_class_body(&mut self, scope: &mut ClassFieldConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.begin_body(budget).is_err() {
++                    return lexer.parser_resource_limit().map_err(Into::into);
++                }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn finish_class_field_construction(&mut self, scope: &mut ClassFieldConstructionScope) -> PResult<()> {
+--- a/crates/ruff_python_parser/src/parser/statement.rs
++++ b/crates/ruff_python_parser/src/parser/statement.rs
+@@ -2130,0 +2131,4 @@
++        // Capture B_C at C after the original class guard. The statement guard
++        // pays StmtClassDef on saved decorator paths; this guard need not fund it.
++        // Header type parameters, whole Arguments and the entire body stay intact.
++        let mut field_scope = self.tokens.begin_class_field_construction()?;
+@@ -2162,0 +2167,3 @@
++        if let Some(scope) = &mut field_scope {
++            self.tokens.begin_class_arguments(scope)?;
++        }
+@@ -2168,0 +2176,3 @@
++        if let Some(scope) = &mut field_scope {
++            self.tokens.begin_class_body(scope)?;
++        }
+@@ -2176,0 +2187,3 @@
++        if let Some(scope) = &mut field_scope {
++            self.tokens.finish_class_field_construction(scope)?;
++        }
+@@ -2903,3 +2916,3 @@
+-        // class/recovery only join, preserving all decorator charges. On functions,
+-        // parse_statement pays StmtFunctionDef and this entry pays Decorator even
+-        // on saved paths; the function guard need not pay the decorator path.
++        // only known functions/classes may transition; invalid recovery only joins.
++        // parse_statement pays StmtFunctionDef/StmtClassDef and this entry pays
++        // Decorator even on saved paths; declaration guards need not pay that path.
+@@ -2908 +2921 @@
+-        let mut handoff_scope = self.tokens.begin_decorated_function_handoff()?;
++        let mut handoff_scope = self.tokens.begin_decorated_declaration_handoff()?;
+@@ -3050 +3063 @@
+-                    self.tokens.finish_decorated_function_handoff(scope)?;
++                    self.tokens.finish_decorated_declaration_handoff(scope)?;
+@@ -3056 +3069 @@
+-                    self.tokens.finish_decorated_function_handoff(scope)?;
++                    self.tokens.transition_to_class(scope)?;
+@@ -3058 +3071,5 @@
+-                Stmt::ClassDef(self.parse_class_definition(decorators, start)?)
++                let class = self.parse_class_definition(decorators, start)?;
++                if let Some(scope) = &mut handoff_scope {
++                    self.tokens.finish_decorated_declaration_handoff(scope)?;
++                }
++                Stmt::ClassDef(class)
+@@ -3067 +3084 @@
+-                    self.tokens.finish_decorated_function_handoff(scope)?;
++                    self.tokens.finish_decorated_declaration_handoff(scope)?;
+@@ -3085 +3102 @@
+-                    self.tokens.finish_decorated_function_handoff(scope)?;
++                    self.tokens.finish_decorated_declaration_handoff(scope)?;
