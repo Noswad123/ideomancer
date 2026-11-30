@@ -95,7 +95,14 @@ guidance for coding agents, not an interpretation prompt for analyzed applicatio
 - Vendored Ruff changes: run `python3.12 -B scripts/check_ruff_vendor.py`; review
   immutable pin, checker anchors, provenance, patch reversal, manifests and notices
   together. Never use `cargo fmt --all`: recursive formatting touches path dependencies.
-    Current F3d4 is root-only, closed pass-attached TYPE_IGNORE; byte-facts-16,
+    Current F3d5: standalone SP/TAB-prefix extension, byte-facts-17; see central
+    D5 ledger for final bounded implementation/delivery PASS, including fresh consumer/
+    guarded cleanup with snapshot limits. Target absent, follow-up already_clean,
+    no Cargo after cleanup. Docs frozen for final read-only source/vendor/Git/helper
+    checks, without rebuilding. No commands or
+    cleanup in this docs-only edit. Historical D4 below is now committed at
+    Git-observed HEAD 411c448 (f3 d4); preserve receipts/hashes/WORKTREE inputs.
+    At F3d4, root-only, closed pass-attached TYPE_IGNORE; byte-facts-16,
     schema 13 unchanged, no patch 14/vendor/parser/limit/source-API expansion.
     Central F3d4 ledger owns final implementation/delivery PASS: Rust/API, 200 explicit
     gates, lint, source 297 and unchanged vendor checker. Historical 501 Python /
@@ -201,7 +208,21 @@ evidence, CLI and default are unchanged. The same five local crates, dependency
 pins and Git delivery with `publish = false` remain; F1 extends the reviewed
 vendor patch closure. No public migration is approved.
 
-**Current F3d4: closed pass-attached TYPE_IGNORE certificate.** User “continue”
+**Current F3d5:** existing standalone ignore inspector gains SP/TAB-only prefix.
+[D5 ledger](../../../../docs/python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix)
+owns proof/accounting caveat and final bounded implementation/delivery PASS: 504 ordinary
+Ruff / all 200 explicit gates, API/lint/source/vendor; not a full library-suite run.
+Fresh consumer/guarded cleanup PASS with snapshot limits centrally; target absent,
+follow-up `already_clean`, no Cargo after cleanup; no owned artifacts retained.
+Docs frozen for main's final read-only source/vendor/Git/helper checks, without rebuilding.
+Git-observed HEAD `411c448` (`f3 d4`) contains completed D4; initially clean,
+D5 unstaged/uncommitted. Byte-facts-17; no new source paths or
+production/public/schema/default/version change, no broader approval.
+Editor runs no commands/cleanup.
+
+**Historical D4, now committed at `411c448`:** following receipts/status are D4
+only, not D5 validation; preserve old hashes and WORKTREE inputs.
+**At F3d4: closed pass-attached TYPE_IGNORE certificate.** User “continue”
 authorizes this family only. The [central ledger](../../../../docs/python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate)
 owns independent API/predicate/proof, cumulative metering and final bounded
 **implementation/delivery PASS**: 1,089 Rust / 206 ignored, 18 adapter / 8 engine, 200 explicit

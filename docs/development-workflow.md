@@ -74,7 +74,19 @@ Never use `cargo fmt --all`, which recursively touches local path dependencies.
 Scope Clippy to product code with `--all-targets --no-deps -- -D warnings`.
 The preserved Ruff sources are verified by hash and patch provenance instead of
 product formatting/Clippy policy; upstream compiler warnings remain visible.
-Current **F3d4** is root-only, independent closed pass-attached TYPE_IGNORE.
+Current **F3d5** is root-only standalone SP/TAB-prefix coverage; byte-facts-17.
+[D5 ledger](python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix):
+Final bounded implementation/delivery PASS: 504 ordinary Ruff / all 200 explicit gates,
+26 API, lint/source/vendor. Full-project library suite not run; unchanged 501 script /
+249 vendor-script tests not rerun. Fresh consumer/guarded cleanup PASS with snapshot
+limits centrally; target absent, follow-up `already_clean`, no Cargo after cleanup.
+Docs frozen for main's final read-only source/vendor/Git/helper checks, without
+rebuilding; no new broader/public/production approval. Editor runs no gates.
+
+**Historical D4, now committed at Git-observed HEAD `411c448` (`f3 d4`):**
+following receipts/status are D4 only; preserve hashes/WORKTREE inputs. Initially
+clean before new unstaged/uncommitted D5. No historical delivery PASS inherited.
+At **F3d4**, root-only, independent closed pass-attached TYPE_IGNORE.
 The [central ledger](python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate)
 records final bounded **implementation/delivery PASS**: 1,089 Rust / 206 ignored, 18 adapter
 / 8 engine, 200 explicit gates, first actual fmt/Clippy and source/vendor checks.

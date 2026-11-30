@@ -6,7 +6,19 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current F3d4: closed pass-attached TYPE_IGNORE certificate.** User “continue”
+**Current F3d5:** direct standalone SP/TAB-prefix extension; byte-facts-17.
+[D5 ledger](python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix)
+owns blankline-before-indentation and unchanged cookie-ban proof, accounting caveat
+and final bounded implementation/delivery PASS, including fresh consumer/guarded
+cleanup with snapshot limits. Target absent, follow-up `already_clean`, no Cargo
+after cleanup. Docs frozen for main's final read-only source/vendor/Git/helper
+checks, without rebuilding.
+Git-observed HEAD `411c448` (`f3 d4`) contains completed D4; initially clean,
+D5 unstaged/uncommitted. No production/public/version/cutover approval.
+
+**Historical D4, now committed at `411c448`:** following receipts/status are D4
+only, not D5; preserve old hashes and WORKTREE inputs.
+**At F3d4: closed pass-attached TYPE_IGNORE certificate.** User “continue”
 authorizes this family only. The [central ledger](python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate)
 owns its independent predicate, pinned simple_stmt/deferred-module-decode proof,
 metering and final bounded **implementation/delivery PASS** receipts: Rust/API,

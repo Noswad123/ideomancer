@@ -18,7 +18,24 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3d4 experimental source closure — bounded delivery PASS
+### Current F3d5 experimental source closure — bounded delivery PASS
+
+[D5 ledger](python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix):
+Final bounded implementation/delivery PASS: Ruff/API/oracles, lint/source/vendor and
+fresh consumer/guarded cleanup. Tested SOURCE snapshot
+`39dd50fd060598e35b25188cf38a6decdd54346ef752f14e2214dea8341482d8`
+is not a Git commit or later receipt-prose attestation; exact receipts centrally.
+Target absent, follow-up `already_clean`, no Cargo after cleanup; no owned artifacts
+retained. Docs frozen for main's final read-only source/vendor/Git/helper checks,
+without rebuilding. No new sources: 297 paths, schema 13 unchanged,
+no patch 14. Git-observed HEAD `411c448` (`f3 d4`) contains
+completed D4; initially clean, D5 unstaged/uncommitted. No release or new
+broader/public/production approval.
+
+### Historical F3d4 experimental source closure — bounded delivery PASS
+
+Now committed at `411c448`; following receipts/status are D4 only, not D5 delivery.
+Preserve old snapshot hashes and WORKTREE inputs without rebasing.
 
 The [central ledger](python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate)
 owns the closed pass-attached certificate and final bounded **implementation/delivery PASS**

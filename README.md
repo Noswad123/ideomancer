@@ -178,7 +178,18 @@ modes/constructors; the AST-only predicate adds class-first and later-sequence
 child admission, not singleton-first admission. The independent
 missing-separator controls pass in both modes/constructors, not by weakening tests.
 
-**Current F3d4: closed pass-attached TYPE_IGNORE certificate.** The
+**Current F3d5: standalone TYPE_IGNORE SP/TAB-prefix extension.** The
+[D5 ledger](docs/python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix)
+records final bounded implementation/delivery PASS: 504 ordinary Ruff / all 200
+explicit gates, API/lint/source/vendor and fresh consumer/guarded cleanup with
+snapshot limits. Target absent, follow-up `already_clean`, no Cargo after cleanup.
+Docs frozen for main's final read-only source/vendor/Git/helper checks, without rebuilding.
+Git-observed HEAD `411c448` (`f3 d4`) contains completed D4; initially clean,
+D5 unstaged/uncommitted. Byte-facts-17; production/public/default unchanged; no broader approval.
+
+**Historical D4, now committed at `411c448`:** following receipts/status are D4
+only, not D5 validation. Preserve old hashes and WORKTREE inputs.
+**At F3d4: closed pass-attached TYPE_IGNORE certificate.** The
 [central F3d4 ledger](docs/python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate)
 owns the independent predicate/proof and final bounded **implementation/delivery
 PASS** receipts: Rust/API, all 200 explicit gates, lint, source/vendor and fresh

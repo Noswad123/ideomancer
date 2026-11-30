@@ -14,6 +14,12 @@
 //! lineno (1) is not an exception attribute: UnicodeDecodeError has no lineno, so
 //! the helper reports 0 and retains only its module baseline, without visiting.
 //! Broader files and later-error precedence are outside this proof.
+//!
+//! Leading SP/TAB is permitted on this sole comment-only line. In the pinned
+//! tokenizer's file-input path, '#' sets blankline before indentation-stack and
+//! alternate-column checks, so the prefix creates neither INDENT nor TabError.
+//! It does not block encoding cookies: the standalone tag delimiter ban remains
+//! essential. Formfeed is excluded from the prefix, not from the opaque tag.
 use super::{failures, source::ByteSourceDomain, type_comments};
 use ruff_python_parser::byte::AcceptedByteModule;
 use ruff_python_parser::TokenKind;
@@ -41,10 +47,7 @@ pub(super) fn inspect(
     }
     let tokens = owner.tokens();
     // EOF is not retained. Accept no synthetic logical Newline or skipped trivia.
-    if !matches!(tokens.len(), 1 | 2)
-        || tokens[0].kind() != TokenKind::Comment
-        || tokens[0].start().to_usize() != 0
-    {
+    if !matches!(tokens.len(), 1 | 2) || tokens[0].kind() != TokenKind::Comment {
         return Ok(None);
     }
     let bytes = owner.original_bytes();
@@ -59,8 +62,9 @@ pub(super) fn inspect(
             .checked_add(std::mem::size_of::<Proof<'_, '_, '_>>())
             .ok_or(failures::Error::ResourceLimit)?,
     )?;
+    let comment_start = tokens[0].start().to_usize();
     let comment_end = tokens[0].end().to_usize();
-    if !(0 < comment_end && comment_end <= bytes.len()) {
+    if !(comment_start < comment_end && comment_end <= bytes.len()) {
         return Ok(None);
     }
     match &bytes[comment_end..] {
@@ -73,12 +77,15 @@ pub(super) fn inspect(
         _ => return Ok(None),
     }
     // Full monotonic raw coverage, independently of accepted token ownership.
-    // Only the exact physical terminator above may contain CR or LF.
+    // Only SP/TAB may precede '#'; only the exact tail may contain CR or LF.
     for (chunk_index, chunk) in bytes.chunks(256).enumerate() {
         tick(check)?;
         for (offset, &byte) in chunk.iter().enumerate() {
             let at = chunk_index * 256 + offset;
-            if byte == 0 || (at < comment_end && matches!(byte, b'\r' | b'\n')) {
+            if byte == 0
+                || (at < comment_end && matches!(byte, b'\r' | b'\n'))
+                || (at < comment_start && !matches!(byte, b' ' | b'\t'))
+            {
                 return Ok(None);
             }
         }

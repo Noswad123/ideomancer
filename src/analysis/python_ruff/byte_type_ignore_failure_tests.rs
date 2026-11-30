@@ -120,7 +120,7 @@ fn f3d2_minimal_standalone_ignore_certifies_without_semantic_callback() {
     let (candidate, _, _) = bytes_with_trace(&sources);
     assert_eq!(
         candidate.identity.policy,
-        "python-ruff-private-byte-facts-16"
+        "python-ruff-private-byte-facts-17"
     );
     let mut outcomes = Vec::new();
     let report = byte_facts::run_context(
@@ -313,10 +313,11 @@ fn f3d2_raw_classifier_actual_type_comments_stay_distinct_from_ignores_and_f3d1(
 
 #[test]
 fn f3d2_prefix_indentation_and_extra_physical_lines_do_not_expand_domain() {
+    for bytes in [b" #type:ignore[\xff]".as_slice(), b"\t#type:ignore[\xff]"] {
+        assert_certificate(bytes);
+    }
     for bytes in [
-        b" #type:ignore[\xff]".as_slice(),
-        b"\t#type:ignore[\xff]",
-        b"\x0c#type:ignore[\xff]",
+        b"\x0c#type:ignore[\xff]".as_slice(),
         b"\n#type:ignore[\xff]",
         b"#type:ignore[\xff]\n\n",
         b"#type:ignore[\xff]\r\r",
@@ -670,7 +671,7 @@ fn f3d2_static_failure_messages_redact_tags_and_preserve_text_lane_identity() {
 
 #[test]
 fn f3d2_each_compatibility_tick_and_postpublication_cancellation_roll_back() {
-    let negative = [b"#type:ignore[".as_slice(), &[b'T'; 600], b"\xff]"].concat();
+    let negative = [&[b' '; 600][..], b"\t#type:ignore[", &[b'T'; 600], b"\xff]"].concat();
     let mut sources = [
         source(b"@api.get(unknown)\ndef good(): body()\n"),
         source(&negative),
@@ -923,4 +924,357 @@ fn f3d2_negative_certificate_does_not_refund_cumulative_source_reservation() {
     assert_eq!(report.files[1].admission, Admission::ResourceLimit);
     assert_eq!(report.files[1].syntax, RuffSyntax::NotParsed);
     assert_eq!(report.files[1].failure, None);
+}
+
+#[test]
+fn f3d5_space_tab_prefix_matrix_keeps_exact_tag_boundaries_and_physical_tails() {
+    // CPython 3.12.11 treats comment-only lines as blank before indentation
+    // checks. SP/TAB does not, however, make a first-line cookie ineligible.
+    for prefix in [
+        b"".as_slice(),
+        b" ",
+        b"\t",
+        b" \t \t",
+        b"       \t ",
+        b"        \t\t ",
+        b"\t        \t",
+    ] {
+        for tail in [b"".as_slice(), b"\n", b"\r", b"\r\n"] {
+            for tag in [
+                b"[\xff]".as_slice(),
+                b"_\x80",
+                b" \xe2\x82",
+                b"\t\xed\xa0\x80",
+                b"!\xc3\xa9\xff",
+            ] {
+                let bytes = [prefix, b"#\ttype: \tignore", tag, tail].concat();
+                assert_certificate(&bytes);
+            }
+        }
+    }
+    for tag in [b"\xff".as_slice(), b"A\xff", b"0\xff", b"\xc3\xa9\xff"] {
+        let bytes = [b" \t#type:ignore".as_slice(), tag].concat();
+        assert_eq!(direct(&bytes, OriginalBytes), None);
+        assert_uncertified(&bytes);
+    }
+}
+
+#[test]
+fn f3d5_prefixed_comment_ranges_have_no_indent_or_synthetic_logical_newline() {
+    for prefix in [b" \t".as_slice(), b"        \t ", b"\t \t        "] {
+        for tail in [b"".as_slice(), b"\n", b"\r", b"\r\n"] {
+            let comment = b"#type:ignore[\xff]";
+            let bytes = [prefix, comment, tail].concat();
+            let mut check = || false;
+            let owner =
+                parse_module_checked(&bytes, options(), ByteParseLimits::default(), &mut check)
+                    .unwrap();
+            let tokens = owner.tokens();
+            let end = prefix.len() + comment.len();
+            assert_eq!(tokens.len(), if tail.is_empty() { 1 } else { 2 });
+            assert_eq!(tokens[0].kind(), TokenKind::Comment);
+            assert_eq!(tokens[0].start().to_usize(), prefix.len());
+            assert_eq!(tokens[0].end().to_usize(), end);
+            if !tail.is_empty() {
+                assert_eq!(tokens[1].kind(), TokenKind::NonLogicalNewline);
+                assert_eq!(tokens[1].start().to_usize(), end);
+                assert_eq!(tokens[1].end().to_usize(), bytes.len());
+            }
+            assert_eq!(owner.stats().parse_invocations, 1);
+            assert!(
+                inspect(&owner, OriginalBytes, &mut |_| Ok(()), &mut || false)
+                    .unwrap()
+                    .is_some()
+            );
+        }
+    }
+}
+
+#[test]
+fn f3d5_long_prefix_precharges_exactly_and_cancels_at_every_scan_and_final_poll() {
+    for length in [255, 256, 257, 511, 512, 513, 2049] {
+        let prefix: Vec<_> = (0..length)
+            .map(|index| if index % 3 == 0 { b'\t' } else { b' ' })
+            .collect();
+        let bytes = [prefix.as_slice(), b"#type:ignore[\xff]\r\n"].concat();
+        let mut check = || false;
+        let owner = parse_module_checked(&bytes, options(), ByteParseLimits::default(), &mut check)
+            .unwrap();
+        let expected_charge = bytes.len()
+            + std::mem::size_of::<&ruff_python_parser::byte::AcceptedByteModule<'_, '_>>();
+        let charged = std::cell::Cell::new(false);
+        let mut ticks = 0;
+        let mut charges = Vec::new();
+        let failure = inspect(
+            &owner,
+            OriginalBytes,
+            &mut |charge| {
+                charges.push(charge);
+                charged.set(true);
+                Ok(())
+            },
+            &mut || {
+                ticks += 1;
+                if ticks > 1 {
+                    assert!(charged.get(), "scan began before precharge");
+                }
+                false
+            },
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(charges, [expected_charge]);
+        assert_eq!(failure.exception, failures::Exception::UnicodeDecodeError);
+        assert_eq!(failure.line, 0);
+        assert!(ticks >= bytes.len().div_ceil(256) + 2);
+        assert!(ticks <= 4096);
+        for stop in 1..=ticks {
+            let mut seen = 0;
+            assert_eq!(
+                inspect(&owner, OriginalBytes, &mut |_| Ok(()), &mut || {
+                    seen += 1;
+                    seen == stop
+                }),
+                Err(failures::Error::Cancelled),
+                "prefix {length}, poll {stop} of {ticks}"
+            );
+            assert_eq!(seen, stop);
+        }
+        // Successful repeat calls charge cumulatively; no proof is cached.
+        let mut cumulative = 0;
+        for _ in 0..2 {
+            assert_eq!(
+                inspect(
+                    &owner,
+                    OriginalBytes,
+                    &mut |charge| {
+                        cumulative += charge;
+                        Ok(())
+                    },
+                    &mut || false
+                )
+                .unwrap(),
+                Some(failure)
+            );
+        }
+        assert_eq!(cumulative, 2 * expected_charge);
+        assert_eq!(owner.stats().parse_invocations, 1);
+    }
+}
+
+#[test]
+fn f3d5_long_prefix_foreign_domain_and_denied_charge_cannot_acquire_authority() {
+    let bytes = [&[b' '; 2049][..], b"\t#type:ignore[\xff]"].concat();
+    let mut check = || false;
+    let owner =
+        parse_module_checked(&bytes, options(), ByteParseLimits::default(), &mut check).unwrap();
+    assert_eq!(
+        inspect(
+            &owner,
+            DecodedUtf8,
+            &mut |_| panic!("foreign domain charged"),
+            &mut || false
+        )
+        .unwrap(),
+        None
+    );
+    let mut charges = 0;
+    let mut ticks = 0;
+    assert_eq!(
+        inspect(
+            &owner,
+            OriginalBytes,
+            &mut |charge| {
+                charges += 1;
+                assert_eq!(
+                    charge,
+                    bytes.len()
+                        + std::mem::size_of::<&ruff_python_parser::byte::AcceptedByteModule<'_, '_>>(
+                        )
+                );
+                Err(failures::Error::ResourceLimit)
+            },
+            &mut || {
+                ticks += 1;
+                false
+            }
+        ),
+        Err(failures::Error::ResourceLimit)
+    );
+    assert_eq!(charges, 1);
+    assert_eq!(ticks, 1, "prefix scan preceded denied precharge");
+    assert_certificate(&bytes);
+    let sources = [source(&bytes)];
+    let mut outcomes = Vec::new();
+    let report = byte_facts::run_context(
+        &sources,
+        Limits {
+            compatibility_working: bytes.len(),
+            ..Limits::default()
+        },
+        &mut Cancellation {
+            expired: false,
+            check: |_| false,
+        },
+        &mut |_, _, _, _, _| panic!("limited prefix reached AST consumer"),
+        &mut outcomes,
+    )
+    .unwrap();
+    assert_eq!(report.files[0].admission, Admission::ResourceLimit);
+    assert_eq!(report.files[0].failure, None);
+    parsed_once(&outcomes[0], OriginalBytes);
+}
+
+#[test]
+fn f3d5_prefix_does_not_disable_cookie_hazards_or_anywhere_tag_delimiter_ban() {
+    for tag in [
+        b"[:\xff]".as_slice(),
+        b"[=\xff]",
+        b"[\xff:]",
+        b"[\xff=]",
+        b"[notcoding: \xff]",
+    ] {
+        let bytes = [b" \t#type:ignore".as_slice(), tag].concat();
+        assert_eq!(direct(&bytes, OriginalBytes), None);
+        assert_uncertified(&bytes);
+    }
+    for delimiter in [b":".as_slice(), b"="] {
+        for (codec, domain, status) in [
+            (
+                b"latin-1".as_slice(),
+                DecodedUtf8,
+                FactStatus::AcceptedFacts,
+            ),
+            (
+                b"utf-8".as_slice(),
+                OriginalBytes,
+                FactStatus::UnsupportedSyntax,
+            ),
+        ] {
+            let bytes = [
+                b" \t#type:ignore[coding".as_slice(),
+                delimiter,
+                b" ",
+                codec,
+                b" \xff]\r\n",
+            ]
+            .concat();
+            assert_eq!(direct(&bytes, OriginalBytes), None);
+            let sources = [source(&bytes)];
+            let (report, outcomes, trace) = bytes_with_trace(&sources);
+            let file = &report.files[0];
+            assert_eq!(file.status, status);
+            assert_eq!(file.failure, None);
+            assert_eq!(file.sha256, format!("{:x}", Sha256::digest(&bytes)));
+            assert_eq!(file.type_ignores, usize::from(domain == DecodedUtf8));
+            parsed_once(&outcomes[0], domain);
+            assert_baselines(&report, &trace);
+        }
+    }
+    assert_certificate(b" \t#type:ignore[coding latin1 \xff]");
+    assert_certificate(b" \t#type:ignore[\xef\xbc\x9a\xef\xbc\x9d\xff]");
+}
+
+#[test]
+fn f3d5_formfeed_in_tag_remains_in_the_old_and_prefixed_domains() {
+    for prefix in [b"".as_slice(), b" \t"] {
+        for tag in [b"\x0c\xff".as_slice(), b"[\x0c\xff]", b"[\xff\x0c]"] {
+            assert_certificate(&[prefix, b"#type:ignore", tag].concat());
+        }
+    }
+}
+
+#[test]
+fn f3d5_non_space_tab_prefixes_and_hidden_physical_content_have_no_authority() {
+    for prefix in [
+        b"\x0c".as_slice(),
+        b" \t\x0c ",
+        b"\x0b",
+        b" \t\x0b",
+        b"\xc2\xa0",
+        b" \t\xc2\xa0",
+        b"\xef\xbb\xbf",
+        b"\xef\xbb\xbf \t",
+    ] {
+        let bytes = [prefix, b"#type:ignore[\xff]"].concat();
+        assert_uncertified(&bytes);
+    }
+    for bytes in [
+        b" \t#type:ignore[\xff\0]".as_slice(),
+        b" \t#type:ignore[\xff]\n\n",
+        b" \t#type:ignore[\xff]\r\n\t",
+        b" \t#type:ignore[\xff\n]",
+        b" \t#type:ignore[\xff\r]",
+        b" \t#type:ignore[\xff]\nafter()",
+        b"before()\n \t#type:ignore[\xff]",
+    ] {
+        assert_uncertified(bytes);
+    }
+}
+
+#[test]
+fn f3d5_prefixed_negative_pipeline_skips_callback_and_keeps_original_baseline() {
+    for bytes in [
+        b" \t#type:ignore[\xff]".as_slice(),
+        b"        \t # type: ignore_\xe2\x82\r\n",
+    ] {
+        assert_certificate(bytes);
+        let sources = [source(bytes)];
+        let mut outcomes = Vec::new();
+        let mut callbacks = 0;
+        let report = byte_facts::run_context(
+            &sources,
+            Limits::default(),
+            &mut Cancellation {
+                expired: false,
+                check: |_| false,
+            },
+            &mut |_, _, _, _, _| callbacks += 1,
+            &mut outcomes,
+        )
+        .unwrap();
+        assert_eq!(callbacks, 0);
+        let file = &report.files[0];
+        assert_eq!(file.admission, Admission::InvalidSource);
+        assert_eq!(file.syntax, RuffSyntax::AcceptedByRuff);
+        assert_eq!(
+            file.failure,
+            Some(failures::Failure {
+                exception: failures::Exception::UnicodeDecodeError,
+                line: 0,
+            })
+        );
+        assert_eq!(file.failure_reason, Some(MALFORMED_STANDALONE_IGNORE));
+        assert_eq!(file.sha256, format!("{:x}", Sha256::digest(bytes)));
+        parsed_once(&outcomes[0], OriginalBytes);
+    }
+}
+
+#[test]
+fn f3d5_supplemental_positive_facts_keep_prefixed_ignores_and_ordinary_bad_comments() {
+    for (comment, ignores) in [
+        (b" \t#type:ignore[valid]".as_slice(), 1),
+        (b"\t # type: ignore_\xc3\xa9".as_slice(), 1),
+        (b" \t# ordinary \xff".as_slice(), 0),
+        (b" \t#\x0ctype:ignore[\xff]".as_slice(), 0),
+    ] {
+        let code = b"@api.get('/kept')\ndef good(): body()\n";
+        let bytes = [comment, b"\r\n", code].concat();
+        assert_eq!(direct(&bytes, OriginalBytes), None);
+        let sources = [source(&bytes)];
+        let (report, outcomes, trace) = bytes_with_trace(&sources);
+        let baseline_sources = [source(&[b"\r\n".as_slice(), code].concat())];
+        let (baseline, _, baseline_trace) = bytes_with_trace(&baseline_sources);
+        let file = &report.files[0];
+        assert_eq!(file.status, FactStatus::AcceptedFacts);
+        assert_eq!(file.failure, None);
+        assert_eq!(file.failure_line, None);
+        assert_eq!(file.type_ignores, ignores);
+        assert!(file.nodes > 0);
+        assert_eq!(report.facts, baseline.facts);
+        assert_eq!(report.diagnostics, baseline.diagnostics);
+        assert_eq!(trace, baseline_trace);
+        assert_eq!(file.sha256, format!("{:x}", Sha256::digest(&bytes)));
+        parsed_once(&outcomes[0], OriginalBytes);
+    }
 }

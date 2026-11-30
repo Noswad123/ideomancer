@@ -22,13 +22,12 @@ or Flask support and does not remove basic non-web Python callable discovery,
 local service/network candidate views, or the existing Python agent path.
 
 Production remains `python-static-8-generic-facts` with the selected trusted
-Python >=3.12 helper. Current bounded work is [F3d4](#f3d4-closed-pass-attached-type-ignore-certificate),
-authorized by user “continue”; all bounded implementation/delivery gates **PASS**,
-including fresh consumer/guarded cleanup. Docs frozen for main's final read-only
-source/vendor/Git/helper checks, without rebuilding.
-Actual Git-observed HEAD `bc59087` (`f3 complete`) contains complete D3; initial
-tree clean, new D4 unstaged/uncommitted. Target absent, follow-up `already_clean`,
-no Cargo after cleanup; no historical PASS is inherited.
+Python >=3.12 helper. Current bounded work is [F3d5](#f3d5-standalone-type-ignore-leading-sptab-prefix):
+final bounded **implementation/delivery PASS**, including fresh consumer and guarded
+cleanup with snapshot limits below. Git-observed HEAD `411c448` (`f3 d4`) contains
+completed D4; initially clean, new D5 unstaged/uncommitted. Target absent, follow-up
+`already_clean`, no Cargo after cleanup; no historical consumer/cache PASS inherited.
+Docs frozen for main's final read-only source/vendor/Git/helper checks, without rebuilding.
 The following D3 overview is historical, now committed at `bc59087`; its old
 HEAD/cache/authorization statements and receipts are preserved, not current status.
 
@@ -102,7 +101,7 @@ The finite completion ledger is:
 | P1-G1 | Generic expression and ordinary-body coverage: containers/operators/indexing, call-free defaults, conditions, loops and context managers; hidden calls/warnings, owner restoration, spans and one counted walk remain exact. | Implemented and locally validated for the bounded G1 subset below |
 | P1-G2 | Close the generic visitor inventory: remaining statements, targets/writes/imports, arbitrary callees/splats, comprehensions/lambdas/generators, await/yield/walrus, all headers and literal/identifier forms. Every target-version node has a normalization/traversal rule and cross-family oracle cases. | **PRIVATE IMPLEMENTATION COMPLETE/CLOSED** for current admitted Python 3.12 Module-AST lane: closed class/field inventory + full-output/raw-replay coverage, 364 matching positives and completed preservation checkpoint; not complete Python compatibility or G4–G6/cutover |
 | P1-G3 | Preserve every existing discovery/framework side output: decorators, CLI/job/API entry facts, route diagnostics and FastAPI host/prefix/include/mutation metadata, including aliases and literal-retention limits. | **PRIVATE IMPLEMENTATION COMPLETE/CLOSED** for the same admitted lane, including metadata/diagnostic/cap coverage and completed preservation: 108 Ruff (17 opt-in), 685 library (191 ignored), 18 adapter / 8 engine, 165 reference + 3 native; no new framework semantics or G4–G6/cutover approval |
-| P1-G4 | Close grammar/version/encoding/failure differences: original-byte digests, decoding/cookies, physical layout and exact observable parse diagnostics. No unexplained valid-file rejection or invalid-file acceptance in the approved compatibility suite. | Open: all bounded F3d4 implementation/delivery gates PASS, including 527 byte positives, 336 negative-matrix comparisons, exact outside pins and fresh consumer/guarded cleanup with snapshot limits. See F3d4 ledger. Target absent, follow-up already_clean, no Cargo after cleanup; broader authority/precedence and full F3/G4 remain open. |
+| P1-G4 | Close grammar/version/encoding/failure differences: original-byte digests, decoding/cookies, physical layout and exact observable parse diagnostics. No unexplained valid-file rejection or invalid-file acceptance in the approved compatibility suite. | Open: F3d5 bounded implementation/delivery PASS, including 364 normal / 543 byte positives, 420 matrix negatives and fresh consumer/guarded cleanup with snapshot limits. Target absent, follow-up already_clean, no Cargo after cleanup. See F3d5 ledger; full F3/G4 remains open. |
 | P1-G5 | Integrate distinct native identity, evidence/snapshots, CLI/library dispatch, workflow revalidation and capabilities. Preserve old-save reading/rendering; rediscovery invalidates stale claims. Native operation must not probe Python. | Pending; public migration design required |
 | P1-G6 | Existing-engine usefulness and operational/cutover acceptance: class/callable/API/network/services views, adapter proofs, saved-source reuse, supported platforms/toolchain/package/resource checks, then explicit replacement approval. | Pending |
 
@@ -1940,7 +1939,131 @@ rebuilding; the pre-documentation receipt does not self-attest these edited byte
 - `scripts/{generate,check,test}_python_codecs312.py`: offline isolated reproduction and profile gates
 - [Development workflow](development-workflow.md), [release boundary](releasing.md), [third-party notices](third-party-notices.md)
 
+#### F3d5 standalone type-ignore leading SP/TAB prefix
+
+##### Overview
+
+Direct extension of existing standalone `inspect`, from `#` at byte zero to an
+optional SP/TAB-only prefix. Git-observed HEAD **`411c448`** (`f3 d4`)
+contains completed D4; initially clean, new D5 **unstaged/uncommitted**. Byte policy
+`python-ruff-private-byte-facts-17` and all its assertions advance; normal facts-7 /
+frontend-5, production static-8 / selected Python >=3.12 helper, public API/schema,
+default, evidence and versions stay unchanged. No new source paths: **297 unchanged**.
+Vendor/scripts/data/helper/manifests/limits/source API unchanged; schema 13, no patch 14.
+
+##### API / Interfaces
+
+Existing `byte_type_ignore_failure::inspect(owner, domain, budget, check)` still
+returns `Result<Option<failures::Failure>, failures::Error>`. No new method, reason,
+`Proof` or path. Reason remains `malformed UTF-8 standalone type-ignore tag`;
+certificate remains **UnicodeDecodeError@0**. D1/D3/D4 inspectors, assignment witness
+and byte-facts dispatch are unchanged; `None` continues existing admission.
+
+##### Data Flow
+
+Require `OriginalBytes`, checked **comment_start < comment_end <= bytes.len()**,
+exact tokens **Comment [NonLogicalNewline]** and exact EOF/LF/CR/CRLF tail. Independent
+raw-prefix coverage is inside the existing precharged, 256-byte-polled raw scan:
+one physical comment only, no NUL/BOM/extra lines/code/tokens. Same cumulative
+`bytes.len() + size_of::<Proof>()` precharge; no allocation, refund or weakening
+of cancellation/final publication checks. Safe strict UTF-8 validation remains
+bounded by **2 MiB**, linear and uninterruptible, **not a hard deadline**.
+Removing the start-at-zero early gate means rejected non-SP/TAB-prefix near misses
+(for example BOM) can now pay the conservative precharge before raw-coverage
+rejection. This intentional bounded private accounting difference is not a limit
+waiver; no refunds or exact old resource-callback timing are promised. Prior
+byte-zero domains still pass.
+
+##### Edge Cases
+
+- Prefix permits only SP/TAB, **not formfeed**. Formfeed inside opaque TAG remains
+  in the old standalone domain, unlike D4's whole-file formfeed ban.
+- Shared classification must give `ignore=true`; complete TAG starts immediately
+  after `ignore`, with ASCII non-alphanumeric first byte and strictly bad UTF-8.
+  The ban on **any `:` or `=` anywhere in TAG remains essential**: leading SP/TAB
+  does **not** block an encoding cookie. No trimming or cookie-policy expansion.
+- Pinned **CPython 3.12.11** `Parser/tokenizer.c::tok_get_normal_mode` sets
+  `blankline=1` at the comment before `!blankline` indentation-stack/alternate-column
+  checks: even mixed SP/TAB creates neither INDENT nor TabError. Deferred TYPE_IGNORE
+  buffering/skipping in `_PyPegen_fill_token` reaches ENDMARKER and
+  `_PyPegen_make_module` strict TAG decode. UnicodeDecodeError lacks `lineno`, so
+  helper line is 0; no visitor runs. New source-comment proof only; no CPython C copied.
+
+##### Example usage
+
+`source_bytes = b" \t# type: ignore[\xff]\r\n"` is private candidate input data:
+D5 certifies UDE@0. A formfeed **before** `#`, or `:`/`=` anywhere in TAG, is outside
+this certificate, not proof of any particular global rejection.
+
+##### Validation ledger — final bounded implementation/delivery PASS, main-reported
+
+- Actual first focus **85 ordinary PASS = 76 old + 9 new**; two older oracles ignored
+  by that filter. Existing standalone oracle first **PASS**: **168 matrix negatives =
+  84 old byte-zero inputs preserved byte-for-byte/in order + 84 new prefix inputs
+  (7 bad spellings × 4 tails × 3 variants)**. **34 positives = 18 old + 16 new** matched
+  complete facts/IDs/diagnostics/raw replay; no out-of-resource/out-of-codec cases.
+- All **14** old outside bytes/order preserved. Local index **1**, `prefix indentation`,
+  is now same-authority D5-certified: a **separate historical-control comparison**,
+  not a 169th matrix case. New matrix explicitly excludes those exact legacy bytes.
+  Remaining **13 globally uncertified = 11 ParsedUnsupported + 2 SyntaxRejected**;
+  exact syntax pins **10/11 PASS**.
+- Final broad gate verified all matrices/cross-pins: **420 matrix negatives PASS =
+  84 D1 + 168 extended D2 +
+  84 D3 + 84 D4**; **56 outside = 54 globally uncertified + 1 overlapping known-D3 +
+  1 separate legacy D5-certified comparison**, all PASS. Standalone **168 matrix +
+  1 legacy certified + 13 uncertified + 34 positives PASS**, not 169 matrix cases.
+- **364 normal / 543 byte = 527 + 16 positives PASS**, complete facts/IDs/diagnostics/
+  raw unsorted replay. Old five byte groups **117 / 71 / 44 / 112 / 20** preserve
+  exact codec/resource membership (`[]`).
+- Relevant Ruff **504 ordinary PASS / 32 ignored, 463.37 s**. Explicit **165 reference
+  (230.57 s) + 3 native (1.28 s) + 32 Ruff (343.08 s) = all 200 PASS**, including
+  known-limit assertions, not all parity. **536 unique Ruff tests = 504 ordinary +
+  32 opt-ins** across commands, not the full-project **1,098** library suite,
+  which was **not run** for this proportional tiny inspector slice.
+- **18 adapter_api + 8 engine_api PASS**. Product formatting and all-target Clippy
+  **`--no-deps -- -D warnings` PASS** on first execution (**28.34 s**).
+- Source checker **297 paths PASS**, no inventory change. Unchanged schema-13 vendor
+  checker **99 files / 67 Rust sources / 2,392,196 bytes PASS**: **65 pristine anchors,
+  14 modified / 51 unchanged upstream, two authored sources**; no patch 14.
+- Independent read-only priority review of the exact Git diff found **no material
+  P0–P3 findings** and approved the source-proof premise; it did not run tests.
+  No fixes needed after first focused PASS. Runtime change is only the existing
+  standalone `inspect` predicate; policy assertions advance to 17, nine new unit
+  functions, no new sources or dispatch changes.
+- Unchanged **501 script / 249 vendor-script tests not rerun**; no fresh claims.
+- **Fresh checkout consumer PASS**: **105 fresh-lock packages**, one
+  **`native_typescript_public_api_offline` PASS**, five contained Ruff crates,
+  `tree_sitter_language` **0.1.5**, source-hash recheck **PASS**. Tested **SOURCE snapshot
+  `39dd50fd060598e35b25188cf38a6decdd54346ef752f14e2214dea8341482d8`**,
+  **297 paths / 13,327,829 bytes**: **not a Git commit or an attestation of later
+  receipt prose**. Helper child cleaned; owned parent
+  `~/.cache/agent-test-runs/f3d5-consumer-parent.dZGzOF` removed by successful `rmdir`
+  trap; no owned artifacts retained.
+- **Guarded cleanup PASS**: preflight clear, **zero blockers / protected count 0 /
+  no protected samples**; normal `debug`/`tmp` top-level only, no user deliverables,
+  scratch parent empty at inspection. Apply status **`cleaned`**, Cargo return code
+  **0**, target **absent**. Removed **1,459,531,776 estimated allocated bytes
+  (~1.36 GiB)**, not an exact APFS free-space delta. Follow-up helper **`already_clean`**
+  and Git whitespace check **PASS**; **no Cargo after cleanup**. Protected JS
+  `.ideomancer/` artifacts, global caches/toolchains/other projects untouched;
+  no owned artifacts retained.
+- **All bounded implementation/delivery gates PASS**; no historical consumer/cache
+  PASS inherited. D5 remains **unstaged/uncommitted** at HEAD **`411c448`**.
+  **Docs frozen for main's final read-only source/vendor/Git/helper checks, without
+  rebuilding**. No new broader/public/production approval. This editor runs no
+  commands/scripts/tests/builds/Cargo/cleanup/Git writes.
+
+##### Related files
+
+`src/analysis/python_ruff/{byte_type_ignore_failure,byte_type_ignore_failure_tests,
+byte_facts,type_comments,source,failures}.rs` and
+`src/analysis/python_parity/ruff_byte_type_ignore_batch.rs`.
+
 #### F3d4 closed pass attached type-ignore certificate
+
+**Historical D4, now committed at `411c448` (`f3 d4`).** Following status/cache/
+authorization statements and receipts describe D4 only, not D5. Preserve old
+receipts, hashes and WORKTREE inputs without rebasing.
 
 ##### Overview
 

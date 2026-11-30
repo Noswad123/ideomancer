@@ -39,7 +39,23 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3d4 provenance and license boundary
+### Current F3d5 provenance and license boundary
+
+Root-only standalone SP/TAB-prefix extension; new source-comment proof only, no
+CPython C copied. Vendor/data/manifests/licenses unchanged; schema 13, no patch 14.
+[D5 ledger](python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix)
+owns final bounded implementation/delivery PASS, including unchanged vendor checker
+and fresh consumer/guarded cleanup with snapshot limits. Target absent, follow-up
+`already_clean`, no Cargo after cleanup; no owned artifacts retained. Docs frozen
+for main's final read-only source/vendor/Git/helper checks, without rebuilding.
+No new broader/public/production approval.
+Retain all notices; no fresh script-test or legal-clearance claim.
+
+### Historical F3d4 provenance and license boundary
+
+Now committed at Git-observed HEAD `411c448` (`f3 d4`); initially clean before new
+unstaged/uncommitted D5. Following receipts/status are D4 only; old hashes/WORKTREE
+inputs stay intact, with no inherited D5 validation or legal clearance.
 
 Root-only closed pass-attached TYPE_IGNORE; no vendor/parser/limit/source-API,
 dependency/data/license expansion. Byte-facts-16; schema 13 unchanged, no patch 14.

@@ -23,7 +23,7 @@ or that a whole application is understood. There are no promised dates.
 | I2 | Read-only facts and validated class-model augmentation | Synthetic integration and a bounded real-source explicit-configuration slice accepted | Preserve immutability, identity checks and provenance; broader framework/runtime interpretation remains separate |
 | I3 | Harden and release the consumable engine | **Next: release and history review** | An approved immutable release works as an upstream or mirrored dependency |
 | P0 | Shared parser backend and native JS/TS Tree-sitter migration | Scoped source/facts, rendered-diagram usefulness and external explicit-configuration boundary accepted; release gates separate | Preserve fact/proof/output contracts; no Node discovery prerequisite; package/consumer checks and supported-platform release validation |
-| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed**; all bounded F3d4 implementation/delivery gates PASS; production helper retained | [F3d4 ledger](docs/python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate): 364 normal / 527 byte positives, 336 matrix negatives and 200 explicit gates PASS (including known limits, not all parity); fresh consumer/guarded cleanup PASS with snapshot limits. Docs frozen for final read-only checks, without rebuilding. Full F3/G4, version policy and G5/G6/cutover remain open. |
+| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed**; F3d5 bounded implementation/delivery PASS; production helper retained | [F3d5 ledger](docs/python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix): 364 normal / 543 byte positives, 420 matrix negatives, all 200 explicit gates and fresh consumer/guarded cleanup PASS with snapshot limits. Full F3/G4, version policy and G5/G6/cutover remain open. |
 | P2 | Rust Tree-sitter backend and language facts | Next parser milestone; Rust analysis not implemented | Model Rust structs, enums, traits, impls, functions and modules honestly; no build scripts or macro execution |
 | I4 | Broader language/model capabilities | Later | Independent use cases justify each extension without weakening the boundary |
 
@@ -38,7 +38,18 @@ Node/Chromium tooling independently of JS/TS discovery.
 
 ### Parser Acceptance
 
-**Current F3d4:** user “continue” authorizes only the closed pass-attached family.
+**Current F3d5:** only the existing standalone ignore inspector's SP/TAB prefix.
+[D5 ledger](docs/python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix):
+Final bounded implementation/delivery PASS: 504 ordinary Ruff / all 200 explicit
+gates, API/lint/source/vendor and fresh consumer/guarded cleanup with snapshot limits.
+Docs frozen for final read-only source/vendor/Git/helper checks, without rebuilding.
+Git-observed HEAD `411c448` (`f3 d4`) contains completed D4; initially clean,
+D5 unstaged/uncommitted; target absent, follow-up `already_clean`, no Cargo after cleanup.
+Byte-facts-17; no new broader/public/production approval or cutover.
+
+**Historical D4, now committed at `411c448`:** following receipts/status describe
+D4 only; preserve old hashes and WORKTREE inputs, not current D5 validation.
+**At F3d4:** user “continue” authorizes only the closed pass-attached family.
 [Central ledger](docs/python-analysis.md#f3d4-closed-pass-attached-type-ignore-certificate):
 final bounded **implementation/delivery PASS**: 1,089 Rust, 18 adapter / 8 engine,
 200 explicit gates, formatting/Clippy, source **297** / unchanged vendor checks and
