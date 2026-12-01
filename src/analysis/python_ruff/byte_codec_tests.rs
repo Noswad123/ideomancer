@@ -571,3 +571,268 @@ fn f3b_injected_source_limits_charge_expansion_and_do_not_refund_failed_parses()
         }
     }
 }
+
+#[test]
+fn long_codec_preparation_preserves_domains_selection_and_once_only_reservation() {
+    for length in [65, 255, 256, 257, 1024, 4097] {
+        for (prefix, suffix, domain, body, tail) in [
+            (
+                "utf",
+                "8",
+                OriginalBytes,
+                b"value='\xc3\xa9'\r\n".as_slice(),
+                "value='\u{e9}'\r\n",
+            ),
+            (
+                "utf",
+                "8_sig",
+                OriginalBytes,
+                b"value='ok'\r\n".as_slice(),
+                "value='ok'\r\n",
+            ),
+            (
+                "us",
+                "ascii",
+                DecodedUtf8,
+                b"value='ok'\r\n".as_slice(),
+                "value='ok'\r\n",
+            ),
+            (
+                "windows",
+                "1252",
+                DecodedUtf8,
+                b"value='\x80'\r\n".as_slice(),
+                "value='\u{20ac}'\r\n",
+            ),
+            (
+                "iso",
+                "8859_1",
+                DecodedUtf8,
+                b"value='\xe9'\r\n".as_slice(),
+                "value='\u{e9}'\r\n",
+            ),
+        ] {
+            let name = format!(
+                "{prefix}{}{suffix}",
+                "_".repeat(length - prefix.len() - suffix.len())
+            );
+            assert_eq!(name.len(), length);
+            let header = format!("# coding: {name}\r\n");
+            let bytes = [header.as_bytes(), body].concat();
+            let expected = format!("{header}{tail}");
+            let mut charges = Vec::new();
+            let prepared = source::prepare_byte_source(
+                &bytes,
+                expected.len(),
+                &mut |n| {
+                    charges.push(n);
+                    Ok(())
+                },
+                &mut || false,
+            )
+            .unwrap();
+            assert_eq!(prepared.domain(), domain);
+            assert_eq!(prepared.bytes(), expected.as_bytes());
+            assert_eq!(charges, [expected.len()]);
+            assert_eq!(
+                prepared.selection().origin(),
+                source::SelectionOrigin::FiniteRegistryCookie
+            );
+            assert_eq!(
+                prepared.selection().requires_eager_utf8_decode(),
+                domain == OriginalBytes
+            );
+            if domain == OriginalBytes {
+                assert_eq!(prepared.bytes().as_ptr(), bytes.as_ptr());
+                assert_eq!(prepared.allocation_bytes(), 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn long_codec_complete_replay_hashes_and_physical_lines_survive_large_headers() {
+    for (name, domain, body) in [
+        (
+            format!("utf{}8", "_".repeat(4093)),
+            OriginalBytes,
+            b"value='\xc3\xa9'\r\n".as_slice(),
+        ),
+        (
+            format!("windows{}1252", "_".repeat(4086)),
+            DecodedUtf8,
+            b"value='\x80'\r\n".as_slice(),
+        ),
+        (
+            format!("iso{}8859_1", "_".repeat(4088)),
+            DecodedUtf8,
+            b"value='\xe9'\r\n".as_slice(),
+        ),
+    ] {
+        let bytes = [
+            format!("# coding: {name}\r\n").as_bytes(),
+            body,
+            b"from early import eval as probe\r\n@api.get(unknown)\r\ndef route(a=probe()) -> probe():\r\n from late import exec as probe\r\n probe()\r\nprobe()\r\n",
+        ]
+        .concat();
+        assert_text_control(&bytes, domain);
+        let sources = [source(&bytes)];
+        let (report, _, trace) = bytes_with_trace(&sources);
+        let declaration = report
+            .facts
+            .iter()
+            .find(|fact| fact.kind == "function")
+            .unwrap();
+        assert_eq!((declaration.line, declaration.end_line), (5, 7));
+        assert!(!trace.is_empty() && !report.diagnostics.is_empty());
+    }
+    // The strict text control cannot represent canonical opaque comments.
+    let name = format!("UTF_8_{}", "x".repeat(4097));
+    let bytes = [
+        format!("# coding: {name}\n").as_bytes(),
+        b"# opaque \xff\ncall()\n",
+    ]
+    .concat();
+    let sources = [source(&bytes)];
+    let (report, outcomes, _) = bytes_with_trace(&sources);
+    parsed_once(&outcomes[0], OriginalBytes);
+    assert_eq!(report.files[0].status, FactStatus::AcceptedFacts);
+    assert_eq!(
+        report.files[0].sha256,
+        format!("{:x}", Sha256::digest(&bytes))
+    );
+    assert!(report
+        .facts
+        .iter()
+        .any(|fact| fact.value == "call()" && fact.line == 3));
+}
+
+#[test]
+fn long_codec_eager_initialization_keeps_two_n_budget_and_static_metadata() {
+    let name = format!("utf{}8", "_".repeat(4093));
+    let bytes = [
+        format!("# coding: {name}\n").as_bytes(),
+        b"# ordinary \xff\n",
+    ]
+    .concat();
+    assert_source_initialization_failure(&bytes, source::INVALID_UTF8);
+    let sources = [source(&bytes)];
+    let n = bytes.len();
+    for working in [n - 1, n, 2 * n - 1, 2 * n] {
+        let mut outcomes = Vec::new();
+        let mut preparse = false;
+        let report = byte_facts::run_context(
+            &sources,
+            Limits {
+                compatibility_working: working,
+                ..Limits::default()
+            },
+            &mut Cancellation {
+                expired: false,
+                check: |at| {
+                    preparse |= at == Checkpoint::PreParse;
+                    false
+                },
+            },
+            &mut |_, _, _, _, _| panic!("initialization reached AST callback"),
+            &mut outcomes,
+        )
+        .unwrap();
+        assert!(!preparse);
+        assert_eq!(
+            report.files[0].sha256,
+            format!("{:x}", Sha256::digest(&bytes))
+        );
+        assert_eq!(report.files[0].path, "unit.py");
+        assert_eq!(report.files[0].module, "unit");
+        assert_eq!(report.files[0].syntax, RuffSyntax::NotParsed);
+        if working == 2 * n {
+            assert_eq!(report.files[0].failure_reason, Some(source::INVALID_UTF8));
+            assert_eq!(report.files[0].syntax_error_line, Some(LogicalLine(0)));
+            assert!(matches!(
+                outcomes[0],
+                ByteOutcome::NotParsed(source::INVALID_UTF8)
+            ));
+        } else {
+            assert_eq!(report.files[0].admission, Admission::ResourceLimit);
+            assert_eq!(report.files[0].failure, None);
+            assert!(matches!(
+                outcomes[0],
+                ByteOutcome::NotParsed("byte compatibility resource limit")
+            ));
+        }
+    }
+}
+
+#[test]
+fn long_codec_streaming_lookup_and_eager_validation_remain_cancellable() {
+    let name = format!("utf{}8", "_".repeat(4093));
+    let mut lookup_polls = 0;
+    assert_eq!(
+        super::codecs312::lookup(name.as_bytes(), &mut || {
+            lookup_polls += 1;
+            false
+        })
+        .unwrap(),
+        super::codecs312::Resolution::Supported(super::codecs312::Codec::Utf8)
+    );
+    assert!(lookup_polls >= name.len().div_ceil(256));
+    for stop in 1..=lookup_polls {
+        let mut polls = 0;
+        assert!(super::codecs312::lookup(name.as_bytes(), &mut || {
+            polls += 1;
+            polls == stop
+        })
+        .is_err());
+        assert_eq!(polls, stop);
+    }
+    let bytes = format!("# coding: {name}\nvalue='valid'\n").into_bytes();
+    let mut reservations = Vec::new();
+    let prepared = source::prepare_byte_source(
+        &bytes,
+        bytes.len(),
+        &mut |n| {
+            reservations.push(n);
+            Ok(())
+        },
+        &mut || false,
+    )
+    .unwrap();
+    let mut polls = 0;
+    let mut work = Vec::new();
+    source::validate_eager_utf8(
+        &prepared,
+        &mut |n| {
+            work.push(n);
+            Ok(())
+        },
+        &mut || {
+            polls += 1;
+            false
+        },
+    )
+    .unwrap();
+    assert_eq!(reservations, [bytes.len()]);
+    assert_eq!(work, [bytes.len()]);
+    assert!(polls >= bytes.len().div_ceil(256));
+    for stop in 1..=polls {
+        let mut seen = 0;
+        let mut charges = Vec::new();
+        assert_eq!(
+            source::validate_eager_utf8(
+                &prepared,
+                &mut |n| {
+                    charges.push(n);
+                    Ok(())
+                },
+                &mut || {
+                    seen += 1;
+                    seen == stop
+                },
+            ),
+            Err(source::Error::Cancelled)
+        );
+        assert_eq!(seen, stop);
+        assert_eq!(charges, if stop == 1 { vec![] } else { vec![bytes.len()] });
+    }
+}

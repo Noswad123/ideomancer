@@ -192,7 +192,7 @@ fn f3d3_minimal_attached_ignore_certifies_without_consuming_allocated_ast() {
     let (candidate, _, _) = bytes_with_trace(&sources);
     assert_eq!(
         candidate.identity.policy,
-        "python-ruff-private-byte-facts-21"
+        "python-ruff-private-byte-facts-22"
     );
     let mut outcomes = Vec::new();
     let report = byte_facts::run_context(

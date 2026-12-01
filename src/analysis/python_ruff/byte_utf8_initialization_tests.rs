@@ -210,7 +210,7 @@ fn f3e1_eight_registry_keys_effective_first_and_second_lines_including_eof() {
     }
     let sources = [source(b"# coding: u8\n# \xff")];
     let (report, _, _) = candidate(&sources);
-    assert_eq!(report.identity.policy, "python-ruff-private-byte-facts-21");
+    assert_eq!(report.identity.policy, "python-ruff-private-byte-facts-22");
     let text = extract_fact_candidates(&sources).unwrap();
     assert_eq!(text.identity.policy, "python-ruff-private-facts-7");
     assert_ne!(report.identity.sha256, text.identity.sha256);

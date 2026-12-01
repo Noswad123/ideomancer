@@ -8,6 +8,8 @@ mod expressions;
 mod facts;
 mod failures;
 mod literals;
+#[path = "python_ruff/native_target.rs"]
+mod native_target;
 mod source;
 mod type_comments;
 mod unicode15;
@@ -65,6 +67,17 @@ pub(super) fn extract_byte_fact_candidates(
     facts::extract_byte_fact_candidates(sources)
 }
 
+/// Explicit private opt-in; never used by the production or historical candidates.
+#[allow(
+    clippy::result_large_err,
+    reason = "fixed-size primary and cleanup causes must remain reportable without allocating"
+)]
+pub(in crate::analysis) fn extract_native_v1_fact_candidates(
+    sources: &[Source],
+) -> native_target::NativeResult<native_target::NativeCandidateReport<'_>> {
+    facts::extract_native_v1_fact_candidates(sources)
+}
+
 use super::Source;
 use ruff_python_ast::PythonVersion;
 use ruff_python_parser::{lexer::lex, parse_unchecked, Mode, ParseOptions, TokenKind};
@@ -89,6 +102,8 @@ pub(super) struct ParserIdentity {
     pub(super) upstream_version: &'static str,
     pub(super) target: &'static str,
     pub(super) policy: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) native_target: Option<native_target::NativeTargetIdentity>,
     pub(super) provenance_sha256: String,
     pub(super) implementation_sha256: String,
     /// Conservative development fingerprint, including the whole root lockfile.
@@ -303,6 +318,7 @@ fn identity<F: FnMut(Checkpoint) -> bool>(cancel: &mut Cancellation<F>) -> Parse
         upstream_version: "0.12.0",
         target: "PY312",
         policy: POLICY,
+        native_target: None,
         provenance_sha256: digest(PROVENANCE, cancel, Checkpoint::Identity),
         implementation_sha256: implementation_digest(cancel),
         dependency_lock_sha256: digest(
@@ -364,15 +380,35 @@ fn hash_frame<F: FnMut(Checkpoint) -> bool>(
 struct CountWriter {
     count: usize,
     limit: usize,
+    failure: Option<ReportSizeFailure>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReportSizeFailure {
+    Capacity {
+        used: usize,
+        requested: usize,
+        limit: usize,
+    },
+    AccountingOverflow,
+    Serialization,
 }
 
 impl Write for CountWriter {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.count = self
-            .count
-            .checked_add(bytes.len())
-            .filter(|&count| count <= self.limit)
-            .ok_or_else(|| io::Error::other("private report limit"))?;
+        let Some(next) = self.count.checked_add(bytes.len()) else {
+            self.failure = Some(ReportSizeFailure::AccountingOverflow);
+            return Err(io::Error::other("private report limit"));
+        };
+        if next > self.limit {
+            self.failure = Some(ReportSizeFailure::Capacity {
+                used: self.count,
+                requested: bytes.len(),
+                limit: self.limit,
+            });
+            return Err(io::Error::other("private report limit"));
+        }
+        self.count = next;
         Ok(bytes.len())
     }
 
@@ -382,8 +418,17 @@ impl Write for CountWriter {
 }
 
 fn json_size(value: &impl Serialize, limit: usize) -> Result<usize, FrontEndError> {
-    let mut writer = CountWriter { count: 0, limit };
-    serde_json::to_writer(&mut writer, value).map_err(|_| FrontEndError::ReportLimit)?;
+    json_size_detailed(value, limit).map_err(|_| FrontEndError::ReportLimit)
+}
+
+fn json_size_detailed(value: &impl Serialize, limit: usize) -> Result<usize, ReportSizeFailure> {
+    let mut writer = CountWriter {
+        count: 0,
+        limit,
+        failure: None,
+    };
+    serde_json::to_writer(&mut writer, value)
+        .map_err(|_| writer.failure.unwrap_or(ReportSizeFailure::Serialization))?;
     Ok(writer.count)
 }
 
@@ -457,6 +502,99 @@ fn validate_sources<F: FnMut(Checkpoint) -> bool>(
             .checked_add(source.bytes.len())
             .filter(|&n| n <= limits.total_bytes)
             .ok_or(FrontEndError::TotalBytes)?;
+    }
+    Ok(())
+}
+
+/// Native capture guards run before allocating per-file control/report vectors.
+#[allow(
+    clippy::result_large_err,
+    reason = "capture failures must retain allocation-free primary and cleanup carriers"
+)]
+fn validate_native_sources<F: FnMut(Checkpoint) -> bool>(
+    sources: &[Source],
+    limits: Limits,
+    check: &mut F,
+) -> native_target::NativeResult<()> {
+    use native_target::{
+        CheckedDebit, NativeCause, NativeCounter, NativeFailure, NativeInput, NativePhase,
+        NativeTerminal,
+    };
+    let terminal = |cause, file| NativeTerminal {
+        primary: NativeFailure::invocation(cause, NativePhase::Capture, file),
+        cleanup: None,
+    };
+    let quota = |counter, used, requested, limit, file| {
+        terminal(
+            NativeCause::Quota {
+                counter,
+                debit: CheckedDebit {
+                    used,
+                    requested,
+                    limit,
+                },
+            },
+            file,
+        )
+    };
+    if check(Checkpoint::Admission) {
+        return Err(terminal(NativeCause::Cancelled, None));
+    }
+    if sources.len() > limits.files {
+        return Err(quota(
+            NativeCounter::CaptureFiles,
+            0,
+            sources.len(),
+            limits.files,
+            None,
+        ));
+    }
+    let mut paths = BTreeSet::new();
+    let mut total = 0usize;
+    for (index, source) in sources.iter().enumerate() {
+        if check(Checkpoint::Admission) {
+            return Err(terminal(NativeCause::Cancelled, Some(index)));
+        }
+        let path = source.path.as_str();
+        let invalid = if path.is_empty()
+            || path.len() > MAX_METADATA
+            || path.contains(['\\', '\0'])
+            || matches!(path.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic())
+            || path.split('/').any(|part| matches!(part, "" | "." | ".."))
+        {
+            Some(NativeInput::InvalidPath)
+        } else if !paths.insert(path) {
+            Some(NativeInput::DuplicatePath)
+        } else if source.module.len() > MAX_METADATA || source.module.contains('\0') {
+            Some(NativeInput::InvalidModule)
+        } else {
+            None
+        };
+        if let Some(kind) = invalid {
+            return Err(terminal(NativeCause::InvalidInput { kind }, Some(index)));
+        }
+        let bytes = source.bytes.len();
+        if bytes > limits.file_bytes {
+            return Err(quota(
+                NativeCounter::RawFileBytes,
+                0,
+                bytes,
+                limits.file_bytes,
+                Some(index),
+            ));
+        }
+        total = total
+            .checked_add(bytes)
+            .filter(|&next| next <= limits.total_bytes)
+            .ok_or_else(|| {
+                quota(
+                    NativeCounter::RawTotalBytes,
+                    total,
+                    bytes,
+                    limits.total_bytes,
+                    Some(index),
+                )
+            })?;
     }
     Ok(())
 }

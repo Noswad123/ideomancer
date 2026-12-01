@@ -7,7 +7,7 @@ const TABLES: &str = include_str!("codecs312/tables.tsv");
 const ALIASES: &[u8] = include_bytes!("codecs312/aliases.tsv");
 const TABLE_WIDTH: usize = 1564;
 const ALIAS_WIDTH: usize = 98;
-const NAME_LIMIT: usize = 64;
+const NORMALIZED_NAME_LIMIT: usize = 64;
 pub(super) const TABLE_COUNT: usize = 70;
 pub(super) const MAX_UTF8_EXPANSION: usize = 3;
 
@@ -37,10 +37,10 @@ fn record(key: &[u8], alias_only: bool) -> Option<&'static [u8]> {
     while low < high {
         let mid = low + (high - low) / 2;
         let row = &ALIASES[mid * ALIAS_WIDTH..(mid + 1) * ALIAS_WIDTH];
-        let length = row[..NAME_LIMIT]
+        let length = row[..NORMALIZED_NAME_LIMIT]
             .iter()
             .position(|&byte| byte == b' ')
-            .unwrap_or(NAME_LIMIT);
+            .unwrap_or(NORMALIZED_NAME_LIMIT);
         match key.cmp(&row[..length]) {
             std::cmp::Ordering::Less => high = mid,
             std::cmp::Ordering::Greater => low = mid + 1,
@@ -61,23 +61,36 @@ pub(super) fn lookup(
     if check() {
         return Err(Cancelled);
     }
-    if name.len() > NAME_LIMIT || !name.is_ascii() || name.contains(&0) {
-        return Ok(Resolution::Unresolved);
-    }
-    let mut normalized = [0; NAME_LIMIT];
+    let mut normalized = [0; NORMALIZED_NAME_LIMIT];
     let mut length = 0;
     let mut punctuation = false;
-    for &byte in name {
-        if byte.is_ascii_alphanumeric() || byte == b'.' {
-            if punctuation && length != 0 {
-                normalized[length] = b'_';
-                length += 1;
+    for window in name.chunks(256) {
+        for &byte in window {
+            if !byte.is_ascii() || byte == 0 {
+                return Ok(Resolution::Unresolved);
             }
-            normalized[length] = byte.to_ascii_lowercase();
-            length += 1;
-            punctuation = false;
-        } else {
-            punctuation = true;
+            if byte.is_ascii_alphanumeric() || byte == b'.' {
+                if punctuation && length != 0 {
+                    if length == NORMALIZED_NAME_LIMIT {
+                        return Ok(Resolution::Unresolved);
+                    }
+                    normalized[length] = b'_';
+                    length += 1;
+                }
+                // Frozen keys and the length-preserving dot fallback cannot match
+                // an overlong normalized name, regardless of its remaining bytes.
+                if length == NORMALIZED_NAME_LIMIT {
+                    return Ok(Resolution::Unresolved);
+                }
+                normalized[length] = byte.to_ascii_lowercase();
+                length += 1;
+                punctuation = false;
+            } else {
+                punctuation = true;
+            }
+        }
+        if check() {
+            return Err(Cancelled);
         }
     }
     let mut found = record(&normalized[..length], false);
@@ -223,6 +236,167 @@ mod tests {
             assert_eq!(resolve(name), Resolution::Unresolved);
         }
         assert_eq!(lookup(b"cp1252", &mut || true), Err(Cancelled));
+    }
+
+    #[test]
+    fn long_raw_names_normalize_across_window_boundaries() {
+        let single_byte = resolve(b"cp1252");
+        assert!(matches!(
+            single_byte,
+            Resolution::Supported(Codec::SingleByte(_))
+        ));
+        for raw_length in [64, 255, 256, 257, 1024, 65536] {
+            let mut leading = vec![b' '; raw_length - 2];
+            leading.extend_from_slice(b"U8");
+            let mut polls = 0;
+            assert_eq!(
+                lookup(&leading, &mut || {
+                    polls += 1;
+                    false
+                }),
+                Ok(Resolution::Supported(Codec::Utf8))
+            );
+            assert_eq!(polls, 1 + raw_length.div_ceil(256));
+
+            let mut internal = b"US".to_vec();
+            internal.resize(raw_length - 5, b' ');
+            internal.extend_from_slice(b"ASCII");
+            assert_eq!(resolve(&internal), Resolution::Supported(Codec::Ascii));
+
+            let mut trailing = b"CP1252".to_vec();
+            trailing.resize(raw_length, b'_');
+            assert_eq!(resolve(&trailing), single_byte);
+        }
+    }
+
+    #[test]
+    fn long_punctuation_tails_and_full_keys_are_scanned() {
+        let mut name = b"u8".to_vec();
+        name.resize(10002, b'_');
+        assert_eq!(resolve(&name), Resolution::Supported(Codec::Utf8));
+        let mut polls = 0;
+        assert_eq!(
+            lookup(&name, &mut || {
+                polls += 1;
+                polls == 1 + name.len().div_ceil(256)
+            }),
+            Err(Cancelled)
+        );
+        name.push(0);
+        assert_eq!(resolve(&name), Resolution::Unresolved);
+
+        let mut full_key = vec![b'_'; 10000];
+        full_key.extend_from_slice(&[b'a'; NORMALIZED_NAME_LIMIT]);
+        full_key.resize(full_key.len() + 10000, b'_');
+        let mut polls = 0;
+        assert_eq!(
+            lookup(&full_key, &mut || {
+                polls += 1;
+                false
+            }),
+            Ok(Resolution::Unresolved)
+        );
+        assert_eq!(polls, 1 + full_key.len().div_ceil(256));
+    }
+
+    #[test]
+    fn normalized_key_and_pending_separator_bounds() {
+        for (letters, tail) in [(64, ""), (65, ""), (62, "_b"), (63, "_b"), (64, "_b")] {
+            let mut name = vec![b' '; 257];
+            name.resize(name.len() + letters, b'a');
+            name.extend_from_slice(tail.as_bytes());
+            name.resize(name.len() + 257, b'_');
+            let mut polls = 0;
+            assert_eq!(
+                lookup(&name, &mut || {
+                    polls += 1;
+                    false
+                }),
+                Ok(Resolution::Unresolved)
+            );
+            if letters + tail.len() <= NORMALIZED_NAME_LIMIT {
+                assert_eq!(polls, 1 + name.len().div_ceil(256));
+            }
+        }
+    }
+
+    #[test]
+    fn invalid_bytes_after_long_punctuation_never_match() {
+        for invalid in [0, 0x80, 0xff] {
+            let mut name = b"ascii".to_vec();
+            name.resize(65536, b'_');
+            name.push(invalid);
+            assert_eq!(resolve(&name), Resolution::Unresolved);
+        }
+    }
+
+    #[test]
+    fn long_raw_dot_fallback_is_still_alias_only() {
+        let expected = resolve(b"windows.1252");
+        assert!(matches!(
+            expected,
+            Resolution::Supported(Codec::SingleByte(_))
+        ));
+        let mut dotted_alias = vec![b' '; 257];
+        dotted_alias.extend_from_slice(b"WINDOWS.1252");
+        dotted_alias.resize(1024, b'_');
+        assert_eq!(resolve(&dotted_alias), expected);
+
+        let mut separated_dots = b"windows".to_vec();
+        separated_dots.resize(1024, b'_');
+        separated_dots.extend_from_slice(b"...");
+        separated_dots.resize(2048, b'_');
+        separated_dots.extend_from_slice(b"1252");
+        assert_eq!(resolve(&separated_dots), Resolution::Unresolved);
+
+        let mut module_only = vec![b'_'; 1024];
+        module_only.extend_from_slice(b"cp.1252");
+        module_only.resize(2048, b' ');
+        assert_eq!(resolve(&module_only), Resolution::Unresolved);
+    }
+
+    #[test]
+    fn every_streaming_poll_can_cancel_with_bounded_progress() {
+        for key_offset in [0, 511, 1022] {
+            let mut name = vec![b'_'; 1024];
+            name[key_offset..key_offset + 2].copy_from_slice(b"u8");
+            let mut total_polls = 0;
+            assert_eq!(
+                lookup(&name, &mut || {
+                    total_polls += 1;
+                    false
+                }),
+                Ok(Resolution::Supported(Codec::Utf8))
+            );
+            assert_eq!(total_polls, 5);
+            for cancel_at in 1..=total_polls {
+                let mut polls = 0;
+                assert_eq!(
+                    lookup(&name, &mut || {
+                        polls += 1;
+                        polls == cancel_at
+                    }),
+                    Err(Cancelled)
+                );
+                assert_eq!(polls, cancel_at);
+            }
+        }
+
+        // Each window poll precedes inspection of the next window's invalid byte.
+        for boundary in [256, 512, 768, 1024] {
+            let mut invalid = vec![b'_'; boundary];
+            invalid.push(0);
+            let mut polls = 0;
+            assert_eq!(
+                lookup(&invalid, &mut || {
+                    polls += 1;
+                    polls == 1 + boundary / 256
+                }),
+                Err(Cancelled)
+            );
+            assert_eq!(polls, 1 + boundary / 256);
+            assert_eq!(resolve(&invalid), Resolution::Unresolved);
+        }
     }
 
     #[test]

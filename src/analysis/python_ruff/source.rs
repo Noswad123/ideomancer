@@ -88,6 +88,29 @@ pub(super) enum Error {
     Cancelled,
 }
 
+/// Local resource origin only; caller-owned reservation failures are not observed.
+/// This metadata confers no syntax or source-admission certificate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SourceResource {
+    FileBytes {
+        used: usize,
+        requested: usize,
+        limit: usize,
+    },
+    Allocation {
+        requested: usize,
+    },
+    CapacityOvershoot {
+        requested: usize,
+        capacity: usize,
+    },
+    ArithmeticOverflow {
+        used: usize,
+        requested: usize,
+        limit: usize,
+    },
+}
+
 #[derive(Debug)]
 pub(super) struct DecodedSource<'a> {
     pub(super) text: Cow<'a, str>,
@@ -165,6 +188,18 @@ pub(super) fn prepare_byte_source<'a>(
     reserve: &mut impl FnMut(usize) -> Result<(), Error>,
     cancel: &mut impl FnMut() -> bool,
 ) -> Result<PreparedByteSource<'a>, Error> {
+    prepare_byte_source_observed(bytes, decoded_limit, reserve, cancel, &mut |_| {})
+}
+
+/// Prepare identically to `prepare_byte_source`, observing only local resource errors.
+/// File-byte metadata reports the count before the debit and its requested width.
+pub(super) fn prepare_byte_source_observed<'a>(
+    bytes: &'a [u8],
+    decoded_limit: usize,
+    reserve: &mut impl FnMut(usize) -> Result<(), Error>,
+    cancel: &mut impl FnMut() -> bool,
+    observe: &mut dyn FnMut(SourceResource),
+) -> Result<PreparedByteSource<'a>, Error> {
     checkpoint(cancel)?;
     let bom = bytes.starts_with(b"\xef\xbb\xbf");
     let view = if bom { &bytes[3..] } else { bytes };
@@ -173,14 +208,27 @@ pub(super) fn prepare_byte_source<'a>(
     let encoding = selection.encoding();
     if encoding == Encoding::Utf8 {
         if bytes.len() > decoded_limit {
+            observe(SourceResource::FileBytes {
+                used: 0,
+                requested: bytes.len(),
+                limit: decoded_limit,
+            });
             return Err(Error::ResourceLimit);
         }
         reserve(bytes.len())?;
         checkpoint(cancel)?;
         Ok(PreparedByteSource::Original { bytes, selection })
     } else {
-        decode_selected(view, encoding, false, decoded_limit, reserve, cancel)
-            .map(|source| PreparedByteSource::Decoded { source, selection })
+        decode_selected_observed(
+            view,
+            encoding,
+            false,
+            decoded_limit,
+            reserve,
+            cancel,
+            observe,
+        )
+        .map(|source| PreparedByteSource::Decoded { source, selection })
     }
 }
 
@@ -275,7 +323,32 @@ fn decode_selected<'a>(
     reserve: &mut impl FnMut(usize) -> Result<(), Error>,
     cancel: &mut impl FnMut() -> bool,
 ) -> Result<DecodedSource<'a>, Error> {
+    decode_selected_observed(
+        bytes,
+        encoding,
+        registry_utf8_alias,
+        decoded_limit,
+        reserve,
+        cancel,
+        &mut |_| {},
+    )
+}
+
+fn decode_selected_observed<'a>(
+    bytes: &'a [u8],
+    encoding: Encoding,
+    registry_utf8_alias: bool,
+    decoded_limit: usize,
+    reserve: &mut impl FnMut(usize) -> Result<(), Error>,
+    cancel: &mut impl FnMut() -> bool,
+    observe: &mut dyn FnMut(SourceResource),
+) -> Result<DecodedSource<'a>, Error> {
     if bytes.len() > decoded_limit {
+        observe(SourceResource::FileBytes {
+            used: 0,
+            requested: bytes.len(),
+            limit: decoded_limit,
+        });
         return Err(Error::ResourceLimit);
     }
     match encoding {
@@ -325,10 +398,24 @@ fn decode_selected<'a>(
                         line: 0,
                         reason: CODEC_DECODE,
                     })?;
-                    needed = needed
-                        .checked_add(point.len_utf8())
-                        .filter(|&length| length <= decoded_limit)
-                        .ok_or(Error::ResourceLimit)?;
+                    let requested = point.len_utf8();
+                    let length = needed.checked_add(requested).ok_or_else(|| {
+                        observe(SourceResource::ArithmeticOverflow {
+                            used: needed,
+                            requested,
+                            limit: decoded_limit,
+                        });
+                        Error::ResourceLimit
+                    })?;
+                    if length > decoded_limit {
+                        observe(SourceResource::FileBytes {
+                            used: needed,
+                            requested,
+                            limit: decoded_limit,
+                        });
+                        return Err(Error::ResourceLimit);
+                    }
+                    needed = length;
                 }
             }
             checkpoint(cancel)?;
@@ -344,10 +431,16 @@ fn decode_selected<'a>(
                 });
             }
             let mut text = String::new();
-            text.try_reserve_exact(needed)
-                .map_err(|_| Error::ResourceLimit)?;
+            text.try_reserve_exact(needed).map_err(|_| {
+                observe(SourceResource::Allocation { requested: needed });
+                Error::ResourceLimit
+            })?;
             // Do not retain allocator rounding outside the precharged bound.
             if text.capacity() > needed {
+                observe(SourceResource::CapacityOvershoot {
+                    requested: needed,
+                    capacity: text.capacity(),
+                });
                 return Err(Error::ResourceLimit);
             }
             for chunk in bytes.chunks(CHUNK) {
@@ -566,6 +659,201 @@ mod tests {
 
     fn decoded(bytes: &[u8]) -> Result<DecodedSource<'_>, Error> {
         decode(bytes, 2 * 1024 * 1024, &mut |_| Ok(()), &mut || false)
+    }
+
+    #[test]
+    fn observed_preparation_preserves_storage_reservations_and_cancel_polls() {
+        for bytes in [
+            b"".as_slice(),
+            b"\xef\xbb\xbf# opaque \xff\r\n\0",
+            b"# coding: utf8\n# \xff\n",
+            b"# coding: ascii\nvalue=1\n",
+            b"# coding: latin-1\nvalue='\xe9'\n",
+            b"# coding: cp1252\nvalue='\x80'\n",
+        ] {
+            let mut full_polls = 0;
+            prepare_byte_source(bytes, 1024, &mut |_| Ok(()), &mut || {
+                full_polls += 1;
+                false
+            })
+            .unwrap();
+            for cancel_at in 0..=full_polls {
+                let mut legacy = None;
+                for observed in [false, true] {
+                    let mut reservations = Vec::new();
+                    let mut polls = 0;
+                    let mut events = Vec::new();
+                    let mut reserve = |size| {
+                        reservations.push(size);
+                        Ok(())
+                    };
+                    let mut cancel = || {
+                        polls += 1;
+                        polls == cancel_at
+                    };
+                    let result = if observed {
+                        prepare_byte_source_observed(
+                            bytes,
+                            1024,
+                            &mut reserve,
+                            &mut cancel,
+                            &mut |event| events.push(event),
+                        )
+                    } else {
+                        prepare_byte_source(bytes, 1024, &mut reserve, &mut cancel)
+                    }
+                    .map(|source| {
+                        (
+                            source.domain(),
+                            source.selection(),
+                            source.bytes().to_vec(),
+                            source.allocation_bytes(),
+                            source.bytes().as_ptr() == bytes.as_ptr(),
+                        )
+                    });
+                    assert!(events.is_empty());
+                    let outcome = (result, reservations, polls);
+                    if observed {
+                        assert_eq!(Some(outcome), legacy);
+                    } else {
+                        legacy = Some(outcome);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn observed_preparation_preserves_syntax_and_codec_outcomes() {
+        for bytes in [
+            b"\xef\xbb\xbf# coding: utf8\n".as_slice(),
+            b"# coding: ascii\n# \xff\n",
+            b"# coding: cp1252\n# \x81\n",
+            b"# coding: rot13\n",
+            b"# coding: undefined\n",
+            b"# coding: shift_jis\n",
+            b"# coding: not_a_codec\n",
+        ] {
+            let mut legacy_polls = 0;
+            let expected = prepare_byte_source(
+                bytes,
+                1024,
+                &mut |_| panic!("invalid reservation"),
+                &mut || {
+                    legacy_polls += 1;
+                    false
+                },
+            )
+            .unwrap_err();
+            let mut polls = 0;
+            let actual = prepare_byte_source_observed(
+                bytes,
+                1024,
+                &mut |_| panic!("invalid reservation"),
+                &mut || {
+                    polls += 1;
+                    false
+                },
+                &mut |_| panic!("non-resource observation"),
+            )
+            .unwrap_err();
+            assert_eq!(actual, expected);
+            assert_eq!(polls, legacy_polls);
+        }
+    }
+
+    #[test]
+    fn observed_file_limits_report_exact_local_debits_before_reservation() {
+        for (bytes, limit, used, requested) in [
+            (b"abc".as_slice(), 2, 0, 3),
+            (b"\xef\xbb\xbfabc", 3, 0, 6),
+            (b"# coding: latin-1\n", 1, 0, 18),
+            (b"# coding: latin-1\n\xff", 19, 18, 2),
+            (b"# coding: cp1252\n\x80", 18, 17, 3),
+        ] {
+            let mut events = Vec::new();
+            let mut polls = 0;
+            assert_eq!(
+                prepare_byte_source_observed(
+                    bytes,
+                    limit,
+                    &mut |_| panic!("over-limit reservation"),
+                    &mut || {
+                        polls += 1;
+                        false
+                    },
+                    &mut |event| events.push(event),
+                )
+                .unwrap_err(),
+                Error::ResourceLimit
+            );
+            assert_eq!(
+                events,
+                [SourceResource::FileBytes {
+                    used,
+                    requested,
+                    limit,
+                }]
+            );
+            let mut legacy_polls = 0;
+            assert_eq!(
+                prepare_byte_source(
+                    bytes,
+                    limit,
+                    &mut |_| panic!("over-limit reservation"),
+                    &mut || {
+                        legacy_polls += 1;
+                        false
+                    },
+                )
+                .unwrap_err(),
+                Error::ResourceLimit
+            );
+            assert_eq!(polls, legacy_polls);
+        }
+    }
+
+    #[test]
+    fn observed_caller_reservation_errors_have_no_local_origin() {
+        for (bytes, expansion) in [
+            (b"# \xff\n".as_slice(), 0),
+            (b"# coding: ascii\nvalue=1\n", 0),
+            (b"# coding: cp1252\nvalue='\x80'\n", 2),
+        ] {
+            for error in [Error::ResourceLimit, Error::Cancelled] {
+                let mut legacy = None;
+                for observed in [false, true] {
+                    let mut reservations = Vec::new();
+                    let mut polls = 0;
+                    let mut reserve = |size| {
+                        reservations.push(size);
+                        Err(error)
+                    };
+                    let mut cancel = || {
+                        polls += 1;
+                        false
+                    };
+                    let result = if observed {
+                        prepare_byte_source_observed(
+                            bytes,
+                            1024,
+                            &mut reserve,
+                            &mut cancel,
+                            &mut |_| panic!("caller-owned resource observation"),
+                        )
+                    } else {
+                        prepare_byte_source(bytes, 1024, &mut reserve, &mut cancel)
+                    };
+                    assert_eq!(result.unwrap_err(), error);
+                    assert_eq!(reservations, [bytes.len() + expansion]);
+                    if observed {
+                        assert_eq!(Some((reservations, polls)), legacy);
+                    } else {
+                        legacy = Some((reservations, polls));
+                    }
+                }
+            }
+        }
     }
 
     #[test]

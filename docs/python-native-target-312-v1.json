@@ -1,0 +1,111 @@
+{
+  "schema": "ideomancer.native-python-target.v1",
+  "targetId": "ideomancer-native-python-312-v1",
+  "lifecycle": {
+    "contract": "ADOPTED",
+    "visibility": "PRIVATE",
+    "g5Authorized": false,
+    "g6Authorized": false,
+    "publicDefaultSwitchAuthorized": false
+  },
+  "reference": {
+    "implementation": "CPython",
+    "version": "3.12.11",
+    "unicodeVersion": "15.0.0",
+    "mode": "Module",
+    "input": "original captured bytes",
+    "operation": "ast.parse(bytes, mode='exec', type_comments=True), then existing src/python_extract.py extractor",
+    "compileOrExecute": false,
+    "legacyHelperRequirement": ">=3.12",
+    "versionMeaning": "referenceVersion is a compatibility reference, never pythonVersion actual execution metadata"
+  },
+  "revisions": {
+    "codecs": "cpython-3.12.11-codecs-stream-v2",
+    "unicode": "ucd-15.0.0-v1",
+    "resources": "ideomancer-native-python-resources-v1"
+  },
+  "domain": {
+    "grammar": "FULL Python 3.12 file-reachable grammar and failure behavior within declared encodings and native resources",
+    "unsupportedSyntax": [],
+    "malformedPayloadWaivers": [],
+    "unprovedInTarget": "BLOCKS_G4",
+    "sourceSpecificSyntaxBlacklist": false,
+    "typeComments": "all slots and nonslots, including malformed payloads and competing failures; no 45-exclusion waiver",
+    "outsideTarget": "unknown target is typed unsupported before source analysis; unsupported/unknown codec is typed unsupported only after earlier source-initialization failures (NUL/BOM) have been checked; no fallback or fabricated CPython exception",
+    "parseFailure": "baseline-only incomplete; exact first actual helper-observable exception class and line, including IndentationError and TabError; not full human error text"
+  },
+  "codecs": {
+    "membership": "immutable-by-value snapshots, not whatever the private resolver currently accepts",
+    "aliases": {
+      "path": "src/analysis/python_ruff/codecs312/aliases.tsv",
+      "sha256": "9c7f6617eea816ee0ec104455c667da8fa0799137b5b596475c7671d3d249e43",
+      "bytes": 43610,
+      "records": 445,
+      "recordBytes": 98,
+      "reference": "verbatim content-addressed inventory; all five fields including alias origin are normative"
+    },
+    "tables": {
+      "path": "src/analysis/python_ruff/codecs312/tables.tsv",
+      "sha256": "de9d711ea15bbca0cd3ab1af19d591a275946532c3e4ac5d4c3c31bf22296c43",
+      "bytes": 109480,
+      "records": 70,
+      "recordBytes": 1564,
+      "undefinedScalar": "FFFE is a strict decode failure, not a replacement character"
+    },
+    "supported": {
+      "utf8": "default/canonical plus finite snapshot aliases; preserve tokenizer normal_name and source-selection origin precedence",
+      "utf8Sig": "not generic UTF-8 equivalence: only after captured-source BOM/history admission on the remaining signature-free buffer; tokenizer canonicalization precedes registry lookup",
+      "ascii": "strict ASCII; bytes >=128 fail",
+      "latin1": "strict Latin-1; iso8859_1 resolves to latin_1 (L), not an S row",
+      "singleByteProperty": "all and only the 62 frozen table canonical names with ASCII-identity flag 1; strict decode with at most three UTF-8 bytes per defined scalar",
+      "asciiIdentityTables": [
+        "cp1006", "cp1125", "cp1250", "cp1251", "cp1252", "cp1253", "cp1254", "cp1255", "cp1256", "cp1257", "cp1258",
+        "cp437", "cp720", "cp737", "cp775", "cp850", "cp852", "cp855", "cp856", "cp857", "cp858", "cp860", "cp861", "cp862", "cp863", "cp865", "cp866", "cp869", "cp874",
+        "hp_roman8", "iso8859_1", "iso8859_10", "iso8859_11", "iso8859_13", "iso8859_14", "iso8859_15", "iso8859_16", "iso8859_2", "iso8859_3", "iso8859_4", "iso8859_5", "iso8859_6", "iso8859_7", "iso8859_8", "iso8859_9",
+        "koi8_r", "koi8_t", "koi8_u", "kz1048", "mac_arabic", "mac_croatian", "mac_cyrillic", "mac_farsi", "mac_greek", "mac_iceland", "mac_latin2", "mac_roman", "mac_romanian", "mac_turkish", "palmos", "ptcp154", "tis_620"
+      ]
+    },
+    "unsupportedText": [
+      "big5", "big5hkscs", "charmap", "cp037", "cp1026", "cp1140", "cp273", "cp424", "cp500", "cp864", "cp875", "cp932", "cp949", "cp950",
+      "euc_jis_2004", "euc_jisx0213", "euc_jp", "euc_kr", "gb18030", "gb2312", "gbk", "hz", "idna",
+      "iso2022_jp", "iso2022_jp_1", "iso2022_jp_2", "iso2022_jp_2004", "iso2022_jp_3", "iso2022_jp_ext", "iso2022_kr", "johab", "punycode", "raw_unicode_escape", "shift_jis", "shift_jis_2004", "shift_jisx0213", "unicode_escape", "utf_16", "utf_16_be", "utf_16_le", "utf_32", "utf_32_be", "utf_32_le", "utf_7"
+    ],
+    "unsupportedReasons": {
+      "knownText": "UnsupportedText",
+      "platform": "PlatformCodec: mbcs/oem and their frozen aliases",
+      "unknownOrCustom": "UnknownCodec: absent snapshot membership; no registry hooks",
+      "nonText": "18 frozen N keys are source-initialization failure obligations, not admitted text",
+      "undefined": "frozen F key undefined always fails; source-initialization failure obligation, not admitted text"
+    },
+    "normalizer": {
+      "revision": "stream-v2",
+      "rawSpellingByteLimit": null,
+      "normalizedKeyBytes": 64,
+      "pollEveryRawBytes": 256,
+      "algorithm": "ASCII only, reject NUL/non-ASCII; lowercase ASCII alphanumerics, preserve dots, collapse intervening punctuation runs to underscore, discard leading/trailing punctuation; normalized overflow is nonmembership",
+      "precedence": "tokenizer normal_name/source origin first; exact normalized snapshot key next; only on miss replace dots with underscores and search alias-origin=1 records only",
+      "longSpellings": "stream full raw spelling under source quotas, no raw 64-byte cap; bounded normalized key buffer",
+      "unreachableKey": "csHPRoman8 remains unreachable; never lowercase or repair snapshot records",
+      "hooksImportsProbesFallback": false
+    }
+  },
+  "resources": {
+    "capture": {"files": 5000, "rawBytesPerFile": 1048576, "rawBytesPerInvocation": 16777216, "preparedBytesPerFile": 2097152, "preparedBytesPerInvocation": 33554432},
+    "lexer": {"work": 33554432, "tokens": 200000, "depth": 256, "checkpoints": 1024, "diagnostics": 10000, "chargedBytes": 33554432},
+    "parser": {"work": 200000, "depth": 256, "constructionDepth": 256, "diagnostics": 4096, "chargedBytes": 33554432},
+    "compatibility": {"chargedBytes": 33554432, "reportBytes": 1048576},
+    "context": {"nodes": 200000, "depth": 256},
+    "semantic": {"nodes": 200000, "edges": 400000, "depth": 256, "workingBytes": 33554432},
+    "sink": {"facts": 100000, "warnings": 100000, "workingBytes": 33554432, "outputBytes": 33554432}
+  },
+  "resourcePolicy": {
+    "status": "ADOPTED_REQUIREMENTS_NOT_IMPLEMENTATION_CLAIM",
+    "accounting": "separate lexer/parser/compatibility cumulative conservative charges; debit before work/allocation, no rollback refunds; enumerate every counter/debit/poll in G4",
+    "fileLocalQuota": "actual native file-local quota => typed quota with stage, baseline-only incomplete; may continue siblings",
+    "hardInvocationError": ["capture count", "raw caps", "invocation aggregates", "report capacity", "output capacity", "sink capacity", "internal recoverable allocation failure"],
+    "hardErrorDisposition": "typed terminal invocation error; no successful partial result or Evidence; internal allocation handling covers recoverable checked failures only",
+    "processFailure": "no recovery guarantee for OS/process termination or unrecoverable allocator abort; never a successful analysis response",
+    "cancellation": "native cooperative sticky cancellation; typed terminal invocation error; no published Evidence",
+    "notEquivalentToCPython": ["wall time", "RSS", "MemoryError"]
+  }
+}

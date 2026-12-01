@@ -2,11 +2,58 @@
 
 ## Status And Authorization
 
-**Direction selected: full replacement, preserving the existing production
-contract.** The user authorized this bounded byte-aware Ruff and version-strategy
-investigation after the private G2/G3 implementation checkpoint.
+**Current direction: explicitly approved finite private Native v1 target**, distinct
+from the unchanged legacy selected Python >=3.12 helper. The
+[canonical contract](python-native-target-312-v1.json) is ADOPTED/PRIVATE: full
+Python 3.12 file grammar and observable class/line within declared encodings/native
+quotas, first reference CPython 3.12.11 / UCD 15.0.0. No syntax/payload waivers;
+unproved in-target behavior blocks G4. This approval supersedes earlier current
+statements that no finite native target is approved, not their historical receipts.
 
-**Current: F3e initialization failure-policy batch closure.** The
+The [Native v1 typed resource/control boundary](python-analysis.md#native-v1-typed-resourcecontrol-boundary)
+has **bounded IMPLEMENTATION + DELIVERY PASS**, not G4/resources closure.
+The private controls-1 entrypoint returns typed baseline-only local controls or a
+terminal invocation error, never successful terminal partial output/replay/Evidence.
+Source/sink resource detail is typed at origin, not guessed from strings. Opaque
+vendor/parser/context/projection bounds remain terminal `UnclassifiedNativeBound`;
+the full counter/debit/poll audit is NOT_ENUMERATED and semantic file-working
+adapter OPEN. G4: six OPEN, resources IN_PROGRESS, initialization CLOSED;
+`openObligations=7`. Initialization COMPLETE/STOPS, generic witness NO-GO.
+Target ADOPTED/PRIVATE, implementation Pending / G4 OPEN and nativeTargetPending
+unchanged. No normative JSON/vendor/parser/default/public schema/G5/G6 change.
+Broad Rust/API/oracles/Python PASS: 1,222 library / 26 API / 204 explicit gates /
+524 unique Python across discovery/isolation lanes; exact receipts and initial
+test/lint corrections centrally, not first-try-all-validation. Fresh consumer and
+guarded cleanup PASS with SOURCE snapshot limits centrally; target ABSENT,
+already_clean/Git diff check PASS, no Cargo afterward, no artifacts retained.
+Docs FROZEN for final read-only source/target/vendor/helper/Git checks without
+rebuilding; no new-feature authorization.
+All current changes
+unstaged/uncommitted over initial HEAD `dea9b0c`, dirty from completed uncommitted
+admission docs + target adoption. No historical consumer/cache PASS transfers.
+
+**HISTORICAL target-adoption validation follows, not current validation.** See the
+[central approval/implementation ledger](python-analysis.md#approved-finite-native-v1-target)
+for byte-only Pending identity, immutable codec membership, streaming normalization,
+adopted (not fully enforced) resource requirements and **bounded implementation +
+DELIVERY PASS**: 1,172 library, 26 API, 204 explicit, 521 unique Python across lanes,
+fmt/Clippy/source/vendor. Initial Python provenance-anchor correction is recorded
+there; no runtime fix or first-try-all-validation claim.
+Byte-facts-22 / facts-7 / frontend-5 / production static-8; no public G5/G6,
+schema/evidence/default/toolchain/actual-version change. Generic witness remains
+**NO-GO** without independent grammar/action proof. Initialization COMPLETE/STOPS;
+[G4 progress](python-native-g4-obligations.json) has seven OPEN categories out of
+eight. Next: typed resource/control, then production grammar/action/rejection proof.
+HEAD `dea9b0c`, initial dirty docs consolidation plus new work uncommitted;
+fresh consumer/guarded cleanup PASS with exact SOURCE snapshot/limits centrally:
+105 fresh-lock packages, one TypeScript API test, five contained Ruff crates,
+ABI 0.1.5/source-hash recheck; 1,486,258,176 estimated allocated bytes (~1.38 GiB)
+cleaned, not exact APFS delta. Target ABSENT, already_clean, no Cargo afterward;
+no owned artifacts retained. Docs frozen for main's final read-only source/target/
+vendor/helper verification without rebuilding, not G4 acceptance. Historical hashes/WORKTREE inputs
+and completed initialization receipts below remain unchanged.
+
+**Historical: F3e initialization failure-policy batch closure.** The
 [definitive five-item batch](python-analysis.md#f3e-initialization-failure-policy-batch-closure)
 has **ALL FIVE EXIT ITEMS PASS; FINITE INITIALIZATION FAILURE-POLICY BATCH COMPLETE**.
 Library **1,157 unique ordinary PASS across broad + focused corrected-test rerun**,
@@ -63,6 +110,19 @@ No historical delivery/cache PASS inherited or further scheduler/profile approva
 
 ## Central obligation map
 
+Current normative scope is the [adopted target](python-native-target-312-v1.json);
+mutable progress is the separate [eight-category ledger](python-native-g4-obligations.json).
+The table below preserves bounded-family evidence, not target waivers. The 72
+unresolved outside controls are regression, not requirements; the 45 contextual
+exclusions are implementation blockers. Resource/deadline equality below does not
+mean CPython RSS/time equality: the approved Native policy instead requires typed
+file-local quotas, hard invocation failures and terminal cooperative cancellation,
+partly implemented by the [bounded typed batch](python-analysis.md#native-v1-typed-resourcecontrol-boundary),
+not yet fully audited or closed. G4-RESOURCES is IN_PROGRESS; the complete
+counter/debit/poll inventory is NOT_ENUMERATED and independent semantic file-working
+adapter remains OPEN. Version approval now applies to private Native v1 only;
+legacy arbitrary-interpreter behavior and public promotion remain separate.
+
 Closed means only the stated private bounded certificate family, **not** a
 completed production-replacement obligation. New regression cases alone do not
 close an open region; the next step needs a compositional proof of that region's
@@ -74,8 +134,8 @@ initialization, grammar actions and failure precedence, plus independent oracles
 | Grammar-action TYPE_COMMENT | D1 closed simple assignment, including D6 optional-sign structural witness, proves RHS construction before strict actual-comment decoding | General RHS, placements and competing grammar actions; establish which action is reached and its first observable failure, not merely presence of bad bytes. |
 | Deferred-module TYPE_IGNORE | D2/D5 singleton, D3 closed assignment, D4 pass-attached; D7 composes all-comment checks to ENDMARKER and ordered module-tag decoding (final revised oracle PASS) | Code-bearing/mixed modules, blank-line and broader layout domains; prove entire grammar succeeds before deferred decode and determine ordered first failure. D7's 64-line cap is private proof scope, not semantics/parser quota. |
 | Mixed grammar / failure precedence | Independent closed-family authorities and finite cross-authority regression pins | Arbitrary malformed grammar, actual comments, literals, codecs and ignores together; prove dominance/ordering or conservatively decline. Outside vectors are regression witnesses, **not the requirements inventory**. |
-| Cancellation / resources | Cumulative precharges, sticky cancellation and zero semantic callback; E1 baseline n + eager scan n retained without reset. Typed publisher polls Decode before failure metadata; bounded technical + fresh delivery/guarded-cleanup PASS with proportional broad/focused receipt centrally. Target absent, already_clean, no Cargo afterward. | Full resource/deadline equality remains open. New final error poll changes private timing, not quotas/reservations/source preparation or E1 ledger carry. Validator no-op and bounded safe conversion contracts remain; no hard deadline/RSS or universal timing equality. |
-| Version / public promotion | Private pinned CPython 3.12.11 evidence; production static-8 / selected Python >=3.12 helper, facts-7/frontend-5 and public/default unchanged | Full F3/G4, arbitrary supported interpreter/version behavior, G5/G6 and cutover; require explicit version/product approval and complete relevant evidence before promotion. No generic scheduler or profiles approved. |
+| Cancellation / resources | Bounded typed Native IMPLEMENTATION + DELIVERY PASS, not G4/resources closure. Known preparation/compatibility/semantic node/edge/depth quotas isolate files to baselines; capture/raw/aggregates/report/sink/output/allocation/invariant/cancel are terminal. Origin-typed source/sink detail, actual report debit, primary+cleanup retention; frozen E1 n+n and initialization proofs preserved. | G4-RESOURCES IN_PROGRESS; full counter/debit/poll inventory NOT_ENUMERATED, semantic file-working adapter OPEN. Opaque parser/context/projection bounds terminal UnclassifiedNativeBound, not guessed quotas. Broad technical gates and fresh consumer/guarded cleanup PASS with snapshot limits centrally; target absent, already_clean, no Cargo afterward; docs FROZEN for final read-only checks, no rebuild/new-feature authorization. No forced real OOM coverage, allocator-abort/OS recovery or CPython time/RSS/MemoryError equivalence. Historical E1 delivery/cache receipts do not validate this batch. |
+| Version / public promotion | Private Native v1 explicitly approved, CPython 3.12.11 / UCD15 reference; production static-8 / selected Python >=3.12 helper, facts-7/frontend-5 and public/default unchanged | Full F3/G4 evidence and G5/G6/cutover remain open. Wider future profiles/support windows remain proposed. No generic scheduler or public profile approved. |
 
 The following accounting is **historical E1 only**, not current closure validation.
 Current outside promotions and the corrected 62 unit-fixture occurrences are
@@ -617,31 +677,26 @@ text, waive diagnostics or consume a recovery AST. A lexer token-stream success
 alone does not close exception class/line/precedence compatibility. Current
 certified failures and explicitly unresolved outcomes remain separate until proved.
 
-## Version Strategy: Proposal, Not A Silent Contract Change
+## Version Strategy: Approved Private Native v1
 
 The existing wire request `Toolchain::Python { python }` selects an executable.
 The helper reports its actual version, which participates in the legacy snapshot
 hash. It does not restrict implementation to CPython or pin a patch. An executable
 path/version token is also not build or stdlib attestation.
 
-**Proposed destination:** explicit, immutable native compatibility profiles, each
-covering grammar/AST, exact reference membership, codecs, Unicode/names/NFKC/case,
-integer limits, contextual comments, exceptions, observations and resource policy.
-Use an enumerated support list per engine release, expanded only by reviewed
-maintenance releases. Do not infer `3.12.*` equivalence or map unknown versions to
-the nearest profile. The current 3.12.11/UCD15 reference is private feasibility
-evidence, not an approved complete native profile.
+**Approved now:** immutable private `ideomancer-native-python-312-v1`, with
+CPython 3.12.11 / UCD 15.0.0 reference, content-addressed codec membership and
+Native resource requirements in the [canonical contract](python-native-target-312-v1.json).
+This is a new Native target distinct from the legacy helper, not a claim to preserve
+every future selected Python >=3.12. It requires full in-target grammar/failure
+behavior; incomplete implementation remains Pending and blocks G4.
 
-The aim would be complete replacement **within an explicitly approved target
-contract**, not relabeling today's incomplete candidate as a limited native
-capability. That distinction does not remove the need to approve a change from
-open-ended interpreter-defined behavior to a finite, maintained version policy.
-
-This proposed finite policy needs **separate product approval before promotion**:
-it cannot literally preserve the open-ended behavior of every future selected
-Python >=3.12. If that interpretation must remain unlimited, keep the helper and
-defer full runtime-free cutover. The approved investigation is not approval to
-freeze production, ship a limited native lane or invent an interpreter version.
+Wider future profiles, enumerated release support windows and maintenance policy
+remain proposed. Do not infer `3.12.*` equivalence or select a nearest profile.
+Unknown targets require typed unsupported behavior, not fallback/probes. Public
+selectors, evidence identity, G5/G6 and default replacement are not authorized.
+The private identity reports reference versions, never invented actual execution
+metadata. Approval does not freeze or narrow legacy production behavior.
 
 Examples of the real version boundary include documented Python 3.13 type-parameter
 `default_value` fields and Python 3.14 `TemplateStr`/`Interpolation`. The helper's

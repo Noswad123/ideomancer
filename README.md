@@ -25,6 +25,45 @@ by the engine. See [adapter ownership and migration](docs/adapters.md).
 
 ## Development Roadmap
 
+The user has explicitly approved the finite **private Native v1 target**, distinct
+from the unchanged selected Python >=3.12 legacy helper. Its normative
+[contract](docs/python-native-target-312-v1.json) targets full Python 3.12 file
+grammar, CPython 3.12.11 / UCD 15.0.0 observations, frozen codecs and native quotas;
+it does not waive unsupported syntax or malformed payloads. The
+[Native v1 typed resource/control boundary](docs/python-analysis.md#native-v1-typed-resourcecontrol-boundary)
+has **bounded IMPLEMENTATION + DELIVERY PASS**, not G4/resources closure.
+The private entrypoint returns typed local controls or terminal invocation errors,
+with policy `python-native-target-312-v1-private-controls-1`. Known local quotas
+retain only the affected module baseline and continue siblings; terminal failures
+publish no successful partial result, replay or Evidence. Opaque bounds remain
+terminal; the full counter/debit/poll audit and semantic file-working adapter are
+open. G4 has six OPEN, resources IN_PROGRESS, initialization CLOSED
+(`openObligations=7`); initialization COMPLETE/STOPS. Target ADOPTED/PRIVATE,
+implementation Pending / G4 OPEN and `nativeTargetPending` remain unchanged.
+Broad Rust/API/oracles/Python PASS: 1,222 library / 26 API / 204 explicit gates,
+524 unique Python across discovery/isolation lanes; exact receipts and initial
+test/lint corrections centrally, not first-try-all-validation. Fresh consumer and
+guarded cleanup PASS with SOURCE snapshot limits centrally; target ABSENT,
+already_clean/Git diff check PASS, no Cargo after cleanup, no artifacts retained.
+Docs **FROZEN for final read-only source/target/vendor/helper/Git checks without
+rebuilding**; no new-feature authorization. Current work remains unstaged/uncommitted
+over initial dirty HEAD `dea9b0c`; delivery PASS does not attest a Git commit.
+
+**HISTORICAL target-adoption validation:** the
+[approval and implementation ledger](docs/python-analysis.md#approved-finite-native-v1-target)
+records **implementation + DELIVERY PASS** for the target-adoption/private-identity
+and streaming codec normalization: 1,172 library, 26 API, 204 explicit gates,
+521 unique Python tests across discovery/isolation lanes, fmt/Clippy/source/vendor.
+An initial Python provenance-anchor failure was corrected, not a runtime fix or
+first-try-all-validation PASS. Byte-facts-22 / facts-7 / frontend-5 / production static-8.
+At that checkpoint G4 remained OPEN (seven of eight obligation categories), generic grammar witness
+NO-GO, initialization COMPLETE/STOPS. No G5/G6, default, public schema, evidence,
+toolchain or actual `pythonVersion` change. HEAD `dea9b0c`, dirty work uncommitted;
+fresh consumer and guarded cleanup PASS with snapshot limits centrally. Target
+ABSENT, follow-up already_clean, no Cargo after cleanup; no owned artifacts retained.
+Docs frozen for main's final read-only source/target/vendor/helper verification
+without rebuilding; this bounded slice PASS is not G4/resource completion.
+
 See [ROADMAP.md](ROADMAP.md) for ownership boundaries, milestone status, and
 acceptance gates. Generic read-only facts and validated derived class relationships
 are implemented locally and exercised by independent external adapter conventions.

@@ -96,7 +96,8 @@ must return no scalar, even for an otherwise defined byte.
 
 `aliases.tsv` includes every literal entry of pinned `encodings.aliases` (326),
 plus modules declaring `getregentry`. Aliases override canonical module names.
-Each 98-byte record has padded 64-byte name, tab, padded 24-byte module, tab,
+The frozen snapshot has 445 records. Each 98-byte record has padded 64-byte name,
+tab, padded 24-byte module, tab,
 status, tab, three-digit table ID (`999` if absent), tab, alias-origin flag,
 newline. Statuses: U source-certified UTF-8 (including the conditional UTF-8-SIG
 certificate above), L Latin-1, A ASCII, S admitted table, T unsupported
@@ -107,12 +108,41 @@ The exact alias dictionary includes the mixed-case key `csHPRoman8`; registry
 lowercasing makes that entry unreachable. It is preserved, not silently repaired
 into an admitted `cshproman8` alias. Canonical `hp_roman8` remains supported.
 
-Lookup folds ASCII case and applies the registry punctuation-collapse rule,
-preserving dots, not the tokenizer's historical cookie normalization. A second
+The Native-target normalizer **stream-v2** folds ASCII case, preserves ASCII
+alphanumerics and dots, collapses other ASCII punctuation/space runs to one
+internal underscore, and ignores leading/trailing runs. This is the byte-ASCII
+registry rule, not the tokenizer's historical cookie normalization or general
+Unicode normalization; source cookies retain their ASCII grammar. A second
 dot-to-underscore lookup is allowed only for pinned alias entries, matching
-`encodings.search_function`. Inputs over 64 bytes or containing non-ASCII or NUL are
-conservatively unresolved. Empty and unknown names are unresolved, not syntax
-failure certificates. Cancellation is checked before the bounded name work.
+`encodings.search_function`. Binary search, alias-over-module precedence and the
+unreachable mixed-case alias above are unchanged.
+
+Raw names have no separate 64-byte cutoff; caller source/resource caps still
+apply. Normalization streams input bytes into a fixed 64-byte stack key without
+allocating or copying the raw codec name. Every write, including a pending
+separator, is bounds-checked before indexing. The 64-byte width belongs to the
+frozen record keys, not a decoder proof limit: a longer normalized key cannot
+match any record, even through the length-preserving dot fallback, and returns
+unresolved, not a resource waiver. Long punctuation prefixes/suffixes must still
+be scanned unless normalized overflow has already proved a match impossible.
+NUL and non-ASCII bytes are rejected in that scan, including late tails; there
+is no uninterruptible whole-input ASCII/NUL preflight. Empty and unknown names
+are unresolved, not syntax failure certificates.
+
+Cancellation is polled at entry and after each at-most-256-byte input window,
+including the final partial window before lookup. An invalid byte or proven
+normalized overflow can return unresolved within a window. Poll count/order
+intentionally changes: cancellation at a window boundary can precede discovering
+an invalid byte in a later window. These are cooperative progress bounds, not a
+hard wall-clock deadline or a claim of identical resource/callback timing.
+
+Historically the bounded reader rejected every raw name over 64 bytes before
+normalization and checked cancellation only at entry. Stream-v2 removes that
+raw-name restriction, not the finite codec boundary. The pinned CPython 3.12.11 /
+Unicode 15.0.0 target, 445-record payload, 98-byte record width, 62 ASCII-identity
+tables plus dedicated ASCII/Latin-1/UTF-8 support, classified/non-text/`undefined`
+rows, hashes, counts, manifest and PSF-derived data files are unchanged. This
+normalizer revision adds no codec, runtime Python probe or registry hook.
 
 ## Reproduction
 

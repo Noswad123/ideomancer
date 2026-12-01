@@ -1181,6 +1181,8 @@ fn ruff_facts_work_regions_keep_only_live_file_state_and_owner_high_water() {
                 nodes: 0,
                 edges: 0,
                 limits: SemanticLimits::default(),
+                native: None,
+                context_limits: None,
                 trace: None,
             };
             let Mod::Module(module) = parsed.syntax() else {

@@ -1,0 +1,67 @@
+{
+  "schema": "ideomancer.native-python-g4-obligations.v1",
+  "targetId": "ideomancer-native-python-312-v1",
+  "overall": "OPEN",
+  "purpose": "progress ledger, not a fixture-defined specification domain or case-coverage percentage",
+  "regressionControls": {"count": 72, "role": "REGRESSION_NOT_REQUIREMENTS_INVENTORY", "path": "docs/python-g4-admission-boundaries.md"},
+  "sourceBase": "https://github.com/python/cpython/blob/v3.12.11/",
+  "obligations": [
+    {
+      "id": "G4-GRAMMAR", "status": "OPEN", "inventory": "NOT_ENUMERATED", "fullCount": null,
+      "scope": "all file-reachable productions and alternatives, including lookahead, cuts and invalid rules; no guessed full grammar count",
+      "sources": ["Grammar/python.gram", "Parser/parser.c", "Parser/pegen.c"],
+      "owners": ["vendor/ruff/crates/ruff_python_parser/src/parser"],
+      "evidencePaths": ["docs/python-g4-admission-boundaries.md"], "closureEvidence": []
+    },
+    {
+      "id": "G4-ACTIONS", "status": "OPEN", "inventory": "NOT_ENUMERATED", "fullCount": null,
+      "scope": "all fallible tokenizer/parser/action sites and temporal precedence, both parser passes and exceptions before AST construction",
+      "sources": ["Parser/tokenizer.c", "Parser/pegen.c", "Parser/pegen.h", "Parser/action_helpers.c", "Parser/string_parser.c", "Python/ast.c"],
+      "owners": ["src/analysis/python_ruff/failures.rs", "src/analysis/python_ruff/byte_facts.rs"],
+      "evidencePaths": ["docs/python-g4-admission-boundaries.md"], "closureEvidence": []
+    },
+    {
+      "id": "G4-AST-PROJECTION", "status": "OPEN", "inventory": "NOT_ENUMERATED", "fullCount": null,
+      "scope": "reconcile existing 108 Module-domain classes and 147 node-bearing fields with full grammar/action outcomes, spans, scalars, projection and existing extractor outputs; G2/G3 closure is not G4 proof",
+      "sources": ["Parser/Python.asdl", "Lib/ast.py", "Python/ast.c"],
+      "owners": ["src/analysis/python_ruff/facts.rs", "src/analysis/python_ruff/expressions.rs", "src/analysis/python_native/projection.rs", "src/python_extract.py"],
+      "evidencePaths": ["docs/python-visitor-contract.json", "docs/python-visitor-witnesses.json"], "closureEvidence": []
+    },
+    {
+      "id": "G4-SOURCE-RESOLVER", "status": "OPEN", "inventory": "NOT_ENUMERATED", "fullCount": null,
+      "scope": "source initialization success, exact content-addressed codec membership, source BOM/history/cookie precedence, long raw spellings and stream-v2 normalization; no dynamic codec resolution",
+      "sources": ["Parser/tokenizer.c", "Lib/encodings/__init__.py", "Lib/encodings/aliases.py", "Lib/encodings/utf_8_sig.py"],
+      "owners": ["src/analysis/python_ruff/source.rs", "src/analysis/python_ruff/codecs312.rs"],
+      "evidencePaths": ["docs/python-native-target-312-v1.json", "src/analysis/python_ruff/codecs312/manifest.json"], "closureEvidence": []
+    },
+    {
+      "id": "G4-TYPE-COMMENTS", "status": "OPEN", "inventory": "NOT_ENUMERATED", "fullCount": null,
+      "scope": "all slots and nonslots, contextual attachment, malformed payloads, deferred ignores and earlier competing actions; the 45 historical exclusions cannot narrow the target",
+      "sources": ["Grammar/python.gram", "Parser/tokenizer.c", "Parser/action_helpers.c"],
+      "owners": ["src/analysis/python_ruff/type_comments.rs", "src/analysis/python_ruff/byte_type_comment_failure.rs", "src/analysis/python_ruff/byte_type_ignore_failure.rs"],
+      "evidencePaths": ["docs/python-g4-admission-boundaries.md"], "closureEvidence": []
+    },
+    {
+      "id": "G4-DIAGNOSTICS", "status": "OPEN", "inventory": "NOT_ENUMERATED", "fullCount": null,
+      "scope": "first actual helper-observable failure class and line including IndentationError/TabError; mixed grammar/tokenizer/action/decode precedence, not earliest byte offset or full human text",
+      "sources": ["Parser/pegen_errors.c", "Parser/pegen.c", "Python/pythonrun.c", "Objects/exceptions.c"],
+      "owners": ["src/analysis/python_ruff/failures.rs", "src/python_extract.py"],
+      "evidencePaths": ["docs/python-g4-admission-boundaries.md"], "closureEvidence": []
+    },
+    {
+      "id": "G4-RESOURCES", "status": "IN_PROGRESS", "inventory": "NOT_ENUMERATED", "fullCount": null,
+      "scope": "bounded Native control/resource batch progress, not whole G4 closure or a complete counter/debit/poll audit: new private Native v1 typed terminal entrypoint with strict separate target/policy identity preserves legacy historical byte-facts-22/text-facts-7; known file-local prepared/compatibility/semantic quotas are baseline-only incomplete and may continue siblings, while aggregate/report/output/sink capacity and sticky cancellation are fatal invocation errors with no successful partial result or Evidence; SourceResource and SinkFailureDetail are observed at the guard; opaque vendor parser ResourceLimit is terminal UnclassifiedNativeBound without a fictitious counter; checked recoverable internal allocation failures are typed, but internal allocations/infallible allocations/OS or allocator aborts are not all caught; independent semantic file-working counter remains OPEN; all native counters, debits, polls and adopted typed dispositions still require inventory and closure evidence; no CPython wall-time/RSS/MemoryError equivalence",
+      "sources": ["Parser/pegen.c", "Parser/tokenizer.c"],
+      "owners": ["src/analysis/python_ruff/native_target.rs", "src/analysis/python_ruff/byte_facts.rs", "src/analysis/python_ruff/facts.rs", "src/analysis/python_ruff/source.rs", "src/analysis/python_facts.rs", "vendor/ruff/crates/ruff_python_parser/src"],
+      "evidencePaths": ["docs/python-native-target-312-v1.json", "docs/python-analysis.md", "src/analysis/python_ruff/native_target.rs", "src/analysis/python_ruff/byte_facts.rs", "src/analysis/python_ruff/facts.rs", "src/analysis/python_ruff/source.rs", "src/analysis/python_facts.rs", "src/analysis/python_ruff/native_control_tests.rs"], "closureEvidence": []
+    },
+    {
+      "id": "G4-SOURCE-INIT-FAILURES", "status": "CLOSED", "inventory": "FROZEN_F3E", "fullCount": null,
+      "scope": "prior frozen finite F3e initialization failure-policy batch only; no reopening initialization substages or claim of full initialization success/grammar/resource parity",
+      "sources": ["Parser/tokenizer.c", "Python/pythonrun.c"],
+      "owners": ["src/analysis/python_ruff/source.rs", "src/analysis/python_ruff/byte_facts.rs"],
+      "evidencePaths": ["docs/python-analysis.md#f3e-initialization-failure-policy-batch-closure"],
+      "closureEvidence": ["docs/python-analysis.md#f3e-initialization-failure-policy-batch-closure"]
+    }
+  ]
+}

@@ -17,12 +17,30 @@ supports local syntax-only discovery and saved views; Rust remains future work.
 
 ## Overview
 
+**Current: [explicitly approved finite private Native v1 target](#approved-finite-native-v1-target).**
+The [Native v1 typed resource/control boundary](#native-v1-typed-resourcecontrol-boundary)
+has **bounded IMPLEMENTATION + DELIVERY PASS**, not G4/resources closure.
+Its separate private policy is `python-native-target-312-v1-private-controls-1`;
+historical byte-facts-22 / text facts-7 / frontend-5 / production static-8 and selected
+Python >=3.12 remain unchanged. Target-adoption validation/consumer/cleanup receipts
+below are **HISTORICAL**, not current validation or cache-state claims.
+G4 OPEN: six OPEN categories, resources IN_PROGRESS, initialization CLOSED;
+`openObligations=7`. Generic witness NO-GO; initialization COMPLETE/STOPS.
+Initial HEAD `dea9b0c` was dirty from completed uncommitted admission docs and target
+adoption; all current changes remain unstaged/uncommitted. Broad Rust/API/oracles/
+Python gates, fresh consumer and guarded cleanup PASS with snapshot limits below.
+Target ABSENT, follow-up already_clean; no Cargo after cleanup. Docs **FROZEN for
+final read-only source/target/vendor/helper/Git checks, without rebuilding**;
+no new-feature authorization.
+The following overview/receipts describe historical F3e/D3 checkpoints;
+their HEAD/uncommitted/WORKTREE statements are not current status or new validation.
+
 Python framework-aware scope is **FastAPI-only**. This is not a promise of Django
 or Flask support and does not remove basic non-web Python callable discovery,
 local service/network candidate views, or the existing Python agent path.
 
 Production remains `python-static-8-generic-facts` with the selected trusted
-Python >=3.12 helper. Current work is the finite
+Python >=3.12 helper. The historical completed work is the finite
 [F3e initialization failure-policy batch closure](#f3e-initialization-failure-policy-batch-closure),
 byte-facts-21: **finite F3e initialization failure-policy batch COMPLETE; all five exit items PASS**.
 **STOP initialization substages.** Technical validation used a broad run plus a
@@ -86,6 +104,417 @@ binding or an executed network request. Imports, containment, dependency injecti
 calls, and runtime effects must not be conflated. A module/import graph is evidence,
 not the architecture itself. Agent grouping is a proposal, not exact reproduction
 of a manually curated responsibility-level diagram.
+
+## Native v1 typed resource/control boundary
+
+### Overview
+
+**Bounded typed Native control/resource batch IMPLEMENTATION + DELIVERY PASS.**
+This is an explicit private opt-in,
+not a production backend, grammar proof or G4 closure. The normative target stays
+ADOPTED/PRIVATE with implementation Pending / G4 OPEN; `nativeTargetPending` is
+unchanged. Progress is six OPEN, one IN_PROGRESS (G4-RESOURCES), one CLOSED
+(frozen initialization); summary `openObligations=7` includes resources.
+
+### Architecture
+
+The root `python_ruff.rs` entrypoint delegates to `facts.rs`, which runs the byte
+lane with a `NativeControl` controller. `byte_facts.rs` adapts source preparation,
+compatibility and parser boundaries; the semantic Driver and shared `FactSink`
+retain transactional baseline/rollback behavior. No vendor/parser, normative JSON,
+default, public schema, Evidence, G5/G6 or helper contract change is made by this
+batch. Historical byte-facts-22, text facts-7, frontend-5 and production static-8
+policies remain distinct and unchanged.
+
+### API / Interfaces
+
+- `extract_native_v1_fact_candidates(&[Source]) -> NativeResult<NativeCandidateReport>`
+  is private to analysis and uses policy
+  `python-native-target-312-v1-private-controls-1`. Its normal wrapper uses the
+  existing cooperative deadline; private `extract_native_v1_with` accepts limits
+  and a checkpoint callback for deterministic controls, not a public profile API.
+- `NativeCandidateReport` contains `candidate` (report plus byte outcomes),
+  aligned per-file `controls: Vec<Option<NativeFailure>>`, and `complete`.
+  `complete` means every file is `AcceptedFacts`, not compatibility certification.
+  Syntax/unsupported files can make it false without a resource control.
+- `NativeFailure` carries typed cause, phase and file/invocation scope. Quota
+  debits preserve actual `used`, `requested`, `limit`, including overflow operands;
+  a nonrejecting quota becomes an invocation invariant, never a fabricated quota.
+- `NativeResult<T>` has a fixed `Copy` `NativeTerminal` error containing `primary`
+  and optional `cleanup`, bounded to **<=128 bytes**, without boxing. Narrow,
+  function-scoped `clippy::result_large_err` exceptions document why OOM reporting
+  must not allocate to box the error; a unit test pins Copy and the size bound.
+- `SourceResource` and shared `SinkFailureDetail` are typed at the originating
+  guard. Adapters do not guess causes from reason strings, parser statistics or
+  lowered test limits. Sink capacity stays invocation-wide even during one file.
+
+### Data Flow
+
+1. Validate capture count, raw byte caps and source metadata before parsing;
+   allocate the bounded controller with checked reservation and establish identity.
+2. Hash original captured bytes and prepare once. Known local prepared-byte and
+   compatibility debits retain their actual operands; invocation aggregates remain
+   separate. Preserve source-selection provenance and the frozen initialization
+   certificates; no new source exception authority is introduced.
+3. Use one checked byte parse for an accepted file, existing compatibility/context
+   admission and semantic lowering. Known file-local preparation/compatibility and
+   semantic node/edge/depth quota failures roll back semantic facts/warnings to the
+   original-hash module baseline, mark the file incomplete and continue siblings.
+4. Record typed sink failures before legacy lowering. Report capacity records its
+   actual rejected operands **before** returning generic `ReportLimit`. Finalize
+   and measure output only while the invocation has no terminal failure.
+5. Return `Ok` only after terminal checks. Capture/raw/aggregate/report/sink/output
+   capacity, checked recoverable allocation failure, invariant and sticky cancel
+   are terminal `Err`: no successful partial result, replay or Evidence publication.
+
+### Edge Cases
+
+- The controller preserves the first terminal primary; explicit cleanup may add a
+  separate cleanup cause. Cleanup after an associated earlier local quota retains
+  that quota as primary **and** the cleanup failure, rather than erasing either.
+- Ordinary later cancellation after a local quota is invocation-terminal; it does
+  not make earlier sibling output publishable. Finalization, serialization and
+  final/post-drop checkpoints are included in sticky cancellation handling.
+- Opaque vendor lexer/parser resource limits and opaque context/projection bounds
+  terminate as `UnclassifiedNativeBound` with origin, not a fictitious file quota.
+  A known projection invariant is terminal `InternalInvariant`, not unsupported
+  syntax. Unsupported source/payload and certified Syntax@0 remain distinct from
+  resource failures and do not gain invented Python exception certificates.
+- Empty input may complete; `ByteOutcome::Parsed` alone still means parser
+  acceptance, not `AcceptedFacts`, CPython admission or complete target support.
+
+### Example usage
+
+Private in-module usage (not a public Rust API or a runnable external example):
+
+```rust,ignore
+match extract_native_v1_fact_candidates(&sources) {
+    Ok(result) => {
+        // Inspect result.complete and each aligned control before using candidates.
+        // A local quota leaves only that file's module baseline; siblings may survive.
+        inspect_candidates(result);
+    }
+    Err(terminal) => {
+        // Inspect terminal.primary and terminal.cleanup; publish no partial output.
+        inspect_terminal(terminal);
+    }
+}
+```
+
+The `inspect_*` names are illustrative. Integration fixtures use three files to
+check middle-file isolation against complete legacy facts/IDs/diagnostics/raw replay,
+and tiny private limits to test terminal invocation dispositions deterministically.
+
+### Tests
+
+**Main-reported integrated technical gates PASS; this docs-only delegate ran no
+tests/commands.** Initial focused receipts and corrections are retained below:
+
+- Python target tests **23 PASS**. Initial compile failed an old test-only Driver
+  initializer missing `native`/`context_limits`; next failed an added serializer
+  test's unqualified `Result` alias. Both test-only issues were fixed; not a
+  first-try-all-green claim.
+- Native integration **20 PASS, 12.14 s**; native_target filter **17 PASS, 0.81 s**
+  including one unrelated test. One bounded-carrier unit test was added afterward
+  and is covered by the full library run below, not the earlier focused count.
+- Byte **13 PASS, 0.46 s**; shared **14 PASS**; source **20 PASS / 1 ignored**.
+  Coverage includes local isolation, actual debit operands, report capacity,
+  opaque terminal bounds, identity preservation and first/last observed cancellation
+  ticks at every applicable checkpoint (including empty input).
+- First Clippy failed only five `result_large_err` warnings; intentional
+  allocation-free fixed carrier rationales and the bound test address them.
+  Final Clippy **PASS, 13.36 s**. Fmt, source **308**, vendor **99 files / 67 Rust /
+  2,392,196 bytes**, target checker and Git diff whitespace check **PASS** as reported.
+- Independent review found **two P2**, fixed; re-review found **no P0–P3**.
+  Reviewer was read-only and ran no tests.
+
+**Final integrated results (main-observed):**
+
+- Full library **1,222 PASS / 210 ignored, 988.80 s, ONCE**: 50 new ordinary
+  tests since the historical 1,172 checkpoint. **18 adapter_api PASS, 16.19 s**;
+  **8 engine_api PASS, 1.08 s**.
+- All **204 explicit gates PASS**: **165 reference, 228.43 s + 3 native,
+  1.24 s + 36 Ruff, 497.91 s**. These include known non-parity assertions,
+  not all parity matches.
+- All **364 normal / 677 byte-positive comparisons preserved**. Five original
+  groups **117/71/44/112/20** retain exact resource/codec `[]`. Initialization
+  **1,503**, old **784** matrices / **88** outside controls, and long-spelling
+  **38 positives / 16 certificates / 4 unresolved controls PASS**. Keep these
+  overlapping comparison inventories separate, not a summed unique-case count.
+- Python **524 discovered: 511 PASS / 13 isolation-required skips, 5.597 s**;
+  isolated byte **23**, visitor **43**, codec **24**, all PASS without skips.
+  Across lanes this covers **524 unique tests**, not 524 discovery-lane passes
+  or a sum with isolated reruns. Target checker mutation tests **23 PASS**.
+- Final lint **PASS, 13.36 s**; fmt, source **308**, unchanged vendor **99 files /
+  67 Rust / 2,392,196 bytes**, and target checker PASS. Target checker retains
+  six OPEN / resources IN_PROGRESS / initialization CLOSED and identity Pending /
+  G4 OPEN. Runtime is unchanged after the review fixes. The bounded-carrier test
+  and function-scoped lint allowances were added before successful final Clippy;
+  the test is covered by final Clippy and the full library run, not initial focused
+  counts. Earlier test-only compile
+  and intentional fixed-error lint iterations remain part of this receipt:
+  **not first-try-all-validation PASS**.
+
+### Limits
+
+The full counter/debit/poll audit is **NOT_ENUMERATED**; G4-RESOURCES remains
+IN_PROGRESS with no closure evidence. The independent semantic file-working origin
+adapter is **OPEN**: the default is indirectly bounded by the shared sink; there is
+no ineffective semantic-working test override or independent coverage claim.
+Opaque bounds remain terminal pending typed origin coverage. Recoverable checked
+allocation handling is not a catch-all for every internal/infallible allocation.
+No forced real allocator OOM coverage is claimed. Allocator abort and OS/process
+termination have no recovery guarantee; no CPython wall-time/RSS/MemoryError
+equivalence or hard deadline is promised. Initialization is COMPLETE/STOPS.
+
+### Delivery receipt — bounded IMPLEMENTATION + DELIVERY PASS
+
+**Bounded typed-control IMPLEMENTATION + DELIVERY PASS**, not G4/resources closure.
+Broad Rust, API, all explicit oracles and Python preservation PASS as recorded above.
+
+**Fresh consumer PASS (main-observed):** 105 fresh-lock packages;
+`native_typescript_public_api_offline` **1 PASS, 0.45 s** (build **20.92 s**),
+five contained local Ruff crates, `tree_sitter_language` ABI **0.1.5**, offline
+source-hash recheck PASS. Tested SOURCE snapshot
+`dfb7784e65d8566c3d484b02d870401c2f8aad43345e8fb66d0e1e71c9535db3`:
+**308 paths / 13,932,098 bytes**. This is **not a Git commit or an attestation of
+later receipt prose**. Helper verified child shutdown/copy cleanup; the empty owned
+parent was removed by `rmdir`, and the cache scratch parent was verified EMPTY.
+No historical target-adoption consumer/cache PASS is inherited.
+
+**Guarded cleanup PASS (main-observed):** dry-run clear, zero blockers/protected
+outputs. Main reviewed `target/debug` as ordinary Cargo outputs and `target/tmp`
+as empty, with no requested deliverable or retention. Guarded apply returned
+**cleaned, Cargo code 0**; removed **1,583,030,272 estimated allocated bytes
+(~1.47 GiB)**, not exact APFS/free-space delta. Target **ABSENT**, follow-up
+**already_clean / Git diff whitespace check PASS**; **no Cargo after cleanup**.
+No artifacts retained. Protected `.ideomancer/`, `dev-artifacts/javascript-worker`,
+global caches/toolchains and other projects were untouched.
+
+Docs **FROZEN for main's final read-only source/target/vendor/helper/Git checks,
+without rebuilding**, after these receipt-only edits. No new-feature authorization;
+G4 remains six OPEN / resources IN_PROGRESS / initialization CLOSED, implementation
+Pending and `nativeTargetPending` unchanged. Initialization COMPLETE/STOPS.
+Initial HEAD **`dea9b0c`**, dirty completed uncommitted admission docs + target
+adoption; all current changes unstaged/uncommitted, with no stage/commit authorized.
+This six-file delegate uses reads/search and `apply_patch` only, with no commands,
+builds/tests/Cargo/Git/cleanup. All validation/consumer/cleanup receipts above were
+supplied by main, not newly executed by this delegate.
+
+### Related files
+
+- [`python_ruff.rs`](../src/analysis/python_ruff.rs),
+  [`facts.rs`](../src/analysis/python_ruff/facts.rs),
+  [`native_target.rs`](../src/analysis/python_ruff/native_target.rs),
+  [`byte_facts.rs`](../src/analysis/python_ruff/byte_facts.rs).
+- [`source.rs`](../src/analysis/python_ruff/source.rs),
+  [`python_facts.rs`](../src/analysis/python_facts.rs),
+  [`native_control_tests.rs`](../src/analysis/python_ruff/native_control_tests.rs).
+- [Adopted target](python-native-target-312-v1.json),
+  [separate progress ledger](python-native-g4-obligations.json),
+  [admission/action boundaries](python-g4-admission-boundaries.md).
+
+## Approved finite Native v1 target
+
+**HISTORICAL target-adoption/streaming-resolver checkpoint below.** Its APIs,
+policy names, validation, hashes, WORKTREE and cache receipts describe that slice,
+not current typed Native control validation. For current behavior/status see the
+[typed boundary](#native-v1-typed-resourcecontrol-boundary); the adopted contract
+and historical byte candidate remain unchanged.
+
+### Overview
+
+The user **explicitly approved** a new finite Native boundary, not a narrowing of
+the legacy selected Python >=3.12 helper. The canonical
+[`python-native-target-312-v1.json`](python-native-target-312-v1.json) is
+ADOPTED/PRIVATE, target ID `ideomancer-native-python-312-v1`. First reference:
+**CPython 3.12.11 / Unicode 15.0.0**, original captured bytes,
+`ast.parse(bytes, mode='exec', type_comments=True)` followed by the existing extractor.
+No compilation/execution of analyzed code is implied.
+
+The target covers **full Python 3.12 file-reachable grammar and exact observable
+first exception class/line**, including IndentationError/TabError, within declared
+encodings and native quotas; not full human error text. `unsupportedSyntax=[]`
+and `malformedPayloadWaivers=[]`; unproved in-target behavior **BLOCKS G4**.
+Invalid grammar is in scope too: Python 3.13 syntax under PY312 needs the proper
+reference failure, not an unsupported-syntax waiver.
+All 72 unresolved outside controls are regression witnesses, not requirements.
+The 45 contextual exclusions remain implementation blockers, not domain waivers.
+Generic ModuleGrammarWitness remains **NO-GO** without independent production
+membership/earlier-action proof; target approval or a profile field cannot supply it.
+
+### API / Interfaces
+
+Only the private byte candidate carries `native_target=Some(...)`; normal text
+facts and syntax reports retain `None`, omitted when serialized. Identity contains
+`target_id`, `reference_implementation`, `reference_python`, `reference_unicode`,
+`codec_revision`, `unicode_revision`, `resource_revision`, `contract_sha256`, and
+`status=Pending`. Revisions are `cpython-3.12.11-codecs-stream-v2`,
+`ucd-15.0.0-v1`, `ideomancer-native-python-resources-v1`.
+Pending is **not** admission, support or a resource-compliance seal. Reference
+versions never become fabricated actual `pythonVersion` metadata.
+
+`source_fp` includes named, length-framed native module, normative contract,
+checker and checker-test inputs. The mutable progress ledger is separate from the
+normative contract SHA: opening obligations does not change that SHA.
+Private policy is `python-ruff-private-byte-facts-22`; facts-7/frontend-5 and
+production `python-static-8-generic-facts` names remain unchanged. No public
+schema/evidence/default/toolchain/version change, G5/G6 authorization or cutover.
+
+### Data Flow
+
+Codec membership is immutable by value, not whatever the resolver happens to accept:
+445 alias records (all five fields, including origin) and 70 table records freeze
+the **62 ASCII-identity table families**, strict ASCII/Latin-1/UTF-8 and finite
+aliases. UTF-8-SIG requires the captured-source BOM/history gate on the remaining
+signature-free buffer; tokenizer canonicalization/source origin precedes lookup.
+Alias SHA256: `9c7f6617eea816ee0ec104455c667da8fa0799137b5b596475c7671d3d249e43`.
+Table SHA256: `de9d711ea15bbca0cd3ab1af19d591a275946532c3e4ac5d4c3c31bf22296c43`.
+
+**Implemented first generic conformance fix:** `codecs312::lookup` streams raw
+spelling into a fixed **64-byte normalized-key buffer**, replacing the arbitrary
+64-byte raw cutoff. It polls at most every 256 raw bytes, rejects NUL/non-ASCII
+per byte without copying the raw spelling, and bounds-checks both pending separator
+and next character. ASCII alphanumerics lowercase; dots remain; intervening
+punctuation collapses to `_`, leading/trailing punctuation disappears. An overlong
+normalized key cannot match immutable keys or length-preserving dot fallback:
+it is Unknown/nonmembership, **not quota failure**. Exact alias-over-module flags,
+alias-only dot fallback and unreachable mixed-case `csHPRoman8` remain preserved.
+Long raw spellings of 65/255/256/257/1024/4097 bytes that normalize to supported
+names now match CPython; no codec data was added.
+
+### Edge Cases
+
+The contract requires distinct UnsupportedText (44 frozen T families),
+PlatformCodec (`mbcs`/`oem`) and UnknownCodec taxonomy with no dynamic hooks,
+imports, probes or fallback. Frozen non-text and always-failing codecs remain
+initialization-failure obligations. Earlier certified NUL/BOM errors still dominate.
+These are requirements, not a claim that all current private distinctions comply.
+
+Native quotas and dispositions are **adopted requirements, not fully enforced
+implementation claims**. Numeric limits are normative in the JSON; accounting
+requires actual debit before work/allocation, separate cumulative lexer/parser/
+compatibility charges and no rollback refunds. Actual file-local quota exhaustion
+must carry a typed stage and baseline-only incomplete result; siblings may continue.
+Capture/raw caps/invocation aggregates/report/output/sink capacity and recoverable
+checked allocation failures require a hard typed invocation error: **no successful
+partial result or Evidence**. Cooperative sticky cancellation is terminal with no
+Evidence. OS termination/unrecoverable allocator abort has no recovery guarantee;
+neither successful analysis nor a new fabricated Python exception is promised.
+This is not CPython wall-time/RSS/MemoryError equivalence. Existing legacy private
+ResourceLimit reports/cancellation do not close G4-RESOURCES.
+
+### Example usage
+
+When reviewing a private byte candidate, read `native_target.reference_python`
+as reference intent only; independently check admission, certificate and progress.
+A long punctuation prefix followed by `U8` normalizes to `u8` and resolves through
+the frozen registry, while an overlong normalized key remains Unknown. A successful spelling
+comparison proves neither general grammar nor resource-policy compliance.
+
+### HISTORICAL implementation and validation receipt — bounded implementation + DELIVERY PASS
+
+Main reports **first focused PASS**, with no subsequent runtime-code fixes:
+20 Python checker mutation tests; five native-target Rust tests (filter selected
+six including one unrelated); nine codec unit passes / one old ignored;
+18 byte-codec passes (14 old + four new). The new ignored oracle
+`trusted_long_codec_spellings_preserve_source_facts_and_initialization_policy`
+PASS **31.29 s**: 38 complete facts/raw-replay positives, 16 Syntax@0 initialization
+controls, four unresolved non-parity controls. Main reconciled JSON schema/Rust
+field names/CamelCase/revisions before compilation, not as a post-failure fix.
+Private identity and streaming lookup runtime/data remain unchanged since first focus.
+
+Final source inventory **307 PASS** (+5 from 302). New static checker
+`scripts/check_python_native_target.py` and its 20 mutation tests are integrated
+into CI by main. Data 445 / tables 70 / families 62 / aliases 326, manifests, PSF
+notices and 13 vendor patches remain unchanged; the codec provenance reader section
+was updated to stream-v2 by its owner, not this delegate.
+
+**Actual final technical gates PASS (main-reported):** full Rust library **1,172 PASS /
+210 ignored, 972.60 s, ONCE**; **18 adapter, 17.45 s / 8 engine, 1.14 s PASS**.
+All **204 explicit gates PASS**: 165 reference (245.85 s), 3 native (1.24 s),
+36 Ruff (492.59 s), including known non-parity assertions, not all parity matches.
+Product fmt check / all-target Clippy PASS (Clippy 27.36 s), no lint failure.
+
+Python preservation resolved: **521 discovered, 508 PASS / 13 isolation-required
+skips**; isolated byte **23**, visitor **43**, codec **24**, all PASS with no skips.
+Together these lanes cover **all 521 unique tests** (old 501 + 20 target tests),
+not 521 discovery-lane passes and not an additive count of isolated reruns.
+The first 521-test discovery attempt had **504 PASS / 13 skips / 2 errors /
+2 failures**: the reviewed stream-v2 `PROVENANCE.md` had changed while the independent
+checker anchor was stale. Main advanced **only** its provenance anchor in
+`scripts/check_python_codecs312.py` from `c4cd…` to
+`cfef226a0858cd32ce9f69e0a422e2f869771141727367bc1ecd5b70fbbe1987`
+(plus comment). License mutation tests then reached the intended license checks.
+Tables/aliases/manifest/PSF license/source-closure hashes unchanged: a documentation
+anchor correction, not a waiver or runtime fix. The failed Python chain stopped
+**before** initial broad Rust/Clippy; do not claim first-try-all-validation PASS.
+
+Final long-spelling oracle PASS: **38** new complete facts/IDs/diagnostics/raw
+unsorted-replay positives, **16 Syntax@0 initialization controls**, **4 unresolved
+non-parity controls**; raw headers 65/255/256/257/1024/4097 plus punctuation variants
+and two canonical bad-ordinary controls. Old normal **364** and byte **639**
+comparisons preserved; 639 + 38 = **677 byte-positive comparisons**, not unique-input
+counts. All five old groups **117/71/44/112/20** retain exact resource/codec `[]`.
+Keep the existing **1,503 initialization comparisons**, **784 old-family matrix
+cases**, and new **16 long-source certificate comparisons** separate, not unique
+case claims. All ten legacy source promotions and scope pins PASS.
+
+Priority review of the exact scoped diff and pinned CPython: **no P0–P3**; reviewer
+ran no builds/tests. Vendor PASS **99 files / 67 Rust / 2,392,196 bytes**, **65 pristine /
+14 modified / 51 unchanged / 2 authored**; schema 13 unchanged, no patch 14.
+Codec checker PASS **70 tables / 62 families / 445 records / 326 aliases**, license
+verified. No source.rs/D1–D7 predicate/parser/vendor/payload/manifest changes;
+private ParserIdentity optional metadata/fingerprint and codec reader changed,
+not legacy helper/public API/default/G5/G6.
+
+[`python-native-g4-obligations.json`](python-native-g4-obligations.json) tracks eight
+categories: **seven OPEN**, only frozen F3e initialization failure policy CLOSED.
+Initialization stays COMPLETE/STOPS. Next: typed resource/control batch, then
+production grammar/action/rejection-diagnostic proofs, not another init microstage.
+
+**Target-adoption + streaming-resolver slice DONE / implementation + DELIVERY PASS**,
+not G4 acceptance. Static target checker retains ADOPTED / Pending / G4 OPEN;
+mutable progress is not embedded in the normative contract SHA. Adopted resource
+dispositions remain unimplemented; current native ResourceLimit/cancel reports
+retain legacy behavior. NativeTarget Pending remains reference intent, not an
+admission/support/resource-compliance seal.
+
+**Fresh consumer PASS (main-reported):** 105 fresh-lock packages,
+`native_typescript_public_api_offline` **1 PASS**, five contained Ruff crates,
+`tree_sitter_language` **0.1.5**, source-hash recheck PASS. Tested SOURCE snapshot
+`5ba7d6e3ebd9aa85fae7c395e31f450f78669ceda3c3fbbe18416911b737c659`:
+**307 paths / 13,758,940 bytes**. This is **not a Git commit or an attestation of
+later receipt prose**. Owned helper child cleaned; parent
+`~/.cache/agent-test-runs/native-target-consumer-parent.sHkHl7` removed successfully
+by the rmdir trap; no owned artifacts retained, no inherited consumer/cache PASS.
+
+**Guarded cleanup PASS (main-reported):** preflight clear, zero blockers/protected
+outputs, no samples; only normal debug/tmp top-level entries, no user deliverables;
+shared scratch parent empty at inspection. Apply returned **status=cleaned,
+Cargo return code 0**, target ABSENT. Removed **1,486,258,176 estimated allocated
+bytes (~1.38 GiB)**, not an exact APFS/free-space delta. Follow-up helper
+**already_clean** and Git diff whitespace check PASS; **NO Cargo after cleanup**.
+Protected JS `.ideomancer/`, global caches, toolchains and other projects untouched;
+no owned test/build/debug artifacts retained.
+HEAD supplied as `dea9b0c`; initial DIRTY docs-only admission consolidation and new
+work uncommitted. Historical clean/absent-target and HEAD/WORKTREE receipts below
+describe their snapshots only. Work unstaged/uncommitted. Docs frozen for main's
+final read-only source/target/vendor/helper verification **without rebuilding**.
+This delegate ran no commands/builds/tests/Cargo/cleanup/Git writes.
+
+### Related files
+
+- [Normative Native target](python-native-target-312-v1.json) and separate
+  [G4 progress ledger](python-native-g4-obligations.json).
+- [Admission/action boundaries](python-g4-admission-boundaries.md) and
+  [version strategy](python-native-replacement-feasibility.md#version-strategy-approved-private-native-v1).
+- [`native_target.rs`](../src/analysis/python_ruff/native_target.rs),
+  [`codecs312.rs`](../src/analysis/python_ruff/codecs312.rs),
+  [`source.rs`](../src/analysis/python_ruff/source.rs) and
+  [`byte_facts.rs`](../src/analysis/python_ruff/byte_facts.rs).
+- [`check_python_native_target.py`](../scripts/check_python_native_target.py) and
+  [`test_python_native_target.py`](../scripts/test_python_native_target.py).
 
 ## Native migration parity foundation
 

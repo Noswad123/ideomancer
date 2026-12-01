@@ -1,5 +1,9 @@
 //! Transactional, private Ruff fact experiment. Not a public evidence backend.
 use super::expressions::{Node, Shape};
+use super::native_target::{
+    AllocationSite, BoundOrigin, CheckedDebit, InvariantSite, NativeCandidateReport, NativeCause,
+    NativeControl, NativeCounter, NativeFailure, NativePhase, NativeResult,
+};
 use super::*;
 use crate::analysis::{
     python_facts as shared, python_projection as projection, python_scalars::AsciiJson,
@@ -31,6 +35,10 @@ mod byte_codec_tests;
 #[cfg(test)]
 #[path = "byte_utf8_initialization_tests.rs"]
 mod byte_utf8_initialization_tests;
+
+#[cfg(test)]
+#[path = "native_control_tests.rs"]
+mod native_control_tests;
 
 #[cfg(test)]
 #[path = "byte_type_comment_failure_tests.rs"]
@@ -153,6 +161,7 @@ pub(in crate::analysis) enum FactStatus {
 pub(super) enum Error {
     Syntax { line: usize, reason: &'static str },
     Unsupported(&'static str),
+    ProjectionInvariant,
     Resource,
     Cancelled,
     Sink(shared::Failure),
@@ -166,7 +175,7 @@ impl From<shared::Failure> for Error {
 impl From<projection::Error> for Error {
     fn from(e: projection::Error) -> Self {
         match e {
-            projection::Error::Unsupported => Self::Unsupported("projection"),
+            projection::Error::Unsupported => Self::ProjectionInvariant,
             projection::Error::Cancelled => Self::Cancelled,
             projection::Error::WorkingLimit => Self::Resource,
         }
@@ -250,6 +259,7 @@ fn fact_identity<F: FnMut(Checkpoint) -> bool>(cancel: &mut Cancellation<F>) -> 
     .into_iter()
     .chain(unicode15::identity_inputs().iter().copied())
     .chain(codecs312::identity_inputs().iter().copied())
+    .chain(native_target::identity_inputs().iter().copied())
     {
         hash_frame(&mut hash, name, bytes, cancel);
     }
@@ -285,6 +295,212 @@ pub(in crate::analysis) fn extract_byte_fact_candidates(
         None,
     )?;
     Ok(ByteCandidateReport { report, outcomes })
+}
+
+/// Effective private profile knobs for deterministic controls, not a public profile API.
+pub(super) struct NativeLimits {
+    pub(super) files: usize,
+    pub(super) raw_file_bytes: usize,
+    pub(super) raw_total_bytes: usize,
+    pub(super) report_bytes: usize,
+    pub(super) compatibility_working: usize,
+    pub(super) prepared_file_bytes: usize,
+    pub(super) prepared_total_bytes: usize,
+    pub(super) parse: ruff_python_parser::byte::ByteParseLimits,
+    pub(super) context_nodes: usize,
+    pub(super) context_depth: usize,
+    pub(super) semantic_nodes: usize,
+    pub(super) semantic_edges: usize,
+    pub(super) semantic_depth: usize,
+    pub(super) sink: shared::SinkLimits,
+}
+
+impl Default for NativeLimits {
+    fn default() -> Self {
+        let capture = Limits::default();
+        let source = byte_facts::ByteSourceLimits::default();
+        let semantic = SemanticLimits::default();
+        let context = type_comments::Limits::default();
+        Self {
+            files: capture.files,
+            raw_file_bytes: capture.file_bytes,
+            raw_total_bytes: capture.total_bytes,
+            report_bytes: capture.report,
+            compatibility_working: capture.compatibility_working,
+            prepared_file_bytes: source.file_bytes,
+            prepared_total_bytes: source.total_bytes,
+            parse: ruff_python_parser::byte::ByteParseLimits::default(),
+            context_nodes: context.nodes,
+            context_depth: context.depth,
+            semantic_nodes: semantic.nodes,
+            semantic_edges: semantic.edges,
+            semantic_depth: semantic.depth,
+            sink: shared::SinkLimits::default(),
+        }
+    }
+}
+
+#[allow(
+    clippy::result_large_err,
+    reason = "fixed-size primary and cleanup causes must remain reportable without allocating"
+)]
+pub(super) fn extract_native_v1_fact_candidates(
+    sources: &[Source],
+) -> NativeResult<NativeCandidateReport<'_>> {
+    let start = Instant::now();
+    extract_native_v1_with(
+        sources,
+        |_| start.elapsed() >= crate::analysis::DEADLINE,
+        NativeLimits::default(),
+        #[cfg(test)]
+        None,
+    )
+}
+
+#[allow(
+    clippy::result_large_err,
+    reason = "fixed-size primary and cleanup causes must remain reportable without allocating"
+)]
+pub(super) fn extract_native_v1_with<'a, F: FnMut(Checkpoint) -> bool>(
+    sources: &'a [Source],
+    mut check: F,
+    limits: NativeLimits,
+    #[cfg(test)] mut trace: Option<&mut Vec<Observation>>,
+) -> NativeResult<NativeCandidateReport<'a>> {
+    let capture = Limits {
+        files: limits.files,
+        file_bytes: limits.raw_file_bytes,
+        total_bytes: limits.raw_total_bytes,
+        report: limits.report_bytes,
+        compatibility_working: limits.compatibility_working,
+        ..Limits::default()
+    };
+    validate_native_sources(sources, capture, &mut check)?;
+    let control = NativeControl::new(sources.len())?;
+    let mut monitored = |at| {
+        if control.terminal().is_some() {
+            return true;
+        }
+        if check(at) {
+            control.record_cancelled(NativePhase::from_checkpoint(at), None);
+            return true;
+        }
+        false
+    };
+    let mut outcomes = Vec::new();
+    let result = extract_lane_context(
+        sources,
+        &mut monitored,
+        SemanticLimits {
+            nodes: limits.semantic_nodes,
+            edges: limits.semantic_edges,
+            depth: limits.semantic_depth,
+            // The 32 MiB default is indirectly bounded by the default shared sink.
+            // An independent file-working origin adapter remains OPEN.
+            working: SemanticLimits::default().working,
+        },
+        FactLane::Bytes,
+        &mut outcomes,
+        Some(NativeContext {
+            control: &control,
+            limits: &limits,
+            capture,
+        }),
+        #[cfg(test)]
+        trace.as_deref_mut(),
+    );
+    if let Some(terminal) = control.terminal() {
+        #[cfg(test)]
+        if let Some(trace) = &mut trace {
+            trace.clear();
+        }
+        return Err(terminal);
+    }
+    let report = match result {
+        Ok(report) => report,
+        Err(_) => {
+            #[cfg(test)]
+            if let Some(trace) = &mut trace {
+                trace.clear();
+            }
+            control.record(NativeFailure::invocation(
+                NativeCause::UnclassifiedNativeBound {
+                    origin: BoundOrigin::Report,
+                },
+                NativePhase::Serialize,
+                None,
+            ));
+            return Err(control.terminal().expect("recorded terminal"));
+        }
+    };
+    let complete = report
+        .files
+        .iter()
+        .all(|file| file.status == FactStatus::AcceptedFacts);
+    Ok(NativeCandidateReport {
+        candidate: ByteCandidateReport { report, outcomes },
+        controls: control.into_file_controls(),
+        complete,
+    })
+}
+
+#[derive(Clone, Copy)]
+struct NativeContext<'a> {
+    control: &'a NativeControl,
+    limits: &'a NativeLimits,
+    capture: Limits,
+}
+
+fn native_sink_failure(detail: shared::SinkFailureDetail, file: Option<usize>) -> NativeFailure {
+    let phase = match detail.operation {
+        shared::SinkOperation::Baseline => NativePhase::SinkBaseline,
+        shared::SinkOperation::Finalize => NativePhase::Finalize,
+        shared::SinkOperation::Serialize => NativePhase::Serialize,
+        shared::SinkOperation::Release | shared::SinkOperation::Rollback => {
+            NativePhase::PostConsume
+        }
+        _ => NativePhase::SinkEmit,
+    };
+    let cause = match detail.cause {
+        shared::SinkCause::Quota { counter, debit } => NativeCause::Capacity {
+            counter: match counter {
+                shared::SinkCounter::Facts => NativeCounter::SinkFacts,
+                shared::SinkCounter::Warnings => NativeCounter::SinkWarnings,
+                shared::SinkCounter::Output => NativeCounter::OutputBytes,
+                shared::SinkCounter::Working => NativeCounter::SinkWorking,
+            },
+            debit: Some(CheckedDebit {
+                used: debit.used,
+                requested: debit.requested,
+                limit: debit.limit,
+            }),
+        },
+        shared::SinkCause::Allocation => NativeCause::Allocation {
+            site: if detail.operation == shared::SinkOperation::Finalize {
+                AllocationSite::FinalizeScratch
+            } else {
+                AllocationSite::SinkStorage
+            },
+        },
+        shared::SinkCause::Cancelled => NativeCause::Cancelled,
+        shared::SinkCause::Invariant => NativeCause::InternalInvariant {
+            site: match detail.operation {
+                shared::SinkOperation::Release => InvariantSite::AccountingUnderflow,
+                shared::SinkOperation::Rollback => InvariantSite::InvalidScope,
+                _ => InvariantSite::SinkState,
+            },
+        },
+        shared::SinkCause::Serialization => NativeCause::InternalInvariant {
+            site: InvariantSite::Serialization,
+        },
+    };
+    NativeFailure::invocation(cause, phase, file)
+}
+
+fn record_native_sink(control: &NativeControl, sink: &shared::FactSink, file: Option<usize>) {
+    if let Some(detail) = sink.failure_detail() {
+        control.record(native_sink_failure(detail, file));
+    }
 }
 
 fn extract_with<F: FnMut(Checkpoint) -> bool>(
@@ -341,39 +557,83 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
     semantic_limits: SemanticLimits,
     lane: FactLane,
     outcomes: &mut Vec<ByteOutcome>,
+    #[cfg(test)] trace: Option<&mut Vec<Observation>>,
+) -> std::result::Result<CandidateReport<'a>, FrontEndError> {
+    extract_lane_context(
+        sources,
+        check,
+        semantic_limits,
+        lane,
+        outcomes,
+        None,
+        #[cfg(test)]
+        trace,
+    )
+}
+
+fn extract_lane_context<'a, F: FnMut(Checkpoint) -> bool>(
+    sources: &'a [Source],
+    check: F,
+    semantic_limits: SemanticLimits,
+    lane: FactLane,
+    outcomes: &mut Vec<ByteOutcome>,
+    native: Option<NativeContext<'_>>,
     #[cfg(test)] mut trace: Option<&mut Vec<Observation>>,
 ) -> std::result::Result<CandidateReport<'a>, FrontEndError> {
     let mut cancel = Cancellation {
         expired: false,
         check,
     };
-    validate_sources(sources, Limits::default(), &mut cancel)?;
+    if native.is_none() {
+        validate_sources(sources, Limits::default(), &mut cancel)?;
+    }
+    let identity = fact_identity(&mut cancel);
+    if native.is_some_and(|context| context.control.terminal().is_some()) {
+        return Err(FrontEndError::ReportLimit);
+    }
+    let mut files = Vec::new();
+    if let Some(context) = native {
+        files.try_reserve_exact(sources.len()).map_err(|_| {
+            context.control.record(NativeFailure::invocation(
+                NativeCause::Allocation {
+                    site: AllocationSite::ReportFiles,
+                },
+                NativePhase::SinkBaseline,
+                None,
+            ));
+            FrontEndError::ReportLimit
+        })?;
+    }
+    files.extend(sources.iter().map(|source| CandidateFile {
+        path: &source.path,
+        module: &source.module,
+        sha256: "0".repeat(64),
+        status: FactStatus::ResourceLimit,
+        reason: Some("deadline"),
+        failure_line: None,
+        failure: None,
+        compatibility_nodes: 0,
+        compatibility_work: 0,
+        compatibility_depth: 0,
+        type_ignores: 0,
+        nodes: 0,
+        edges: 0,
+    }));
     let mut report = CandidateReport {
-        identity: fact_identity(&mut cancel),
+        identity,
         cpython_compatibility: CompatibilityStatus::Pending,
-        files: sources
-            .iter()
-            .map(|source| CandidateFile {
-                path: &source.path,
-                module: &source.module,
-                sha256: "0".repeat(64),
-                status: FactStatus::ResourceLimit,
-                reason: Some("deadline"),
-                failure_line: None,
-                failure: None,
-                compatibility_nodes: 0,
-                compatibility_work: 0,
-                compatibility_depth: 0,
-                type_ignores: 0,
-                nodes: 0,
-                edges: 0,
-            })
-            .collect(),
+        files,
         facts: Vec::new(),
         diagnostics: Vec::new(),
     };
     if matches!(lane, FactLane::Bytes) {
-        report.identity.policy = "python-ruff-private-byte-facts-21";
+        report.identity.policy = if native.is_some() {
+            "python-native-target-312-v1-private-controls-1"
+        } else {
+            "python-ruff-private-byte-facts-22"
+        };
+        // Reference intent only, not G4 acceptance or resource compliance.
+        report.identity.native_target = Some(native_target::identity());
         report.identity.sha256.clear();
         report.identity.sha256 = digest(
             &serde_json::to_vec(&report.identity).expect("fixed identity"),
@@ -381,24 +641,50 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
             Checkpoint::Identity,
         );
     }
-    let mut sink = shared::FactSink::new(shared::SinkLimits {
-        working: semantic_limits.working,
-        ..shared::SinkLimits::default()
-    });
+    if native.is_some_and(|context| context.control.terminal().is_some()) {
+        return Err(FrontEndError::ReportLimit);
+    }
+    let mut sink = shared::FactSink::new(native.map_or(
+        shared::SinkLimits {
+            working: semantic_limits.working,
+            ..shared::SinkLimits::default()
+        },
+        |context| context.limits.sink,
+    ));
     // Every outcome fits before any file mark or parse. Numbers reserve their
     // maximum decimal width and reasons reserve a fixed conservative allowance.
-    let overhead =
-        shared::measure(&report, OUTPUT, &mut || false).map_err(|_| FrontEndError::ReportLimit)?;
+    let output_limit = native.map_or(OUTPUT, |context| context.limits.sink.output);
+    let overhead = if let Some(context) = native {
+        shared::measure_detailed(&report, output_limit, &mut || cancel.at(Checkpoint::Output))
+            .map_err(|detail| {
+                context.control.record(native_sink_failure(detail, None));
+                FrontEndError::ReportLimit
+            })?
+    } else {
+        shared::measure(&report, OUTPUT, &mut || false).map_err(|_| FrontEndError::ReportLimit)?
+    };
     sink.reserve_output_baseline(
         overhead
             .checked_add(sources.len() * 512)
             .ok_or(FrontEndError::ReportLimit)?,
     )
-    .map_err(|_| FrontEndError::ReportLimit)?;
+    .map_err(|_| {
+        if let Some(context) = native {
+            record_native_sink(context.control, &sink, None);
+        }
+        FrontEndError::ReportLimit
+    })?;
     for source in sources {
         cancel.at(Checkpoint::Admission);
-        sink.module_baseline(&source.path, &source.module, &mut || false)
-            .map_err(|_| FrontEndError::ReportLimit)?;
+        sink.module_baseline(&source.path, &source.module, &mut || {
+            native.is_some() && cancel.at(Checkpoint::Admission)
+        })
+        .map_err(|_| {
+            if let Some(context) = native {
+                record_native_sink(context.control, &sink, None);
+            }
+            FrontEndError::ReportLimit
+        })?;
     }
     let mut consume = |index: usize,
                        source_text: FactSource<'_>,
@@ -428,10 +714,27 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
             owner_slots: 0,
             arena_work: 0,
             limits: semantic_limits,
+            native: native.map(|context| (context.control, index)),
+            context_limits: native
+                .map(|context| (context.limits.context_nodes, context.limits.context_depth)),
             #[cfg(test)]
             trace: trace.as_deref_mut(),
         };
-        let result = driver.consume_module(source_text.bytes(), module, tokens);
+        let mut result = driver.consume_module(source_text.bytes(), module, tokens);
+        if native.is_some()
+            && result.is_ok()
+            && (!driver.arena.is_empty() || driver.arena_work != 0)
+        {
+            result = Err(driver.native_invariant(InvariantSite::DirtyArena));
+        }
+        if let Some(context) = native {
+            // Projection and type-comment adapters can hide a sink failure behind
+            // a generic working error. Capture the side channel before cleanup.
+            record_native_sink(context.control, driver.sink, Some(index));
+            if let Err(error) = &result {
+                driver.record_native_error(error);
+            }
+        }
         let file = &mut report.files[index];
         file.nodes = driver.nodes;
         file.edges = driver.edges;
@@ -445,15 +748,43 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
         drop(driver);
         match result {
             Ok(()) => {
-                let pending = sink.working() - initial;
-                sink.release(pending);
+                if let Some(context) = native {
+                    if let Some(pending) = sink.working().checked_sub(initial) {
+                        if let Err(detail) = sink.release_checked(pending) {
+                            context
+                                .control
+                                .record_cleanup(native_sink_failure(detail, Some(index)));
+                        }
+                    } else {
+                        context.control.record_cleanup(NativeFailure::invocation(
+                            NativeCause::InternalInvariant {
+                                site: InvariantSite::AccountingUnderflow,
+                            },
+                            NativePhase::PostConsume,
+                            Some(index),
+                        ));
+                    }
+                } else {
+                    let pending = sink.working() - initial;
+                    sink.release(pending);
+                }
                 #[cfg(test)]
-                assert_eq!(sink.working(), initial);
+                if native.is_none_or(|context| context.control.terminal().is_none()) {
+                    assert_eq!(sink.working(), initial);
+                }
                 file.status = FactStatus::AcceptedFacts;
                 file.reason = None;
             }
             Err(error) => {
-                sink.rollback(mark);
+                if let Some(context) = native {
+                    if let Err(detail) = sink.rollback_checked(mark) {
+                        context
+                            .control
+                            .record_cleanup(native_sink_failure(detail, Some(index)));
+                    }
+                } else {
+                    sink.rollback(mark);
+                }
                 #[cfg(test)]
                 if let Some(trace) = &mut trace {
                     trace.truncate(trace_mark);
@@ -467,6 +798,9 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
                         (FactStatus::SyntaxError, Some(reason))
                     }
                     Error::Unsupported(reason) => (FactStatus::UnsupportedSyntax, Some(reason)),
+                    Error::ProjectionInvariant => {
+                        (FactStatus::UnsupportedSyntax, Some("projection"))
+                    }
                     Error::Cancelled | Error::Sink(shared::Failure::Cancelled) => {
                         (FactStatus::ResourceLimit, Some("deadline"))
                     }
@@ -492,6 +826,24 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
                 }
             },
         )?,
+        FactLane::Bytes if native.is_some() => {
+            let context = native.expect("native lane");
+            byte_facts::run_native_context(
+                sources,
+                context.capture,
+                &mut cancel,
+                &mut consume,
+                outcomes,
+                context.control,
+                byte_facts::NativeByteLimits {
+                    source_limits: byte_facts::ByteSourceLimits {
+                        file_bytes: context.limits.prepared_file_bytes,
+                        total_bytes: context.limits.prepared_total_bytes,
+                    },
+                    parse_limits: context.limits.parse,
+                },
+            )?
+        }
         FactLane::Bytes => byte_facts::run_context(
             sources,
             Limits::default(),
@@ -500,7 +852,10 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
             outcomes,
         )?,
     };
-    for (file, parsed) in report.files.iter_mut().zip(parser.files) {
+    if native.is_some_and(|context| context.control.terminal().is_some()) {
+        return Err(FrontEndError::ReportLimit);
+    }
+    for (index, (file, parsed)) in report.files.iter_mut().zip(parser.files).enumerate() {
         file.sha256 = parsed.sha256;
         if parsed.admission == Admission::InvalidSource {
             file.failure = parsed.failure;
@@ -530,6 +885,17 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
                 "unsupported codec"
             });
         } else if parsed.admission == Admission::ResourceLimit {
+            if let Some(context) = native {
+                if context.control.local_failure(index).is_none() {
+                    context.control.record(NativeFailure::invocation(
+                        NativeCause::UnclassifiedNativeBound {
+                            origin: BoundOrigin::LexParse,
+                        },
+                        NativePhase::LexParse,
+                        Some(index),
+                    ));
+                }
+            }
             file.status = FactStatus::ResourceLimit;
             file.reason = Some("frontend resource limit");
         } else if parsed.syntax != RuffSyntax::AcceptedByRuff {
@@ -545,7 +911,37 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
                 .map(|line| line.0);
         }
     }
+    if native.is_some_and(|context| context.control.terminal().is_some()) {
+        return Err(FrontEndError::ReportLimit);
+    }
     let final_result = sink.finalize(&mut || cancel.at(Checkpoint::Final));
+    if let Some(context) = native {
+        record_native_sink(context.control, &sink, None);
+        if final_result.is_err() && context.control.terminal().is_none() {
+            context.control.record(NativeFailure::invocation(
+                NativeCause::UnclassifiedNativeBound {
+                    origin: BoundOrigin::Finalize,
+                },
+                NativePhase::Finalize,
+                None,
+            ));
+        }
+        cancel.at(Checkpoint::Final);
+        if context.control.terminal().is_some() {
+            return Err(FrontEndError::ReportLimit);
+        }
+        (report.facts, report.diagnostics) = sink.into_records();
+        shared::measure_detailed(&report, output_limit, &mut || cancel.at(Checkpoint::Output))
+            .map_err(|detail| {
+                context.control.record(native_sink_failure(detail, None));
+                FrontEndError::ReportLimit
+            })?;
+        cancel.at(Checkpoint::Final);
+        if context.control.terminal().is_some() {
+            return Err(FrontEndError::ReportLimit);
+        }
+        return Ok(report);
+    }
     if final_result.is_err() || cancel.at(Checkpoint::Final) {
         sink.retain_baselines();
         #[cfg(test)]
@@ -610,6 +1006,8 @@ pub(super) struct Driver<'a> {
     pub(super) nodes: usize,
     pub(super) edges: usize,
     limits: SemanticLimits,
+    native: Option<(&'a NativeControl, usize)>,
+    context_limits: Option<(usize, usize)>,
     #[cfg(test)]
     trace: Option<&'a mut Vec<Observation>>,
 }
@@ -621,7 +1019,76 @@ struct Paren {
 }
 
 impl Driver<'_> {
+    fn native_invariant(&self, site: InvariantSite) -> Error {
+        if let Some((control, index)) = self.native {
+            record_native_sink(control, self.sink, Some(index));
+            control.record(NativeFailure::invocation(
+                NativeCause::InternalInvariant { site },
+                NativePhase::Semantic,
+                Some(index),
+            ));
+        }
+        Error::Resource
+    }
+
+    fn record_native_error(&self, error: &Error) {
+        let Some((control, index)) = self.native else {
+            return;
+        };
+        record_native_sink(control, self.sink, Some(index));
+        let cause = match error {
+            Error::Syntax { .. } | Error::Unsupported(_) => return,
+            Error::ProjectionInvariant => NativeCause::InternalInvariant {
+                site: InvariantSite::ProjectionState,
+            },
+            Error::Cancelled | Error::Sink(shared::Failure::Cancelled) => NativeCause::Cancelled,
+            Error::Resource if control.local_failure(index).is_some() => return,
+            Error::Resource => NativeCause::UnclassifiedNativeBound {
+                origin: BoundOrigin::Semantic,
+            },
+            Error::Sink(failure) => NativeCause::Capacity {
+                counter: match failure {
+                    shared::Failure::FactLimit => NativeCounter::SinkFacts,
+                    shared::Failure::WarningLimit => NativeCounter::SinkWarnings,
+                    shared::Failure::OutputLimit => NativeCounter::OutputBytes,
+                    shared::Failure::WorkingLimit => NativeCounter::SinkWorking,
+                    shared::Failure::Cancelled => unreachable!(),
+                },
+                debit: None,
+            },
+        };
+        control.record(NativeFailure::invocation(
+            cause,
+            NativePhase::Semantic,
+            Some(index),
+        ));
+    }
+
+    fn native_quota(&self, counter: NativeCounter, used: usize, requested: usize, limit: usize) {
+        if let Some((control, index)) = self.native {
+            record_native_sink(control, self.sink, Some(index));
+            control.record(NativeFailure::file_quota(
+                index,
+                NativePhase::Semantic,
+                counter,
+                used,
+                requested,
+                limit,
+            ));
+        }
+    }
+
     pub(super) fn edge_limit(&self) -> usize {
+        // expressions::edge calls this at its actual rejection guard, immediately
+        // after the one-edge debit, before any storage charge or child push.
+        if self.native.is_some() && self.edges > self.limits.edges {
+            self.native_quota(
+                NativeCounter::SemanticEdges,
+                self.edges - 1,
+                1,
+                self.limits.edges,
+            );
+        }
         self.limits.edges
     }
     pub(super) fn tick(&mut self) -> Result<()> {
@@ -637,6 +1104,13 @@ impl Driver<'_> {
             .map_err(Into::into)
     }
     fn release(&mut self, bytes: usize) -> Result<()> {
+        if let Some((control, index)) = self.native {
+            record_native_sink(control, self.sink, Some(index));
+            return self.sink.release_checked(bytes).map_err(|detail| {
+                control.record_cleanup(native_sink_failure(detail, Some(index)));
+                Error::Resource
+            });
+        }
         self.sink
             .working()
             .checked_sub(bytes)
@@ -650,7 +1124,10 @@ impl Driver<'_> {
         self.release(bytes)
     }
     pub(super) fn charge_arena(&mut self, bytes: usize) -> Result<()> {
-        let next = self.arena_work.checked_add(bytes).ok_or(Error::Resource)?;
+        let next = self
+            .arena_work
+            .checked_add(bytes)
+            .ok_or_else(|| self.native_invariant(InvariantSite::AccountingOverflow))?;
         self.charge(bytes)?;
         self.arena_work = next;
         Ok(())
@@ -661,9 +1138,12 @@ impl Driver<'_> {
     }
     fn arena_scope<T>(&mut self, consume: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         if !self.arena.is_empty() || self.arena_work != 0 {
-            return Err(Error::Resource);
+            return Err(self.native_invariant(InvariantSite::DirtyArena));
         }
         let result = consume(self);
+        if let Err(error) = &result {
+            self.record_native_error(error);
+        }
         // No IDs escape these boundaries: header observations own their strings,
         // and assignment IDs remain live together until its complete replay.
         drop(std::mem::take(&mut self.arena));
@@ -672,15 +1152,17 @@ impl Driver<'_> {
         result
     }
     fn finish_region(&mut self, before_work: usize, before_persistent: usize) -> Result<()> {
-        let desired = before_work
+        let temporary = before_work
             .checked_sub(before_persistent)
-            .and_then(|temporary| temporary.checked_add(self.persistent_work))
-            .ok_or(Error::Resource)?;
+            .ok_or_else(|| self.native_invariant(InvariantSite::AccountingUnderflow))?;
+        let desired = temporary
+            .checked_add(self.persistent_work)
+            .ok_or_else(|| self.native_invariant(InvariantSite::AccountingOverflow))?;
         let refund = self
             .sink
             .working()
             .checked_sub(desired)
-            .ok_or(Error::Resource)?;
+            .ok_or_else(|| self.native_invariant(InvariantSite::AccountingUnderflow))?;
         self.release(refund)
     }
     pub(super) fn text(&mut self, text: &str) -> Result<String> {
@@ -699,6 +1181,30 @@ impl Driver<'_> {
     }
     pub(super) fn node(&mut self, depth: usize) -> Result<()> {
         self.tick()?;
+        if self.native.is_some() {
+            if self.nodes >= self.limits.nodes {
+                self.native_quota(
+                    NativeCounter::SemanticNodes,
+                    self.nodes,
+                    1,
+                    self.limits.nodes,
+                );
+                return Err(Error::Resource);
+            }
+            if depth > self.limits.depth {
+                self.native_quota(NativeCounter::SemanticDepth, 0, depth, self.limits.depth);
+                return Err(Error::Resource);
+            }
+            if self.edges >= self.limits.edges {
+                self.native_quota(
+                    NativeCounter::SemanticEdges,
+                    self.edges,
+                    1,
+                    self.limits.edges,
+                );
+                return Err(Error::Resource);
+            }
+        }
         self.nodes += 1;
         self.edges += 1;
         if self.nodes > self.limits.nodes
@@ -736,20 +1242,47 @@ impl Driver<'_> {
                 &mut budget,
                 &mut cancelled,
                 type_comments::Limits {
-                    nodes: self.limits.nodes,
-                    depth: self.limits.depth,
+                    nodes: self
+                        .context_limits
+                        .map_or(self.limits.nodes, |limits| limits.0),
+                    depth: self
+                        .context_limits
+                        .map_or(self.limits.depth, |limits| limits.1),
                 },
             )
         }
-        .map_err(|error| match error {
-            type_comments::Error::Syntax { line } => Error::Syntax {
-                line,
-                reason: "type comment placement",
-            },
-            type_comments::Error::WorkingLimit => Error::Resource,
-            type_comments::Error::Cancelled => Error::Cancelled,
-            type_comments::Error::UnsupportedCategory(reason) => Error::Unsupported(reason),
+        .map_err(|error| {
+            if let Some((control, index)) = self.native {
+                record_native_sink(control, self.sink, Some(index));
+                match error {
+                    type_comments::Error::WorkingLimit => {
+                        control.record(NativeFailure::invocation(
+                            NativeCause::UnclassifiedNativeBound {
+                                origin: BoundOrigin::Context,
+                            },
+                            NativePhase::Context,
+                            Some(index),
+                        ))
+                    }
+                    type_comments::Error::Cancelled => {
+                        control.record_cancelled(NativePhase::Context, Some(index))
+                    }
+                    _ => {}
+                }
+            }
+            match error {
+                type_comments::Error::Syntax { line } => Error::Syntax {
+                    line,
+                    reason: "type comment placement",
+                },
+                type_comments::Error::WorkingLimit => Error::Resource,
+                type_comments::Error::Cancelled => Error::Cancelled,
+                type_comments::Error::UnsupportedCategory(reason) => Error::Unsupported(reason),
+            }
         })?;
+        if self.native.is_some() && plan.working_charge > self.sink.working() {
+            return Err(self.native_invariant(InvariantSite::AccountingUnderflow));
+        }
         debug_assert!(plan.working_charge <= self.sink.working());
         self.comments = Some(plan);
         self.projection.root(&mut work(
@@ -912,7 +1445,14 @@ impl Driver<'_> {
             value,
             &mut || (self.check)(),
         );
-        self.sink.release(temporary);
+        if let Err(error) = result {
+            self.record_native_error(&Error::Sink(error));
+        }
+        if self.native.is_some() {
+            self.release(temporary)?;
+        } else {
+            self.sink.release(temporary);
+        }
         result?;
         #[cfg(test)]
         if let Some(trace) = &mut self.trace {
@@ -942,7 +1482,14 @@ impl Driver<'_> {
             value,
             &mut || (self.check)(),
         );
-        self.sink.release(temporary);
+        if let Err(error) = result {
+            self.record_native_error(&Error::Sink(error));
+        }
+        if self.native.is_some() {
+            self.release(temporary)?;
+        } else {
+            self.sink.release(temporary);
+        }
         result?;
         #[cfg(test)]
         if let Some(trace) = &mut self.trace {
@@ -1059,7 +1606,14 @@ impl Driver<'_> {
                 message,
                 &mut || (self.check)(),
             );
-            self.sink.release(capacity);
+            if let Err(error) = result {
+                self.record_native_error(&Error::Sink(error));
+            }
+            if self.native.is_some() {
+                self.release(capacity)?;
+            } else {
+                self.sink.release(capacity);
+            }
             result?;
             #[cfg(test)]
             if let Some(trace) = &mut self.trace {
@@ -1153,7 +1707,7 @@ impl Driver<'_> {
         let before_persistent = self.persistent_work;
         self.statement_inner(stmt, depth)?;
         if !self.arena.is_empty() || self.arena_work != 0 {
-            return Err(Error::Resource);
+            return Err(self.native_invariant(InvariantSite::DirtyArena));
         }
         // The inner call has dropped every statement-local buffer. Nested
         // regions preserve live outer headers, but alias replacement may shrink
@@ -1420,7 +1974,7 @@ impl Driver<'_> {
                 self.persistent_work = self
                     .persistent_work
                     .checked_sub(replaced)
-                    .ok_or(Error::Resource)?;
+                    .ok_or_else(|| self.native_invariant(InvariantSite::AccountingUnderflow))?;
                 self.release(replaced)?;
             }
         }

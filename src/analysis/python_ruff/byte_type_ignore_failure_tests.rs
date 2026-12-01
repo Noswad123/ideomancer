@@ -123,7 +123,7 @@ fn f3d2_minimal_standalone_ignore_certifies_without_semantic_callback() {
     let (candidate, _, _) = bytes_with_trace(&sources);
     assert_eq!(
         candidate.identity.policy,
-        "python-ruff-private-byte-facts-21"
+        "python-ruff-private-byte-facts-22"
     );
     let mut outcomes = Vec::new();
     let report = byte_facts::run_context(
@@ -1848,7 +1848,7 @@ fn f3d7_pipeline_skips_ast_callback_and_keeps_reason_hash_and_policy() {
     let (candidate, _, _) = bytes_with_trace(&sources);
     assert_eq!(
         candidate.identity.policy,
-        "python-ruff-private-byte-facts-21"
+        "python-ruff-private-byte-facts-22"
     );
     assert_eq!(
         MALFORMED_COMMENT_SEQUENCE_IGNORE,

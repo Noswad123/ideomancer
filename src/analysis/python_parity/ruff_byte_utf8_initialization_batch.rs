@@ -354,7 +354,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         );
         assert!(trace.is_empty(), "no raw replay case {index}");
         assert!(native.diagnostics.is_empty());
-        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-21");
+        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-22");
         assert!(!serde_json::to_string(&native)
             .unwrap()
             .contains("INITIALIZATION_REDACTION_83"));

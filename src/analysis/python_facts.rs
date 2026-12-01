@@ -34,6 +34,69 @@ pub(super) enum Failure {
     WorkingLimit,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SinkOperation {
+    Baseline,
+    Charge,
+    Fact,
+    Warning,
+    Finalize,
+    Serialize,
+    Release,
+    Rollback,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SinkCounter {
+    Facts,
+    Warnings,
+    Output,
+    Working,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct SinkDebit {
+    pub(super) used: usize,
+    pub(super) requested: usize,
+    pub(super) limit: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SinkCause {
+    Quota {
+        counter: SinkCounter,
+        debit: SinkDebit,
+    },
+    Allocation,
+    Cancelled,
+    Invariant,
+    Serialization,
+}
+
+/// Fixed-size metadata only. Sink capacity is invocation-wide, including charges
+/// made by a file projection; adapters must not reinterpret it as file capacity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct SinkFailureDetail {
+    pub(super) operation: SinkOperation,
+    pub(super) cause: SinkCause,
+}
+
+impl SinkFailureDetail {
+    fn legacy(self) -> Failure {
+        match self.cause {
+            SinkCause::Cancelled => Failure::Cancelled,
+            SinkCause::Quota { counter, .. } => match counter {
+                SinkCounter::Facts => Failure::FactLimit,
+                SinkCounter::Warnings => Failure::WarningLimit,
+                SinkCounter::Output => Failure::OutputLimit,
+                SinkCounter::Working => Failure::WorkingLimit,
+            },
+            SinkCause::Serialization => Failure::OutputLimit,
+            SinkCause::Allocation | SinkCause::Invariant => Failure::WorkingLimit,
+        }
+    }
+}
+
 impl From<JsonError> for Failure {
     fn from(error: JsonError) -> Self {
         match error {
@@ -250,10 +313,19 @@ pub(super) fn measure(
     limit: usize,
     check: &mut impl FnMut() -> bool,
 ) -> Result<usize, Failure> {
+    measure_detailed(value, limit, check).map_err(SinkFailureDetail::legacy)
+}
+
+pub(super) fn measure_detailed(
+    value: &impl Serialize,
+    limit: usize,
+    check: &mut impl FnMut() -> bool,
+) -> Result<usize, SinkFailureDetail> {
     struct Checked<'a, C> {
         count: CountWriter,
         check: &'a mut C,
         cancelled: bool,
+        rejected: Option<SinkDebit>,
     }
     impl<C: FnMut() -> bool> Write for Checked<'_, C> {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -263,24 +335,45 @@ pub(super) fn measure(
                     return Err(io::Error::other("cancelled"));
                 }
             }
-            self.count.write(bytes)
+            let result = self.count.write(bytes);
+            if result.is_err() {
+                self.rejected = Some(SinkDebit {
+                    used: self.count.count(),
+                    requested: bytes.len(),
+                    limit: self.count.limit,
+                });
+            }
+            result
         }
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
         }
     }
-    checkpoint(check)?;
+    let detail = |cause| SinkFailureDetail {
+        operation: SinkOperation::Serialize,
+        cause,
+    };
+    checkpoint(check).map_err(|_| detail(SinkCause::Cancelled))?;
     let mut writer = Checked {
         count: CountWriter::new(limit),
         check,
         cancelled: false,
+        rejected: None,
     };
     let result = serde_json::to_writer(&mut writer, value);
     if writer.cancelled {
-        return Err(Failure::Cancelled);
+        return Err(detail(SinkCause::Cancelled));
     }
-    result.map_err(|_| Failure::OutputLimit)?;
-    checkpoint(writer.check)?;
+    result.map_err(|_| {
+        detail(match writer.rejected {
+            Some(debit) => SinkCause::Quota {
+                counter: SinkCounter::Output,
+                debit,
+            },
+            None => SinkCause::Serialization,
+        })
+    })?;
+    checkpoint(writer.check).map_err(|_| detail(SinkCause::Cancelled))?;
     Ok(writer.count.count())
 }
 
@@ -323,6 +416,7 @@ pub(super) struct FactSink {
     fact_slots: usize,
     warning_slots: usize,
     baselines: usize,
+    first_failure: Option<SinkFailureDetail>,
 }
 
 impl FactSink {
@@ -337,7 +431,114 @@ impl FactSink {
             fact_slots: 0,
             warning_slots: 0,
             baselines: 0,
+            first_failure: None,
         }
+    }
+
+    /// First failure wins, even across successful calls and rollback. Reading
+    /// does not clear it; only an explicit take starts a fresh diagnostic slot.
+    pub(super) fn failure_detail(&self) -> Option<SinkFailureDetail> {
+        self.first_failure
+    }
+
+    pub(super) fn take_failure_detail(&mut self) -> Option<SinkFailureDetail> {
+        self.first_failure.take()
+    }
+
+    fn fail(&mut self, operation: SinkOperation, cause: SinkCause) -> Failure {
+        let detail = SinkFailureDetail { operation, cause };
+        self.first_failure.get_or_insert(detail);
+        detail.legacy()
+    }
+
+    fn quota(
+        &mut self,
+        operation: SinkOperation,
+        counter: SinkCounter,
+        used: usize,
+        requested: usize,
+        limit: usize,
+    ) -> Failure {
+        self.fail(
+            operation,
+            SinkCause::Quota {
+                counter,
+                debit: SinkDebit {
+                    used,
+                    requested,
+                    limit,
+                },
+            },
+        )
+    }
+
+    fn poll(
+        &mut self,
+        operation: SinkOperation,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<(), Failure> {
+        checkpoint(check).map_err(|_| self.fail(operation, SinkCause::Cancelled))
+    }
+
+    fn working_guard(&mut self, operation: SinkOperation, bytes: usize) -> Result<(), Failure> {
+        let used = self
+            .storage
+            .checked_add(self.working)
+            .ok_or_else(|| self.fail(operation, SinkCause::Invariant))?;
+        if bytes > self.limits.working.saturating_sub(used) {
+            return Err(self.quota(
+                operation,
+                SinkCounter::Working,
+                used,
+                bytes,
+                self.limits.working,
+            ));
+        }
+        Ok(())
+    }
+
+    fn measure_record(
+        &mut self,
+        operation: SinkOperation,
+        value: &impl Serialize,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<usize, Failure> {
+        let available = self.remaining_output().checked_sub(1).ok_or_else(|| {
+            self.quota(
+                operation,
+                SinkCounter::Output,
+                self.used,
+                1,
+                self.limits.output,
+            )
+        })?;
+        measure_detailed(value, available, check)
+            .map_err(|detail| {
+                // Include the record's comma and all earlier reservations, without
+                // inventing an overflowing sum for the rejecting writer call.
+                let cause = match detail.cause {
+                    SinkCause::Quota { counter, debit } => {
+                        match self
+                            .used
+                            .checked_add(1)
+                            .and_then(|n| n.checked_add(debit.used))
+                        {
+                            Some(used) => SinkCause::Quota {
+                                counter,
+                                debit: SinkDebit {
+                                    used,
+                                    requested: debit.requested,
+                                    limit: self.limits.output,
+                                },
+                            },
+                            None => SinkCause::Invariant,
+                        }
+                    }
+                    cause => cause,
+                };
+                self.fail(operation, cause)
+            })
+            .map(|size| size + 1)
     }
 
     pub(super) fn facts(&self) -> &[Fact] {
@@ -357,7 +558,13 @@ impl FactSink {
     /// Include array punctuation; records additionally reserve one comma each.
     pub(super) fn reserve_output_baseline(&mut self, bytes: usize) -> Result<(), Failure> {
         if bytes > self.remaining_output() {
-            return Err(Failure::OutputLimit);
+            return Err(self.quota(
+                SinkOperation::Baseline,
+                SinkCounter::Output,
+                self.used,
+                bytes,
+                self.limits.output,
+            ));
         }
         self.used += bytes;
         Ok(())
@@ -370,13 +577,39 @@ impl FactSink {
         bytes: usize,
         check: &mut impl FnMut() -> bool,
     ) -> Result<(), Failure> {
-        checkpoint(check)?;
+        self.charge_for(SinkOperation::Charge, bytes, check)
+    }
+
+    fn charge_for(
+        &mut self,
+        operation: SinkOperation,
+        bytes: usize,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<(), Failure> {
+        self.poll(operation, check)?;
+        self.working_guard(operation, bytes)?;
         self.working = self
             .working
             .checked_add(bytes)
-            .filter(|&n| n <= self.limits.working.saturating_sub(self.storage))
-            .ok_or(Failure::WorkingLimit)?;
+            .ok_or_else(|| self.fail(operation, SinkCause::Invariant))?;
         Ok(())
+    }
+
+    pub(super) fn release_checked(&mut self, bytes: usize) -> Result<(), SinkFailureDetail> {
+        match self.working.checked_sub(bytes) {
+            Some(working) => {
+                self.working = working;
+                Ok(())
+            }
+            None => {
+                let detail = SinkFailureDetail {
+                    operation: SinkOperation::Release,
+                    cause: SinkCause::Invariant,
+                };
+                self.first_failure.get_or_insert(detail);
+                Err(detail)
+            }
+        }
     }
 
     pub(super) fn release(&mut self, bytes: usize) {
@@ -404,6 +637,22 @@ impl FactSink {
         self.working = mark.working;
     }
 
+    pub(super) fn rollback_checked(&mut self, mark: FileMark) -> Result<(), SinkFailureDetail> {
+        if mark.facts < self.baselines
+            || mark.facts > self.facts.len()
+            || mark.warnings > self.warnings.len()
+        {
+            let detail = SinkFailureDetail {
+                operation: SinkOperation::Rollback,
+                cause: SinkCause::Invariant,
+            };
+            self.first_failure.get_or_insert(detail);
+            return Err(detail);
+        }
+        self.rollback(mark);
+        Ok(())
+    }
+
     /// Call for every admitted path before taking any per-file mark. No parser
     /// status affects these labels. Failure means the batch cannot be admitted.
     pub(super) fn module_baseline(
@@ -413,8 +662,11 @@ impl FactSink {
         check: &mut impl FnMut() -> bool,
     ) -> Result<(), Failure> {
         assert_eq!(self.facts.len(), self.baselines);
-        let temporary = module.len().checked_mul(2).ok_or(Failure::WorkingLimit)?;
-        self.charge(temporary, check)?;
+        let temporary = module
+            .len()
+            .checked_mul(2)
+            .ok_or_else(|| self.fail(SinkOperation::Baseline, SinkCause::Invariant))?;
+        self.charge_for(SinkOperation::Baseline, temporary, check)?;
         let result = (|| {
             // Bound the copies before constructing the owned incoming payload.
             self.preview(
@@ -426,10 +678,13 @@ impl FactSink {
                     symbol: module,
                     value: module,
                 },
+                SinkOperation::Baseline,
                 check,
             )?;
-            let symbol = copy_text(module, check)?;
-            let value = copy_text(module, check)?;
+            let symbol = copy_text(module, check)
+                .map_err(|_| self.fail(SinkOperation::Baseline, SinkCause::Cancelled))?;
+            let value = copy_text(module, check)
+                .map_err(|_| self.fail(SinkOperation::Baseline, SinkCause::Cancelled))?;
             self.emit(path, "module", 1, 1, symbol, value, check)
         })();
         self.release(temporary);
@@ -439,13 +694,20 @@ impl FactSink {
     }
 
     fn preview(
-        &self,
+        &mut self,
         input: FactInput<'_>,
+        operation: SinkOperation,
         check: &mut impl FnMut() -> bool,
     ) -> Result<(usize, usize), Failure> {
-        checkpoint(check)?;
+        self.poll(operation, check)?;
         if self.facts.len() >= self.limits.facts {
-            return Err(Failure::FactLimit);
+            return Err(self.quota(
+                operation,
+                SinkCounter::Facts,
+                self.facts.len(),
+                1,
+                self.limits.facts,
+            ));
         }
         #[derive(Serialize)]
         struct Preview<'a> {
@@ -469,21 +731,9 @@ impl FactSink {
         } else {
             0
         };
-        if growth
-            > self
-                .limits
-                .working
-                .saturating_sub(self.storage)
-                .saturating_sub(self.working)
-        {
-            return Err(Failure::WorkingLimit);
-        }
-        let available = self
-            .remaining_output()
-            .checked_sub(1)
-            .ok_or(Failure::OutputLimit)?;
+        self.working_guard(operation, growth)?;
         Ok((
-            measure(&Preview { id, input }, available, check)? + 1,
+            self.measure_record(operation, &Preview { id, input }, check)?,
             growth,
         ))
     }
@@ -510,13 +760,26 @@ impl FactSink {
             symbol: &symbol,
             value: &value,
         };
-        let (size, growth) = self.preview(input, check)?;
-        let id = fact_id(input, check)?;
-        let path = copy_text(path, check)?;
-        let kind = copy_text(kind, check)?;
+        let operation = if kind == "module" {
+            SinkOperation::Baseline
+        } else {
+            SinkOperation::Fact
+        };
+        let (size, growth) = self.preview(input, operation, check)?;
+        let id = fact_id(input, check).map_err(|error| match error {
+            Failure::Cancelled => self.fail(operation, SinkCause::Cancelled),
+            error => error,
+        })?;
+        let path =
+            copy_text(path, check).map_err(|_| self.fail(operation, SinkCause::Cancelled))?;
+        let kind =
+            copy_text(kind, check).map_err(|_| self.fail(operation, SinkCause::Cancelled))?;
         let symbol = symbol.into_boxed_str().into_string();
         let value = value.into_boxed_str().into_string();
-        checkpoint(check)?;
+        self.poll(operation, check)?;
+        self.facts
+            .try_reserve(1)
+            .map_err(|_| self.fail(operation, SinkCause::Allocation))?;
         self.facts.push(Fact {
             id,
             kind,
@@ -541,9 +804,16 @@ impl FactSink {
         message: String,
         check: &mut impl FnMut() -> bool,
     ) -> Result<(), Failure> {
-        checkpoint(check)?;
+        let operation = SinkOperation::Warning;
+        self.poll(operation, check)?;
         if self.warnings.len() >= self.limits.warnings {
-            return Err(Failure::WarningLimit);
+            return Err(self.quota(
+                operation,
+                SinkCounter::Warnings,
+                self.warnings.len(),
+                1,
+                self.limits.warnings,
+            ));
         }
         #[derive(Serialize)]
         struct Preview<'a> {
@@ -556,31 +826,23 @@ impl FactSink {
         } else {
             0
         };
-        if growth
-            > self
-                .limits
-                .working
-                .saturating_sub(self.storage)
-                .saturating_sub(self.working)
-        {
-            return Err(Failure::WorkingLimit);
-        }
-        let available = self
-            .remaining_output()
-            .checked_sub(1)
-            .ok_or(Failure::OutputLimit)?;
-        let size = measure(
+        self.working_guard(operation, growth)?;
+        let size = self.measure_record(
+            operation,
             &Preview {
                 code,
                 path,
                 message: &message,
             },
-            available,
             check,
-        )? + 1;
-        let path = copy_text(path, check)?;
+        )?;
+        let path =
+            copy_text(path, check).map_err(|_| self.fail(operation, SinkCause::Cancelled))?;
         let message = message.into_boxed_str().into_string();
-        checkpoint(check)?;
+        self.poll(operation, check)?;
+        self.warnings
+            .try_reserve(1)
+            .map_err(|_| self.fail(operation, SinkCause::Allocation))?;
         self.warnings.push(Warning {
             code,
             path,
@@ -600,11 +862,27 @@ impl FactSink {
             .facts
             .len()
             .checked_mul(4 * (std::mem::size_of::<&str>() + 64) + 1)
-            .ok_or(Failure::WorkingLimit)?;
-        self.charge(scratch, check)?;
+            .ok_or_else(|| self.fail(SinkOperation::Finalize, SinkCause::Invariant))?;
+        self.charge_for(SinkOperation::Finalize, scratch, check)?;
         let result = (|| {
             let mut ids = HashSet::new();
-            let mut keep = Vec::with_capacity(self.facts.len());
+            let mut keep = Vec::new();
+            ids.try_reserve(self.facts.len())
+                .map_err(|_| self.fail(SinkOperation::Finalize, SinkCause::Allocation))?;
+            keep.try_reserve(self.facts.len())
+                .map_err(|_| self.fail(SinkOperation::Finalize, SinkCause::Allocation))?;
+            let first_failure = &mut self.first_failure;
+            let mut checked = || {
+                let cancelled = check();
+                if cancelled {
+                    first_failure.get_or_insert(SinkFailureDetail {
+                        operation: SinkOperation::Finalize,
+                        cause: SinkCause::Cancelled,
+                    });
+                }
+                cancelled
+            };
+            let check = &mut checked;
             for fact in &self.facts {
                 checkpoint(check)?;
                 // IDs are bounded output, but hashing still needs scan checkpoints.
@@ -680,6 +958,8 @@ impl FactSink {
     }
 }
 
+// String construction, hashing format buffers and compacting boxed strings still
+// use infallible allocation. Process OOM/abort there is not a typed sink failure.
 fn copy_text(text: &str, check: &mut impl FnMut() -> bool) -> Result<String, Failure> {
     let mut result = String::with_capacity(text.len());
     for (i, ch) in text.chars().enumerate() {
@@ -747,6 +1027,347 @@ fn heap_sort<T, C: FnMut() -> bool>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detailed_counts_baselines_and_first_failure_are_sticky() {
+        let mut sink = FactSink::new(SinkLimits {
+            facts: 0,
+            warnings: 0,
+            ..SinkLimits::default()
+        });
+        assert_eq!(sink.failure_detail(), None);
+        assert_eq!(
+            sink.module_baseline("a.py", "", &mut || false),
+            Err(Failure::FactLimit)
+        );
+        let baseline = SinkFailureDetail {
+            operation: SinkOperation::Baseline,
+            cause: SinkCause::Quota {
+                counter: SinkCounter::Facts,
+                debit: SinkDebit {
+                    used: 0,
+                    requested: 1,
+                    limit: 0,
+                },
+            },
+        };
+        assert_eq!(sink.failure_detail(), Some(baseline));
+        sink.charge(1, &mut || false).unwrap();
+        sink.release(1);
+        let mark = sink.mark();
+        sink.rollback(mark);
+        assert_eq!(
+            sink.warn("w", "a.py", String::new(), &mut || false),
+            Err(Failure::WarningLimit)
+        );
+        assert_eq!(sink.take_failure_detail(), Some(baseline));
+        assert_eq!(sink.failure_detail(), None);
+        assert_eq!(emit(&mut sink, 1, ""), Err(Failure::FactLimit));
+        assert_eq!(
+            sink.failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Fact,
+                ..baseline
+            })
+        );
+        let _ = sink.take_failure_detail();
+        assert_eq!(
+            sink.warn("w", "a.py", String::new(), &mut || false),
+            Err(Failure::WarningLimit)
+        );
+        assert_eq!(
+            sink.failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Warning,
+                cause: SinkCause::Quota {
+                    counter: SinkCounter::Warnings,
+                    debit: SinkDebit {
+                        used: 0,
+                        requested: 1,
+                        limit: 0,
+                    },
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn detailed_working_includes_retained_pending_and_container_growth() {
+        let mut sink = FactSink::new(SinkLimits::default());
+        emit(&mut sink, 1, "").unwrap();
+        let storage = sink.storage;
+        sink.limits.working = storage + 10;
+        sink.charge(7, &mut || false).unwrap();
+        assert_eq!(sink.charge(4, &mut || false), Err(Failure::WorkingLimit));
+        assert_eq!(
+            sink.take_failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Charge,
+                cause: SinkCause::Quota {
+                    counter: SinkCounter::Working,
+                    debit: SinkDebit {
+                        used: storage + 7,
+                        requested: 4,
+                        limit: storage + 10,
+                    },
+                },
+            })
+        );
+        for (operation, growth) in [
+            (SinkOperation::Fact, 4 * std::mem::size_of::<Fact>()),
+            (SinkOperation::Warning, 4 * std::mem::size_of::<Warning>()),
+        ] {
+            let result = if operation == SinkOperation::Fact {
+                sink.emit("p", "call", 1, 1, String::new(), String::new(), &mut || {
+                    false
+                })
+            } else {
+                sink.warn("w", "p", String::new(), &mut || false)
+            };
+            assert_eq!(result, Err(Failure::WorkingLimit));
+            assert_eq!(
+                sink.take_failure_detail(),
+                Some(SinkFailureDetail {
+                    operation,
+                    cause: SinkCause::Quota {
+                        counter: SinkCounter::Working,
+                        debit: SinkDebit {
+                            used: storage + 7,
+                            requested: growth,
+                            limit: storage + 10,
+                        },
+                    },
+                })
+            );
+        }
+        // Reject an overflowing addition with its real operands, not a wrapped sum.
+        sink.release(7);
+        assert_eq!(
+            sink.charge(usize::MAX, &mut || false),
+            Err(Failure::WorkingLimit)
+        );
+        assert_eq!(
+            sink.failure_detail().unwrap().cause,
+            SinkCause::Quota {
+                counter: SinkCounter::Working,
+                debit: SinkDebit {
+                    used: storage,
+                    requested: usize::MAX,
+                    limit: storage + 10,
+                },
+            }
+        );
+    }
+
+    #[test]
+    fn detailed_output_reports_baseline_comma_and_rejecting_write() {
+        let mut sink = FactSink::new(SinkLimits {
+            output: 5,
+            ..SinkLimits::default()
+        });
+        sink.reserve_output_baseline(3).unwrap();
+        assert_eq!(sink.reserve_output_baseline(3), Err(Failure::OutputLimit));
+        assert_eq!(
+            sink.take_failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Baseline,
+                cause: SinkCause::Quota {
+                    counter: SinkCounter::Output,
+                    debit: SinkDebit {
+                        used: 3,
+                        requested: 3,
+                        limit: 5,
+                    },
+                },
+            })
+        );
+        sink.reserve_output_baseline(1).unwrap();
+        assert_eq!(emit(&mut sink, 1, ""), Err(Failure::OutputLimit));
+        assert_eq!(
+            sink.take_failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Fact,
+                cause: SinkCause::Quota {
+                    counter: SinkCounter::Output,
+                    debit: SinkDebit {
+                        used: 5,
+                        requested: 1,
+                        limit: 5,
+                    },
+                },
+            })
+        );
+        sink.reserve_output_baseline(1).unwrap();
+        assert_eq!(
+            sink.warn("w", "p", String::new(), &mut || false),
+            Err(Failure::OutputLimit)
+        );
+        assert_eq!(
+            sink.failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Warning,
+                cause: SinkCause::Quota {
+                    counter: SinkCounter::Output,
+                    debit: SinkDebit {
+                        used: 5,
+                        requested: 1,
+                        limit: 5,
+                    },
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn detailed_finalize_owns_scratch_failure_and_cancellation_refund() {
+        let mut sink = FactSink::new(SinkLimits::default());
+        emit(&mut sink, 1, "").unwrap();
+        let scratch = 4 * (std::mem::size_of::<&str>() + 64) + 1;
+        sink.charge(7, &mut || false).unwrap();
+        sink.limits.working = sink.storage + 7 + scratch - 1;
+        assert_eq!(sink.finalize(&mut || false), Err(Failure::WorkingLimit));
+        assert_eq!(
+            sink.take_failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Finalize,
+                cause: SinkCause::Quota {
+                    counter: SinkCounter::Working,
+                    debit: SinkDebit {
+                        used: sink.storage + 7,
+                        requested: scratch,
+                        limit: sink.limits.working,
+                    },
+                },
+            })
+        );
+        sink.limits.working += 1;
+        let mut polls = 0;
+        assert_eq!(
+            sink.finalize(&mut || {
+                polls += 1;
+                polls == 2
+            }),
+            Err(Failure::Cancelled)
+        );
+        assert_eq!(polls, 2);
+        assert_eq!(sink.working(), 7);
+        assert_eq!(
+            sink.take_failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Finalize,
+                cause: SinkCause::Cancelled,
+            })
+        );
+        assert_eq!(sink.charge(0, &mut || true), Err(Failure::Cancelled));
+        assert_eq!(
+            sink.failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Charge,
+                cause: SinkCause::Cancelled,
+            })
+        );
+    }
+
+    #[test]
+    fn detailed_measure_preserves_legacy_polls_and_distinguishes_serde_errors() {
+        assert_eq!(
+            measure_detailed(&12345, 4, &mut || false),
+            Err(SinkFailureDetail {
+                operation: SinkOperation::Serialize,
+                cause: SinkCause::Quota {
+                    counter: SinkCounter::Output,
+                    debit: SinkDebit {
+                        used: 0,
+                        requested: 5,
+                        limit: 4,
+                    },
+                },
+            })
+        );
+        struct Broken;
+        impl Serialize for Broken {
+            fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+                Err(serde::ser::Error::custom(
+                    "output limit allocation cancelled",
+                ))
+            }
+        }
+        assert_eq!(
+            measure_detailed(&Broken, 100, &mut || false),
+            Err(SinkFailureDetail {
+                operation: SinkOperation::Serialize,
+                cause: SinkCause::Serialization,
+            })
+        );
+        assert_eq!(
+            measure(&Broken, 100, &mut || false),
+            Err(Failure::OutputLimit)
+        );
+        for limit in [0, 4, 5] {
+            for cancel_at in 1..=4 {
+                let mut old_polls = 0;
+                let old = measure(&12345, limit, &mut || {
+                    old_polls += 1;
+                    old_polls == cancel_at
+                });
+                let mut new_polls = 0;
+                let new = measure_detailed(&12345, limit, &mut || {
+                    new_polls += 1;
+                    new_polls == cancel_at
+                });
+                assert_eq!(old, new.map_err(SinkFailureDetail::legacy));
+                assert_eq!(old_polls, new_polls);
+                let expected_polls = if cancel_at == 1 {
+                    1
+                } else if limit < 5 || cancel_at == 2 {
+                    2
+                } else {
+                    3
+                };
+                assert_eq!(new_polls, expected_polls);
+                if new_polls == cancel_at {
+                    assert_eq!(new.unwrap_err().cause, SinkCause::Cancelled);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn detailed_checked_accounting_and_allocation_never_invent_quota() {
+        let mut sink = FactSink::new(SinkLimits::default());
+        let mark = sink.mark();
+        sink.charge(3, &mut || false).unwrap();
+        sink.release_checked(2).unwrap();
+        let release = SinkFailureDetail {
+            operation: SinkOperation::Release,
+            cause: SinkCause::Invariant,
+        };
+        assert_eq!(sink.release_checked(2), Err(release));
+        assert_eq!(sink.working(), 1);
+        sink.rollback_checked(mark).unwrap();
+        assert_eq!(sink.working(), 0);
+        assert_eq!(sink.take_failure_detail(), Some(release));
+        assert_eq!(
+            sink.rollback_checked(FileMark { facts: 1, ..mark }),
+            Err(SinkFailureDetail {
+                operation: SinkOperation::Rollback,
+                cause: SinkCause::Invariant,
+            })
+        );
+        let _ = sink.take_failure_detail();
+        // Exercise the allocation mapping without inducing process-wide OOM.
+        assert_eq!(
+            sink.fail(SinkOperation::Finalize, SinkCause::Allocation),
+            Failure::WorkingLimit
+        );
+        assert_eq!(
+            sink.failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Finalize,
+                cause: SinkCause::Allocation,
+            })
+        );
+    }
 
     fn input<'a>(kind: &'a str, value: &'a str) -> FactInput<'a> {
         FactInput {

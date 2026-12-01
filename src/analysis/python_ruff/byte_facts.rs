@@ -1,10 +1,14 @@
 //! Bounded prepared-byte admission for the private fact experiment.
+use super::native_target::{
+    AllocationSite, BoundOrigin, CheckedDebit, InvariantSite, NativeCause, NativeControl,
+    NativeCounter, NativeFailure, NativePhase,
+};
 use super::*;
 use ruff_python_parser::byte::{
     parse_module_checked, ByteParseFailure, ByteParseLimits, ByteSourceError, ParserStats,
 };
 use ruff_python_parser::lexer::byte::{ByteLexFailure, ByteViewError};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 #[derive(Debug)]
 pub(in crate::analysis) enum ByteInputFailure {
@@ -55,18 +59,190 @@ impl Default for ByteSourceLimits {
 struct SourceBudget {
     limits: ByteSourceLimits,
     total: usize,
+    detail: Option<SourceBudgetFailure>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SourceBudgetFailure {
+    File(CheckedDebit),
+    Invocation(CheckedDebit),
 }
 
 impl SourceBudget {
     fn reserve(&mut self, bytes: usize) -> std::result::Result<(), source::Error> {
-        let next = self
-            .total
-            .checked_add(bytes)
-            .filter(|&next| bytes <= self.limits.file_bytes && next <= self.limits.total_bytes)
-            .ok_or(source::Error::ResourceLimit)?;
+        // Keep the old checked-add/file/aggregate guard order and return value.
+        let Some(next) = self.total.checked_add(bytes) else {
+            self.detail = Some(SourceBudgetFailure::Invocation(CheckedDebit {
+                used: self.total,
+                requested: bytes,
+                limit: self.limits.total_bytes,
+            }));
+            return Err(source::Error::ResourceLimit);
+        };
+        if bytes > self.limits.file_bytes {
+            self.detail = Some(SourceBudgetFailure::File(CheckedDebit {
+                used: 0,
+                requested: bytes,
+                limit: self.limits.file_bytes,
+            }));
+            return Err(source::Error::ResourceLimit);
+        }
+        if next > self.limits.total_bytes {
+            self.detail = Some(SourceBudgetFailure::Invocation(CheckedDebit {
+                used: self.total,
+                requested: bytes,
+                limit: self.limits.total_bytes,
+            }));
+            return Err(source::Error::ResourceLimit);
+        }
         self.total = next;
         Ok(())
     }
+}
+
+pub(super) struct NativeByteLimits {
+    pub(super) source_limits: ByteSourceLimits,
+    pub(super) parse_limits: ByteParseLimits,
+}
+
+struct Execution<'a> {
+    source_budget: SourceBudget,
+    parse_limits: ByteParseLimits,
+    control: Option<&'a NativeControl>,
+    limits: Limits,
+}
+
+impl Execution<'_> {
+    fn record(&self, failure: NativeFailure) {
+        if let Some(control) = self.control {
+            control.record(failure);
+        }
+    }
+
+    fn terminal(&self) -> bool {
+        self.control
+            .is_some_and(|control| control.terminal().is_some())
+    }
+
+    fn unknown(&self, origin: BoundOrigin, phase: NativePhase, file: Option<usize>) {
+        self.record(NativeFailure::invocation(
+            NativeCause::UnclassifiedNativeBound { origin },
+            phase,
+            file,
+        ));
+    }
+
+    fn poll<F: FnMut(Checkpoint) -> bool>(
+        &self,
+        cancel: &mut Cancellation<F>,
+        checkpoint: Checkpoint,
+        file: Option<usize>,
+    ) -> bool {
+        if self.terminal() {
+            return true;
+        }
+        let expired = cancel.at(checkpoint);
+        if expired {
+            self.record(NativeFailure::cancelled(
+                NativePhase::from_checkpoint(checkpoint),
+                file,
+            ));
+        }
+        expired || self.terminal()
+    }
+
+    fn compatibility_debit(&self, index: usize, used: usize, requested: usize) {
+        self.record(NativeFailure::file_quota(
+            index,
+            NativePhase::Compatibility,
+            NativeCounter::CompatibilityBytes,
+            used,
+            requested,
+            self.limits.compatibility_working,
+        ));
+    }
+
+    fn report_error(&self, cause: NativeCause) -> FrontEndError {
+        self.record(NativeFailure::invocation(
+            cause,
+            NativePhase::Serialize,
+            None,
+        ));
+        FrontEndError::ReportLimit
+    }
+
+    fn report_size_error(&self, failure: ReportSizeFailure) -> FrontEndError {
+        self.report_error(match failure {
+            ReportSizeFailure::Capacity {
+                used,
+                requested,
+                limit,
+            } => NativeCause::Capacity {
+                counter: NativeCounter::ReportBytes,
+                debit: Some(CheckedDebit {
+                    used,
+                    requested,
+                    limit,
+                }),
+            },
+            ReportSizeFailure::AccountingOverflow => NativeCause::InternalInvariant {
+                site: InvariantSite::AccountingOverflow,
+            },
+            ReportSizeFailure::Serialization => NativeCause::InternalInvariant {
+                site: InvariantSite::Serialization,
+            },
+        })
+    }
+}
+
+fn reserve_report_bytes(
+    used: usize,
+    bytes: usize,
+    allowance: usize,
+    limit: usize,
+) -> std::result::Result<usize, ReportSizeFailure> {
+    let count = used
+        .checked_add(bytes)
+        .ok_or(ReportSizeFailure::AccountingOverflow)?;
+    let next = count
+        .checked_add(allowance)
+        .ok_or(ReportSizeFailure::AccountingOverflow)?;
+    // Preserve the legacy final-only limit check after both checked additions.
+    if next > limit {
+        return Err(ReportSizeFailure::Capacity {
+            used: count,
+            requested: allowance,
+            limit,
+        });
+    }
+    Ok(next)
+}
+
+pub(super) fn run_native_context<'src, F: FnMut(Checkpoint) -> bool>(
+    sources: &'src [Source],
+    limits: Limits,
+    cancel: &mut Cancellation<F>,
+    consumer: &mut ByteFactConsumer<'_>,
+    outcomes: &mut Vec<ByteOutcome>,
+    control: &NativeControl,
+    native_limits: NativeByteLimits,
+) -> std::result::Result<BatchReport<'src>, FrontEndError> {
+    run_execution(
+        sources,
+        cancel,
+        consumer,
+        outcomes,
+        Execution {
+            source_budget: SourceBudget {
+                limits: native_limits.source_limits,
+                total: 0,
+                detail: None,
+            },
+            parse_limits: native_limits.parse_limits,
+            control: Some(control),
+            limits,
+        },
+    )
 }
 
 pub(super) fn run_context<'src, F: FnMut(Checkpoint) -> bool>(
@@ -94,15 +270,54 @@ pub(super) fn run_context_with_source_limits<'src, F: FnMut(Checkpoint) -> bool>
     outcomes: &mut Vec<ByteOutcome>,
     source_limits: ByteSourceLimits,
 ) -> std::result::Result<BatchReport<'src>, FrontEndError> {
+    run_execution(
+        sources,
+        cancel,
+        consumer,
+        outcomes,
+        Execution {
+            source_budget: SourceBudget {
+                limits: source_limits,
+                total: 0,
+                detail: None,
+            },
+            parse_limits: ByteParseLimits::default(),
+            control: None,
+            limits,
+        },
+    )
+}
+
+fn run_execution<'src, F: FnMut(Checkpoint) -> bool>(
+    sources: &'src [Source],
+    cancel: &mut Cancellation<F>,
+    consumer: &mut ByteFactConsumer<'_>,
+    outcomes: &mut Vec<ByteOutcome>,
+    mut execution: Execution<'_>,
+) -> std::result::Result<BatchReport<'src>, FrontEndError> {
+    let limits = execution.limits;
+    if execution.terminal() {
+        return Err(FrontEndError::ReportLimit);
+    }
     // Source validation belongs to the caller, before its transactional sink.
     let mut report = BatchReport {
         identity: identity(cancel),
         capabilities: Capabilities::default(),
         files: Vec::new(),
     };
-    let mut reserved = json_size(&report, limits.report)?;
+    if cancel.expired && execution.control.is_some() {
+        execution.record(NativeFailure::cancelled(NativePhase::Identity, None));
+    }
+    if execution.terminal() {
+        return Err(FrontEndError::ReportLimit);
+    }
+    let mut reserved = json_size_detailed(&report, limits.report)
+        .map_err(|failure| execution.report_size_error(failure))?;
     for (index, source) in sources.iter().enumerate() {
-        cancel.at(Checkpoint::Admission);
+        execution.poll(cancel, Checkpoint::Admission, Some(index));
+        if execution.terminal() {
+            return Err(FrontEndError::ReportLimit);
+        }
         let mut worst = file_report(source);
         worst.admission = Admission::UnsupportedCompatibility;
         worst.syntax = RuffSyntax::SyntaxAndUnsupportedVersion;
@@ -117,44 +332,64 @@ pub(super) fn run_context_with_source_limits<'src, F: FnMut(Checkpoint) -> bool>
         });
         // Closed static reasons fit this allowance; raw diagnostics never enter
         // the serialized report. Reserve the closed certificate explicitly too.
-        reserved = reserved
-            .checked_add(json_size(&worst, limits.report)?)
-            .and_then(|count| count.checked_add(512 + usize::from(index != 0)))
-            .filter(|&count| count <= limits.report)
-            .ok_or(FrontEndError::ReportLimit)?;
+        let bytes = json_size_detailed(&worst, limits.report)
+            .map_err(|failure| execution.report_size_error(failure))?;
+        reserved = reserve_report_bytes(
+            reserved,
+            bytes,
+            512 + usize::from(index != 0),
+            limits.report,
+        )
+        .map_err(|failure| execution.report_size_error(failure))?;
     }
-    report
-        .files
-        .try_reserve_exact(sources.len())
-        .map_err(|_| FrontEndError::ReportLimit)?;
+    report.files.try_reserve_exact(sources.len()).map_err(|_| {
+        execution.report_error(NativeCause::Allocation {
+            site: AllocationSite::ReportFiles,
+        })
+    })?;
     outcomes.clear();
-    outcomes
-        .try_reserve_exact(sources.len())
-        .map_err(|_| FrontEndError::ReportLimit)?;
-    let mut source_budget = SourceBudget {
-        limits: source_limits,
-        total: 0,
-    };
+    outcomes.try_reserve_exact(sources.len()).map_err(|_| {
+        execution.report_error(NativeCause::Allocation {
+            site: AllocationSite::Outcomes,
+        })
+    })?;
     for (index, source) in sources.iter().enumerate() {
         let mut file = file_report(source);
-        // Hash every original byte even after cancellation, including the BOM.
+        // Preserve exact original-byte hashing; Native never publishes after a terminal.
         file.sha256 = digest(&source.bytes, cancel, Checkpoint::Hash);
-        let outcome = classify(
-            source,
-            index,
-            &mut file,
-            limits,
-            cancel,
-            consumer,
-            &mut source_budget,
-        );
-        cancel.at(Checkpoint::PostDrop);
+        if cancel.expired {
+            execution.record(NativeFailure::cancelled(NativePhase::Hash, Some(index)));
+        }
+        if execution.terminal() {
+            return Err(FrontEndError::ReportLimit);
+        }
+        let outcome = classify(source, index, &mut file, cancel, consumer, &mut execution);
+        if cancel.expired {
+            execution.record(NativeFailure::cancelled(
+                NativePhase::Preparation,
+                Some(index),
+            ));
+        }
+        if execution.terminal() {
+            return Err(FrontEndError::ReportLimit);
+        }
+        execution.poll(cancel, Checkpoint::PostDrop, Some(index));
+        if execution.terminal() {
+            return Err(FrontEndError::ReportLimit);
+        }
         report.files.push(file);
         outcomes.push(outcome);
     }
-    cancel.at(Checkpoint::Output);
-    json_size(&report, limits.report)?;
-    if cancel.at(Checkpoint::Final) {
+    execution.poll(cancel, Checkpoint::Output, None);
+    if execution.terminal() {
+        return Err(FrontEndError::ReportLimit);
+    }
+    json_size_detailed(&report, limits.report)
+        .map_err(|failure| execution.report_size_error(failure))?;
+    if execution.poll(cancel, Checkpoint::Final, None) {
+        if execution.terminal() {
+            return Err(FrontEndError::ReportLimit);
+        }
         for (file, source) in report.files.iter_mut().zip(sources) {
             let sha256 = std::mem::take(&mut file.sha256);
             *file = file_report(source);
@@ -168,17 +403,17 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
     source: &Source,
     index: usize,
     file: &mut FileReport<'_>,
-    limits: Limits,
     cancel: &mut Cancellation<F>,
     consumer: &mut ByteFactConsumer<'_>,
-    source_budget: &mut SourceBudget,
+    execution: &mut Execution<'_>,
 ) -> ByteOutcome {
+    let limits = execution.limits;
     let bytes = source.bytes.as_slice();
-    if cancel.at(Checkpoint::Decode) {
+    if execution.poll(cancel, Checkpoint::Decode, Some(index)) {
         return ByteOutcome::NotParsed("deadline");
     }
     for chunk in bytes.chunks(256) {
-        if cancel.at(Checkpoint::Decode) {
+        if execution.poll(cancel, Checkpoint::Decode, Some(index)) {
             return ByteOutcome::NotParsed("deadline");
         }
         if chunk.contains(&0) {
@@ -195,12 +430,19 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
     // A committed source reservation is cumulative, even if preparation or any
     // later parser/compatibility check fails. The prepared owner stays here until
     // all parser controls, source views, AST borrows and the consumer have dropped.
-    let prepared = match source::prepare_byte_source(
+    execution.source_budget.detail = None;
+    let mut observed = None;
+    let source_budget = &mut execution.source_budget;
+    let preparation = source::prepare_byte_source_observed(
         bytes,
         source_budget.limits.file_bytes,
         &mut |bytes| source_budget.reserve(bytes),
         &mut || cancel.at(Checkpoint::Decode),
-    ) {
+        &mut |event| {
+            observed.get_or_insert(event);
+        },
+    );
+    let prepared = match preparation {
         Ok(prepared) => prepared,
         Err(source::Error::UnsupportedCodec) => {
             file.admission = Admission::UnsupportedEncoding;
@@ -218,18 +460,86 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
             return publish_source_failure(error, file, cancel);
         }
         Err(source::Error::ResourceLimit) => {
+            let failure = match execution.source_budget.detail {
+                Some(SourceBudgetFailure::File(debit)) => NativeFailure::file_quota(
+                    index,
+                    NativePhase::Preparation,
+                    NativeCounter::PreparedFileBytes,
+                    debit.used,
+                    debit.requested,
+                    debit.limit,
+                ),
+                Some(SourceBudgetFailure::Invocation(debit)) => NativeFailure::invocation(
+                    NativeCause::Quota {
+                        counter: NativeCounter::PreparedTotalBytes,
+                        debit,
+                    },
+                    NativePhase::Preparation,
+                    Some(index),
+                ),
+                None => match observed {
+                    Some(source::SourceResource::FileBytes {
+                        used,
+                        requested,
+                        limit,
+                    }) => NativeFailure::file_quota(
+                        index,
+                        NativePhase::Preparation,
+                        NativeCounter::PreparedFileBytes,
+                        used,
+                        requested,
+                        limit,
+                    ),
+                    Some(source::SourceResource::Allocation { .. }) => NativeFailure::invocation(
+                        NativeCause::Allocation {
+                            site: AllocationSite::PreparedSource,
+                        },
+                        NativePhase::Preparation,
+                        Some(index),
+                    ),
+                    Some(source::SourceResource::ArithmeticOverflow { .. }) => {
+                        NativeFailure::invocation(
+                            NativeCause::InternalInvariant {
+                                site: InvariantSite::AccountingOverflow,
+                            },
+                            NativePhase::Preparation,
+                            Some(index),
+                        )
+                    }
+                    Some(source::SourceResource::CapacityOvershoot { .. }) | None => {
+                        NativeFailure::invocation(
+                            NativeCause::UnclassifiedNativeBound {
+                                origin: BoundOrigin::Preparation,
+                            },
+                            NativePhase::Preparation,
+                            Some(index),
+                        )
+                    }
+                },
+            };
+            execution.record(failure);
+            if execution.terminal() {
+                return ByteOutcome::NotParsed("source resource limit");
+            }
             file.admission = Admission::ResourceLimit;
             file.diagnostic = Some(Diagnostic::DecodedLimit);
             file.failure_reason = Some("source resource limit");
             return ByteOutcome::NotParsed("source resource limit");
         }
-        Err(source::Error::Cancelled) => return ByteOutcome::NotParsed("deadline"),
+        Err(source::Error::Cancelled) => {
+            execution.record(NativeFailure::cancelled(
+                NativePhase::Preparation,
+                Some(index),
+            ));
+            return ByteOutcome::NotParsed("deadline");
+        }
     };
-    if cancel.at(Checkpoint::Decode) {
+    if execution.poll(cancel, Checkpoint::Decode, Some(index)) {
         return ByteOutcome::NotParsed("deadline");
     }
     debug_assert!(prepared.allocation_bytes() <= prepared.bytes().len());
     if prepared.bytes().len() > limits.compatibility_working {
+        execution.compatibility_debit(index, 0, prepared.bytes().len());
         file.admission = Admission::ResourceLimit;
         file.diagnostic = Some(Diagnostic::CompatibilityLimit);
         file.failure_reason = Some("byte compatibility resource limit");
@@ -239,13 +549,19 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
     // one cumulative ledger; neither a decline nor a source failure refunds it.
     let mut working = prepared.bytes().len();
     if prepared.selection().requires_eager_utf8_decode() {
+        let budget_failed = Cell::new(false);
         match source::validate_eager_utf8(
             &prepared,
             &mut |bytes| {
-                working = working
+                let next = working
                     .checked_add(bytes)
                     .filter(|&total| total <= limits.compatibility_working)
-                    .ok_or(source::Error::ResourceLimit)?;
+                    .ok_or_else(|| {
+                        budget_failed.set(true);
+                        execution.compatibility_debit(index, working, bytes);
+                        source::Error::ResourceLimit
+                    })?;
+                working = next;
                 Ok(())
             },
             &mut || cancel.at(Checkpoint::Decode),
@@ -255,19 +571,35 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
                 return publish_source_failure(error, file, cancel);
             }
             Err(source::Error::ResourceLimit) => {
+                if !budget_failed.get() {
+                    execution.unknown(
+                        BoundOrigin::Compatibility,
+                        NativePhase::Compatibility,
+                        Some(index),
+                    );
+                }
+                if execution.terminal() {
+                    return ByteOutcome::NotParsed("byte compatibility resource limit");
+                }
                 file.admission = Admission::ResourceLimit;
                 file.diagnostic = Some(Diagnostic::CompatibilityLimit);
                 file.failure_reason = Some("byte compatibility resource limit");
                 return ByteOutcome::NotParsed("byte compatibility resource limit");
             }
-            Err(source::Error::Cancelled) => return ByteOutcome::NotParsed("deadline"),
+            Err(source::Error::Cancelled) => {
+                execution.record(NativeFailure::cancelled(
+                    NativePhase::Preparation,
+                    Some(index),
+                ));
+                return ByteOutcome::NotParsed("deadline");
+            }
             Err(_) => unreachable!("eager UTF-8 validation has closed error categories"),
         }
     }
-    if cancel.at(Checkpoint::PreParse) {
+    if execution.poll(cancel, Checkpoint::PreParse, Some(index)) {
         return ByteOutcome::NotParsed("deadline");
     }
-    parse_prepared(&prepared, index, file, limits, cancel, consumer, working)
+    parse_prepared(&prepared, index, file, execution, cancel, consumer, working)
 }
 
 fn publish_source_failure<F: FnMut(Checkpoint) -> bool>(
@@ -296,25 +628,76 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
     prepared: &source::PreparedByteSource<'_>,
     index: usize,
     file: &mut FileReport<'_>,
-    limits: Limits,
+    execution: &Execution<'_>,
     cancel: &mut Cancellation<F>,
     consumer: &mut ByteFactConsumer<'_>,
     mut working: usize,
 ) -> ByteOutcome {
+    let limits = execution.limits;
     let bytes = prepared.bytes();
     let domain = prepared.domain();
     // The accepted module retains its parser callback. Interior mutability lets
     // subsequent compatibility/semantic checks share the same cancellation latch.
     let cancel = RefCell::new(cancel);
-    let mut parser_check = || cancel.borrow_mut().at(Checkpoint::Token);
-    // Preserve every F2 default, including the per-statement construction bound.
-    let parsed = parse_module_checked(
-        bytes,
-        options(),
-        ByteParseLimits::default(),
-        &mut parser_check,
-    );
-    cancel.borrow_mut().at(Checkpoint::PostParse);
+    let mut parser_check =
+        || execution.poll(&mut cancel.borrow_mut(), Checkpoint::Token, Some(index));
+    // Legacy always uses F2 defaults; only the controlled Native path injects limits.
+    let parsed = parse_module_checked(bytes, options(), execution.parse_limits, &mut parser_check);
+    if let Err(failure) = &parsed {
+        match failure {
+            ByteParseFailure::Input(ByteLexFailure::ResourceLimit) => {
+                execution.unknown(BoundOrigin::LexParse, NativePhase::LexParse, Some(index))
+            }
+            ByteParseFailure::View {
+                error: ByteViewError::ResourceLimit,
+                ..
+            } => execution.unknown(
+                BoundOrigin::SourceView,
+                NativePhase::SourceView,
+                Some(index),
+            ),
+            ByteParseFailure::Input(ByteLexFailure::Cancelled) => {
+                execution.record(NativeFailure::cancelled(NativePhase::LexParse, Some(index)));
+            }
+            ByteParseFailure::View {
+                error: ByteViewError::Cancelled,
+                ..
+            } => {
+                execution.record(NativeFailure::cancelled(
+                    NativePhase::SourceView,
+                    Some(index),
+                ));
+            }
+            ByteParseFailure::UnsupportedMode
+            | ByteParseFailure::SourceIdExhausted
+            | ByteParseFailure::Input(ByteLexFailure::ForeignCheckpoint) => {
+                execution.record(NativeFailure::invocation(
+                    NativeCause::InternalInvariant {
+                        site: InvariantSite::ParserIdentity,
+                    },
+                    NativePhase::LexParse,
+                    Some(index),
+                ));
+            }
+            ByteParseFailure::Input(ByteLexFailure::InvalidState | ByteLexFailure::Incomplete) => {
+                execution.record(NativeFailure::invocation(
+                    NativeCause::InternalInvariant {
+                        site: InvariantSite::InvalidScope,
+                    },
+                    NativePhase::LexParse,
+                    Some(index),
+                ));
+            }
+            _ => {}
+        }
+    }
+    if execution.terminal() {
+        return ByteOutcome::NotParsed("deadline");
+    }
+    execution.poll(&mut cancel.borrow_mut(), Checkpoint::PostParse, Some(index));
+    if execution.terminal() {
+        return ByteOutcome::NotParsed("deadline");
+    }
     let mut accepted = match parsed {
         Ok(accepted) => accepted,
         Err(failure) => {
@@ -400,14 +783,26 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
     file.admission = Admission::Admitted;
     file.syntax = RuffSyntax::AcceptedByRuff;
     file.diagnostic = None;
-    let mut check = || cancel.borrow_mut().at(Checkpoint::Compatibility);
+    let mut check = || {
+        execution.poll(
+            &mut cancel.borrow_mut(),
+            Checkpoint::Compatibility,
+            Some(index),
+        )
+    };
     // Continue the source/initialization ledger through guard allocations and
     // the staged spelling table, without resetting cumulative charges.
+    let budget_failed = Cell::new(false);
     let mut budget = |bytes: usize| {
-        working = working
+        let next = working
             .checked_add(bytes)
             .filter(|&total| total <= limits.compatibility_working)
-            .ok_or(failures::Error::ResourceLimit)?;
+            .ok_or_else(|| {
+                budget_failed.set(true);
+                execution.compatibility_debit(index, working, bytes);
+                failures::Error::ResourceLimit
+            })?;
+        working = next;
         Ok(())
     };
     let admission = (|| {
@@ -560,36 +955,86 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
                 return Err(deadline);
             }
             if token.kind() == TokenKind::String {
-                count = count.checked_add(1).ok_or(resource)?;
+                count = count.checked_add(1).ok_or_else(|| {
+                    execution.record(NativeFailure::invocation(
+                        NativeCause::InternalInvariant {
+                            site: InvariantSite::AccountingOverflow,
+                        },
+                        NativePhase::Compatibility,
+                        Some(index),
+                    ));
+                    resource
+                })?;
             }
         }
         budget(
             count
                 .checked_mul(std::mem::size_of::<ValidatedString<'_>>())
-                .ok_or(resource)?,
+                .ok_or_else(|| {
+                    execution.record(NativeFailure::invocation(
+                        NativeCause::InternalInvariant {
+                            site: InvariantSite::AccountingOverflow,
+                        },
+                        NativePhase::Compatibility,
+                        Some(index),
+                    ));
+                    resource
+                })?,
         )
         .map_err(|_| resource)?;
         let mut strings = Vec::new();
-        strings.try_reserve_exact(count).map_err(|_| resource)?;
+        strings.try_reserve_exact(count).map_err(|_| {
+            execution.record(NativeFailure::invocation(
+                NativeCause::Allocation {
+                    site: AllocationSite::SpellingTable,
+                },
+                NativePhase::Compatibility,
+                Some(index),
+            ));
+            resource
+        })?;
         // Tokens use prepared-source coordinates, including raw UTF-8 BOM offsets.
         // Stage checked borrowed spellings, not payload copies or cloned AST nodes.
-        for index in 0..accepted.tokens().len() {
+        for token_index in 0..accepted.tokens().len() {
             if check() {
                 return Err(deadline);
             }
-            let token = &accepted.tokens()[index];
+            let token = &accepted.tokens()[token_index];
             if token.kind() != TokenKind::String {
                 continue;
             }
             let range = token.range();
             let text = accepted.source_text(range).map_err(|error| match error {
-                ByteSourceError::Cancelled => deadline,
-                ByteSourceError::ResourceLimit => resource,
+                ByteSourceError::Cancelled => {
+                    execution.record(NativeFailure::cancelled(
+                        NativePhase::SourceView,
+                        Some(index),
+                    ));
+                    deadline
+                }
+                ByteSourceError::ResourceLimit => {
+                    execution.unknown(
+                        BoundOrigin::SourceView,
+                        NativePhase::SourceView,
+                        Some(index),
+                    );
+                    resource
+                }
+                ByteSourceError::ForeignOwner => {
+                    execution.record(NativeFailure::invocation(
+                        NativeCause::InternalInvariant {
+                            site: InvariantSite::ParserIdentity,
+                        },
+                        NativePhase::SourceView,
+                        Some(index),
+                    ));
+                    invalid
+                }
                 _ => invalid,
             })?;
             strings.push(ValidatedString { range, text });
         }
-        if cancel.borrow_mut().at(Checkpoint::Semantic) {
+        if execution.poll(&mut cancel.borrow_mut(), Checkpoint::Semantic, Some(index)) {
             return Err(deadline);
         }
         accepted.with_module(|module, tokens| {
@@ -601,15 +1046,40 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
                 },
                 module,
                 tokens,
-                &mut || cancel.borrow_mut().at(Checkpoint::Semantic),
+                &mut || execution.poll(&mut cancel.borrow_mut(), Checkpoint::Semantic, Some(index)),
             );
         });
-        if cancel.borrow_mut().at(Checkpoint::PostConsume) {
+        if execution.terminal() {
+            return Err(deadline);
+        }
+        if execution.poll(
+            &mut cancel.borrow_mut(),
+            Checkpoint::PostConsume,
+            Some(index),
+        ) {
             return Err(deadline);
         }
         Ok(())
     })();
     if let Err((admission, diagnostic, reason)) = admission {
+        if diagnostic == Diagnostic::Deadline {
+            execution.record(NativeFailure::cancelled(
+                NativePhase::Compatibility,
+                Some(index),
+            ));
+        } else if diagnostic == Diagnostic::CompatibilityLimit
+            && !budget_failed.get()
+            && !execution.terminal()
+        {
+            execution.unknown(
+                BoundOrigin::Compatibility,
+                NativePhase::Compatibility,
+                Some(index),
+            );
+        }
+        if execution.terminal() {
+            return ByteOutcome::NotParsed("deadline");
+        }
         file.admission = admission;
         file.diagnostic = Some(diagnostic);
         file.failure_reason = Some(reason);
@@ -624,6 +1094,174 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_report_capacity_records_actual_writer_debit_before_source_work() {
+        let control = NativeControl::new(0).unwrap();
+        let mut outcomes = Vec::new();
+        let mut polls = Vec::new();
+        let result = run_native_context(
+            &[],
+            Limits {
+                report: 0,
+                ..Limits::default()
+            },
+            &mut Cancellation {
+                expired: false,
+                check: |checkpoint| {
+                    polls.push(checkpoint);
+                    false
+                },
+            },
+            &mut |_, _, _, _, _| panic!("report capacity must reject before consumption"),
+            &mut outcomes,
+            &control,
+            NativeByteLimits {
+                source_limits: ByteSourceLimits::default(),
+                parse_limits: ByteParseLimits::default(),
+            },
+        );
+        assert_eq!(result.unwrap_err(), FrontEndError::ReportLimit);
+        assert!(outcomes.is_empty());
+        assert!(polls
+            .iter()
+            .all(|&checkpoint| checkpoint == Checkpoint::Identity));
+        assert_eq!(
+            control.terminal().unwrap().primary,
+            NativeFailure::invocation(
+                NativeCause::Capacity {
+                    counter: NativeCounter::ReportBytes,
+                    debit: Some(CheckedDebit {
+                        used: 0,
+                        requested: 1,
+                        limit: 0,
+                    }),
+                },
+                NativePhase::Serialize,
+                None,
+            )
+        );
+    }
+
+    #[test]
+    fn report_reservation_preserves_final_guard_debit_and_overflow_order() {
+        assert_eq!(reserve_report_bytes(3, 5, 2, 10), Ok(10));
+        let capacity = ReportSizeFailure::Capacity {
+            used: 8,
+            requested: 2,
+            limit: 9,
+        };
+        assert_eq!(reserve_report_bytes(3, 5, 2, 9), Err(capacity));
+        for (used, bytes, allowance, limit) in [
+            (usize::MAX, 1, 0, usize::MAX),
+            (usize::MAX - 1, 1, 1, usize::MAX),
+            (usize::MAX - 1, 1, 1, 0),
+        ] {
+            assert_eq!(
+                reserve_report_bytes(used, bytes, allowance, limit),
+                Err(ReportSizeFailure::AccountingOverflow)
+            );
+        }
+        for (failure, cause) in [
+            (
+                capacity,
+                NativeCause::Capacity {
+                    counter: NativeCounter::ReportBytes,
+                    debit: Some(CheckedDebit {
+                        used: 8,
+                        requested: 2,
+                        limit: 9,
+                    }),
+                },
+            ),
+            (
+                ReportSizeFailure::AccountingOverflow,
+                NativeCause::InternalInvariant {
+                    site: InvariantSite::AccountingOverflow,
+                },
+            ),
+            (
+                ReportSizeFailure::Serialization,
+                NativeCause::InternalInvariant {
+                    site: InvariantSite::Serialization,
+                },
+            ),
+        ] {
+            let control = NativeControl::new(0).unwrap();
+            let execution = Execution {
+                source_budget: SourceBudget {
+                    limits: ByteSourceLimits::default(),
+                    total: 0,
+                    detail: None,
+                },
+                parse_limits: ByteParseLimits::default(),
+                control: Some(&control),
+                limits: Limits::default(),
+            };
+            assert_eq!(
+                execution.report_size_error(failure),
+                FrontEndError::ReportLimit
+            );
+            assert_eq!(
+                control.terminal().unwrap().primary,
+                NativeFailure::invocation(cause, NativePhase::Serialize, None)
+            );
+        }
+    }
+
+    #[test]
+    fn detailed_json_size_preserves_counting_and_distinguishes_writer_and_serde_errors() {
+        let value = ["plain", "\"\\\n"];
+        let size = serde_json::to_vec(&value).unwrap().len();
+        assert_eq!(json_size_detailed(&value, size), Ok(size));
+        for limit in 0..=size {
+            assert_eq!(
+                json_size(&value, limit),
+                json_size_detailed(&value, limit).map_err(|_| FrontEndError::ReportLimit)
+            );
+        }
+        let mut writer = CountWriter {
+            count: 3,
+            limit: 4,
+            failure: None,
+        };
+        assert!(writer.write(b"xx").is_err());
+        assert_eq!(writer.count, 3);
+        assert_eq!(
+            writer.failure,
+            Some(ReportSizeFailure::Capacity {
+                used: 3,
+                requested: 2,
+                limit: 4,
+            })
+        );
+        let mut writer = CountWriter {
+            count: usize::MAX,
+            limit: usize::MAX,
+            failure: None,
+        };
+        assert!(writer.write(b"x").is_err());
+        assert_eq!(writer.count, usize::MAX);
+        assert_eq!(writer.failure, Some(ReportSizeFailure::AccountingOverflow));
+
+        struct InvalidJson;
+        impl Serialize for InvalidJson {
+            fn serialize<S: serde::Serializer>(
+                &self,
+                _: S,
+            ) -> std::result::Result<S::Ok, S::Error> {
+                Err(serde::ser::Error::custom("synthetic serialization failure"))
+            }
+        }
+        assert_eq!(
+            json_size_detailed(&InvalidJson, usize::MAX),
+            Err(ReportSizeFailure::Serialization)
+        );
+        assert_eq!(
+            json_size(&InvalidJson, usize::MAX),
+            Err(FrontEndError::ReportLimit)
+        );
+    }
 
     #[test]
     fn source_failure_publication_certifies_every_closed_zero_line_reason() {
@@ -751,7 +1389,6 @@ mod tests {
             &source,
             0,
             &mut file,
-            Limits::default(),
             &mut Cancellation {
                 expired: false,
                 check: |checkpoint| {
@@ -761,9 +1398,15 @@ mod tests {
                 },
             },
             &mut |_, _, _, _, _| callbacks += 1,
-            &mut SourceBudget {
-                limits: ByteSourceLimits::default(),
-                total: 0,
+            &mut Execution {
+                source_budget: SourceBudget {
+                    limits: ByteSourceLimits::default(),
+                    total: 0,
+                    detail: None,
+                },
+                parse_limits: ByteParseLimits::default(),
+                control: None,
+                limits: Limits::default(),
             },
         );
         assert!(matches!(outcome, ByteOutcome::NotParsed("deadline")));
@@ -780,6 +1423,7 @@ mod tests {
                 total_bytes: 8,
             },
             total: 0,
+            detail: None,
         };
         for (bytes, expected, total) in [
             (5, Err(source::Error::ResourceLimit), 0),
@@ -873,5 +1517,286 @@ mod tests {
         ));
         assert_eq!(report.files[3].admission, Admission::ResourceLimit);
         assert!(report.files.iter().all(|file| file.failure.is_none()));
+    }
+
+    #[test]
+    fn source_budget_details_preserve_legacy_guards_and_operands() {
+        for (used, requested, file_limit, total_limit, expected) in [
+            (
+                3,
+                5,
+                4,
+                8,
+                Some(SourceBudgetFailure::File(CheckedDebit {
+                    used: 0,
+                    requested: 5,
+                    limit: 4,
+                })),
+            ),
+            (
+                7,
+                2,
+                4,
+                8,
+                Some(SourceBudgetFailure::Invocation(CheckedDebit {
+                    used: 7,
+                    requested: 2,
+                    limit: 8,
+                })),
+            ),
+            (
+                usize::MAX,
+                1,
+                0,
+                usize::MAX,
+                Some(SourceBudgetFailure::Invocation(CheckedDebit {
+                    used: usize::MAX,
+                    requested: 1,
+                    limit: usize::MAX,
+                })),
+            ),
+            (3, 1, 4, 8, None),
+        ] {
+            let mut budget = SourceBudget {
+                limits: ByteSourceLimits {
+                    file_bytes: file_limit,
+                    total_bytes: total_limit,
+                },
+                total: used,
+                detail: None,
+            };
+            let legacy = used
+                .checked_add(requested)
+                .filter(|&next| requested <= file_limit && next <= total_limit)
+                .ok_or(source::Error::ResourceLimit);
+            assert_eq!(budget.reserve(requested), legacy.map(|_| ()));
+            assert_eq!(budget.detail, expected);
+            assert_eq!(budget.total, legacy.unwrap_or(used));
+        }
+    }
+
+    #[test]
+    fn native_aggregate_failure_stops_before_sibling_work() {
+        let sources: Vec<_> = (0..3)
+            .map(|index| Source {
+                path: format!("unit{index}.py"),
+                module: format!("unit{index}"),
+                bytes: b"pass\n".to_vec(),
+                hex: "706173730a".into(),
+            })
+            .collect();
+        let control = NativeControl::new(sources.len()).unwrap();
+        let mut outcomes = Vec::new();
+        let mut consumed = Vec::new();
+        let mut hashes = 0;
+        let result = run_native_context(
+            &sources,
+            Limits::default(),
+            &mut Cancellation {
+                expired: false,
+                check: |checkpoint| {
+                    if checkpoint == Checkpoint::Hash {
+                        hashes += 1;
+                    }
+                    false
+                },
+            },
+            &mut |index, _, _, _, _| consumed.push(index),
+            &mut outcomes,
+            &control,
+            NativeByteLimits {
+                source_limits: ByteSourceLimits {
+                    file_bytes: 5,
+                    total_bytes: 5,
+                },
+                parse_limits: ByteParseLimits::default(),
+            },
+        );
+        assert!(matches!(result, Err(FrontEndError::ReportLimit)));
+        assert_eq!(consumed, [0]);
+        assert_eq!(outcomes.len(), 1);
+        // Each short digest polls once for its chunk and once on completion.
+        assert_eq!(hashes, 4);
+        assert_eq!(
+            control.terminal().unwrap().primary,
+            NativeFailure::invocation(
+                NativeCause::Quota {
+                    counter: NativeCounter::PreparedTotalBytes,
+                    debit: CheckedDebit {
+                        used: 5,
+                        requested: 5,
+                        limit: 5,
+                    },
+                },
+                NativePhase::Preparation,
+                Some(1),
+            )
+        );
+    }
+
+    #[test]
+    fn native_known_compatibility_guard_is_local_but_opaque_parser_bound_is_terminal() {
+        let sources = [Source {
+            path: "unit.py".into(),
+            module: "unit".into(),
+            bytes: b"pass\n".to_vec(),
+            hex: "706173730a".into(),
+        }];
+        for local in [true, false] {
+            let control = NativeControl::new(1).unwrap();
+            let mut outcomes = Vec::new();
+            let mut consumed = 0;
+            let result = run_native_context(
+                &sources,
+                Limits {
+                    compatibility_working: if local { 0 } else { 1024 * 1024 },
+                    ..Limits::default()
+                },
+                &mut Cancellation {
+                    expired: false,
+                    check: |_| false,
+                },
+                &mut |_, _, _, _, _| consumed += 1,
+                &mut outcomes,
+                &control,
+                NativeByteLimits {
+                    source_limits: ByteSourceLimits::default(),
+                    parse_limits: ByteParseLimits {
+                        parser_work: 0,
+                        ..ByteParseLimits::default()
+                    },
+                },
+            );
+            assert_eq!(consumed, 0);
+            if local {
+                let report = result.unwrap();
+                assert_eq!(report.files[0].admission, Admission::ResourceLimit);
+                assert_eq!(
+                    control.local_failure(0),
+                    Some(NativeFailure::file_quota(
+                        0,
+                        NativePhase::Compatibility,
+                        NativeCounter::CompatibilityBytes,
+                        0,
+                        5,
+                        0,
+                    ))
+                );
+                assert!(control.terminal().is_none());
+            } else {
+                assert!(matches!(result, Err(FrontEndError::ReportLimit)));
+                assert!(outcomes.is_empty());
+                assert_eq!(
+                    control.terminal().unwrap().primary,
+                    NativeFailure::invocation(
+                        NativeCause::UnclassifiedNativeBound {
+                            origin: BoundOrigin::LexParse,
+                        },
+                        NativePhase::LexParse,
+                        Some(0),
+                    )
+                );
+                assert!(control.local_failure(0).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn native_default_success_preserves_legacy_report_outcomes_and_polls() {
+        let sources = [Source {
+            path: "unit.py".into(),
+            module: "unit".into(),
+            bytes: b"pass\n".to_vec(),
+            hex: "706173730a".into(),
+        }];
+        let mut legacy_polls = Vec::new();
+        let mut native_polls = Vec::new();
+        let mut legacy_outcomes = Vec::new();
+        let mut native_outcomes = Vec::new();
+        let legacy = run_context(
+            &sources,
+            Limits::default(),
+            &mut Cancellation {
+                expired: false,
+                check: |checkpoint| {
+                    legacy_polls.push(checkpoint);
+                    false
+                },
+            },
+            &mut |_, _, _, _, _| {},
+            &mut legacy_outcomes,
+        )
+        .unwrap();
+        let control = NativeControl::new(1).unwrap();
+        let native = run_native_context(
+            &sources,
+            Limits::default(),
+            &mut Cancellation {
+                expired: false,
+                check: |checkpoint| {
+                    native_polls.push(checkpoint);
+                    false
+                },
+            },
+            &mut |_, _, _, _, _| {},
+            &mut native_outcomes,
+            &control,
+            NativeByteLimits {
+                source_limits: ByteSourceLimits::default(),
+                parse_limits: ByteParseLimits::default(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(legacy).unwrap(),
+            serde_json::to_value(native).unwrap()
+        );
+        assert_eq!(
+            format!("{legacy_outcomes:?}"),
+            format!("{native_outcomes:?}")
+        );
+        assert_eq!(legacy_polls, native_polls);
+        assert!(control.terminal().is_none());
+    }
+
+    #[test]
+    fn native_consumer_terminal_exits_without_postconsume_poll_or_publication() {
+        let sources = [Source {
+            path: "unit.py".into(),
+            module: "unit".into(),
+            bytes: b"pass\n".to_vec(),
+            hex: "706173730a".into(),
+        }];
+        let control = NativeControl::new(1).unwrap();
+        let primary = NativeFailure::invocation(
+            NativeCause::UnclassifiedNativeBound {
+                origin: BoundOrigin::Semantic,
+            },
+            NativePhase::Semantic,
+            Some(0),
+        );
+        let mut outcomes = Vec::new();
+        let result = run_native_context(
+            &sources,
+            Limits::default(),
+            &mut Cancellation {
+                expired: false,
+                check: |checkpoint| {
+                    assert_ne!(checkpoint, Checkpoint::PostConsume);
+                    assert_ne!(checkpoint, Checkpoint::PostDrop);
+                    false
+                },
+            },
+            &mut |_, _, _, _, _| control.record(primary),
+            &mut outcomes,
+            &control,
+            NativeByteLimits {
+                source_limits: ByteSourceLimits::default(),
+                parse_limits: ByteParseLimits::default(),
+            },
+        );
+        assert!(matches!(result, Err(FrontEndError::ReportLimit)));
+        assert_eq!(control.terminal().unwrap().primary, primary);
+        assert!(outcomes.is_empty());
     }
 }

@@ -69,7 +69,7 @@ fn assert_certificate(bytes: &[u8]) {
     let sources = [source(bytes)];
     let (report, outcomes, trace) = bytes_with_trace(&sources);
     let file = &report.files[0];
-    assert_eq!(report.identity.policy, "python-ruff-private-byte-facts-21");
+    assert_eq!(report.identity.policy, "python-ruff-private-byte-facts-22");
     assert_eq!(file.status, FactStatus::ParseFailure, "{report:?}");
     assert_eq!(
         file.failure,

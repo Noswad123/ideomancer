@@ -22,6 +22,9 @@ docs/lineage.md
 docs/package-files.txt
 docs/python-analysis.md
 docs/python-byte-lexer-baseline.json
+docs/python-g4-admission-boundaries.md
+docs/python-native-g4-obligations.json
+docs/python-native-target-312-v1.json
 docs/python-native-replacement-feasibility.md
 docs/python-visitor-contract.json
 docs/python-visitor-witnesses.json
@@ -48,12 +51,14 @@ scripts/check_python_unicode15.py
 scripts/check_python_codecs312.py
 scripts/check_python_visitor_contract.py
 scripts/check_python_byte_contract.py
+scripts/check_python_native_target.py
 scripts/generate_python_unicode15.py
 scripts/generate_python_codecs312.py
 scripts/test_python_unicode15.py
 scripts/test_python_codecs312.py
 scripts/test_python_visitor_contract.py
 scripts/test_python_byte_contract.py
+scripts/test_python_native_target.py
 scripts/check_package.py
 scripts/check_package_archive.py
 scripts/check_package_consumer.py
@@ -133,6 +138,8 @@ src/analysis/python_ruff/failures.rs
 src/analysis/python_ruff/literals.rs
 src/analysis/python_ruff/metadata.rs
 src/analysis/python_ruff/source.rs
+src/analysis/python_ruff/native_target.rs
+src/analysis/python_ruff/native_control_tests.rs
 src/analysis/python_ruff/source_initialization_tests.rs
 src/analysis/python_ruff/type_comments.rs
 src/analysis/python_ruff/unicode15.rs

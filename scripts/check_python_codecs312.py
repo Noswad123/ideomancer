@@ -16,7 +16,8 @@ ANCHORS = {
     "tables.tsv": "de9d711ea15bbca0cd3ab1af19d591a275946532c3e4ac5d4c3c31bf22296c43",
     "aliases.tsv": "9c7f6617eea816ee0ec104455c667da8fa0799137b5b596475c7671d3d249e43",
     "manifest.json": "087be41ef40c830f8cacd846c9e3f31be66017fb590cd872241dc28339167298",
-    "PROVENANCE.md": "c4cd696190a18ae1a79bbf078a67e26c9a0a82a874078e9fb7a40b01f9a6694e",
+    # Reviewed stream-v2 reader documentation; codec payload/license pins unchanged.
+    "PROVENANCE.md": "cfef226a0858cd32ce9f69e0a422e2f869771141727367bc1ecd5b70fbbe1987",
     "NOTICES.md": "965d49242d73453c75b19f42faae39ba6f9365f04fb1ce507a11c7812195a447",
 }
 # Full upstream v3.12.11 LICENSE anchor, independent of the generator/manifest.

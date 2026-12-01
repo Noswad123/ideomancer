@@ -1006,7 +1006,7 @@ fn assert_byte_initialization_certificates(
         Some(&mut trace),
     )
     .unwrap();
-    assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-21");
+    assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-22");
     assert!(trace.is_empty() && native.diagnostics.is_empty());
     let mut baseline: Vec<_> = inputs
         .iter()
@@ -1357,4 +1357,212 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         assert_byte_initialization_certificates(&inputs, &reasons, observed);
     }
     eprintln!("initialization source groups: canonical undefined={} pairs / {} cases; ASCII=128 pairs / 384 cases; non-text=18; undefined-codec=1; NUL={nul_cases}; BOM={bom_cases}; retained=84; eager UTF-8=8 (separate retained E1 oracle=168); decoder cases={decode_cases}", canonical_undefined, canonical_undefined * 3);
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires explicit trusted exact CPython 3.12.11 / UCD 15; independent long source-codec spelling matrix"]
+fn trusted_long_codec_spellings_preserve_source_facts_and_initialization_policy() {
+    assert_eq!(
+        trusted("import json\njson.dump(True, sys.stdout)", &json!(null)),
+        json!(true)
+    );
+    let mut positives = Vec::new();
+    for length in [65, 255, 256, 257, 1024, 4097] {
+        for (prefix, suffix, body) in [
+            ("utf", "8", b"value='\xc3\xa9'\n".as_slice()),
+            ("utf", "8_sig", b"value='\xc3\xa9'\n".as_slice()),
+            ("us", "ascii", b"value='ascii'\n".as_slice()),
+            ("windows", "1252", b"value='\x80'\n".as_slice()),
+            ("iso", "8859_1", b"value='\xe9'\n".as_slice()),
+        ] {
+            let name = format!(
+                "{prefix}{}{suffix}",
+                "_".repeat(length - prefix.len() - suffix.len())
+            );
+            assert_eq!(name.len(), length);
+            let mut bytes = encoded(&name, body);
+            bytes.extend_from_slice(b"from early import eval as probe\n@api.get(unknown)\ndef route(a=probe()) -> probe():\n from late import exec as probe\n probe()\nprobe()\n");
+            positives.push(input(bytes));
+        }
+    }
+    // Registry normalization, not tokenizer canonicalization or a guessed u_8 alias.
+    for name in [
+        format!("{}u8", "--".repeat(65)),
+        format!("u8{}", "--".repeat(65)),
+        format!(
+            "{}UtF{}8{}",
+            "_-".repeat(65),
+            "-_".repeat(65),
+            "_-".repeat(65)
+        ),
+        format!("US{}ASCII", "-".repeat(257)),
+        format!("WINDOWS{}1252", "_-".repeat(257)),
+        format!("ISO{}8859_1", "-".repeat(257)),
+    ] {
+        positives.push(input(encoded(
+            &name,
+            b"@api.get(unknown)\ndef route(): eval('kept')\n",
+        )));
+    }
+    // Historical first-12-byte tokenizer canonicalization is intentionally not eager.
+    for name in [
+        format!("utf-8-{}", "x".repeat(4097)),
+        format!("UTF_8_{}", "x".repeat(257)),
+    ] {
+        positives.push(input(encoded(
+            &name,
+            b"# ordinary \xff\n@api.get(unknown)\ndef route(): eval('kept')\n",
+        )));
+    }
+    assert_eq!(positives.len(), 38);
+    for (index, case) in positives.iter_mut().enumerate() {
+        case.module = format!("long_positive_{index:03}");
+        case.path = format!("{}.py", case.module);
+        let result = extract_byte_fact_candidates(std::slice::from_ref(case)).unwrap();
+        assert_eq!(
+            result.report.files[0].sha256,
+            crate::analysis::hash(&case.bytes)
+        );
+        if index < 30 {
+            let declaration = result
+                .report
+                .facts
+                .iter()
+                .find(|fact| fact.kind == "function")
+                .unwrap();
+            assert_eq!((declaration.line, declaration.end_line), (5, 7));
+        }
+    }
+    let request_size: usize = positives.iter().map(|case| case.hex.len() + 256).sum();
+    assert!(request_size < 524_289);
+    super::ruff_facts_batch::assert_byte_oracle_sources(positives);
+
+    let mut failures = Vec::new();
+    for length in [65, 257, 4097] {
+        let utf = format!("utf{}8", "_".repeat(length - 4));
+        let ascii = format!("us{}ascii", "_".repeat(length - 7));
+        let cp = format!("windows{}1252", "_".repeat(length - 11));
+        failures.push((
+            input(encoded(&utf, b"def broken(:\n# ordinary \xff\n")),
+            source::INVALID_UTF8,
+        ));
+        failures.push((
+            input(encoded(&ascii, b"def broken(:\n# ordinary \x80\n")),
+            source::CODEC_DECODE,
+        ));
+        failures.push((
+            input(encoded(&cp, b"def broken(:\n# undefined \x81\n")),
+            source::CODEC_DECODE,
+        ));
+        failures.push((
+            input(
+                [
+                    b"\xef\xbb\xbf".as_slice(),
+                    &encoded(&cp, b"def broken(:\n# \x81\n"),
+                ]
+                .concat(),
+            ),
+            source::BOM_CONFLICT,
+        ));
+        failures.push((
+            input(
+                [
+                    b"\xef\xbb\xbf".as_slice(),
+                    &encoded(&utf, b"def broken(:\n# \0\xff\n"),
+                ]
+                .concat(),
+            ),
+            source::NULL_BYTE,
+        ));
+    }
+    failures.push((
+        input(encoded(
+            &format!("utf{}8_sig", "_".repeat(249)),
+            b"# ordinary \xff\n",
+        )),
+        source::INVALID_UTF8,
+    ));
+    assert_eq!(failures.len(), 16);
+    let controls: Vec<_> = [
+        "a".repeat(65),
+        format!("{}cp.1252", "-".repeat(257)),
+        format!("{}utf.8", "_".repeat(257)),
+        format!("{}latin.1", "-".repeat(257)),
+    ]
+    .into_iter()
+    .map(|name| input(encoded(&name, b"eval()\n")))
+    .collect();
+    let helper = include_str!("../../python_extract.py");
+    let (helper, autocall) = helper
+        .rsplit_once("\nif __name__ == \"__main__\":")
+        .unwrap();
+    assert_eq!(autocall.trim(), "main()");
+    let script = format!(
+        "{helper}\n{}",
+        r#"
+import contextlib, io, warnings
+warnings.simplefilter('ignore')
+requests = json.loads(sys.stdin.buffer.read(524289))
+assert len(requests) <= 128
+outputs = []
+original_stdin = sys.stdin
+for request in requests:
+    item = request['sources'][0]
+    raw = bytes.fromhex(item['hex'])
+    assert len(raw) <= 8192
+    try:
+        ast.parse(raw, filename=item['path'], type_comments=True)
+    except Exception as error:
+        pair = [type(error).__name__, getattr(error, 'lineno', 0) or 0]
+    else:
+        pair = None
+    capture = io.StringIO()
+    sys.stdin = io.StringIO(json.dumps(request))
+    with contextlib.redirect_stdout(capture):
+        main()
+    outputs.append({'classLine': pair, 'helper': json.loads(capture.getvalue())})
+sys.stdin = original_stdin
+json.dump(outputs, sys.stdout, ensure_ascii=True)
+"#
+    );
+    let inputs: Vec<_> = failures
+        .iter()
+        .enumerate()
+        .map(|(index, (case, _))| Source {
+            path: format!("long_failure_{index:03}.py"),
+            module: format!("long_failure_{index:03}"),
+            bytes: case.bytes.clone(),
+            hex: case.hex.clone(),
+        })
+        .collect();
+    let requests: Vec<_> = inputs
+        .iter()
+        .chain(&controls)
+        .map(|s| json!({"sources": [{"path": s.path, "module": s.module, "hex": s.hex}]}))
+        .collect();
+    let observed = trusted(&script, &json!(requests));
+    let rows = observed.as_array().unwrap();
+    assert_eq!(rows.len(), 20);
+    let reasons: Vec<_> = failures.iter().map(|(_, reason)| *reason).collect();
+    assert_byte_initialization_certificates(&inputs, &reasons, &rows[..16]);
+    for (case, actual) in controls.iter().zip(&rows[16..]) {
+        let result = extract_byte_fact_candidates(std::slice::from_ref(case)).unwrap();
+        assert_eq!(
+            result.report.files[0].status,
+            FactStatus::UnsupportedEncoding
+        );
+        assert_eq!(
+            result.report.files[0].reason,
+            Some("unresolved codec membership")
+        );
+        assert_eq!(result.report.files[0].failure, None);
+        assert!(matches!(
+            result.outcomes[0],
+            ByteOutcome::NotParsed("unresolved codec membership")
+        ));
+        assert_eq!(actual["classLine"], json!(["SyntaxError", 0]));
+        assert_eq!(actual["helper"]["complete"], false);
+    }
+    eprintln!("long spelling static matrix: 38 complete byte-fact/replay positives (30 exact raw lengths 65/255/256/257/1024/4097, 6 normalization, 2 canonical opaque-comment controls); 16 SyntaxError@0 initialization certificates; 4 unresolved/non-parity controls. Finite property membership only, not full grammar/G4 closure.");
 }
