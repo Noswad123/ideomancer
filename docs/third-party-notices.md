@@ -39,7 +39,28 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3d5 provenance and license boundary
+### Current F3d6 provenance and license boundary
+
+Root-only shared structural-witness sign extension and independent D1/D3
+CPython 3.12.11 source-comment proofs; no copied runtime C. Byte-facts-18;
+vendor/data/scripts/helper/manifests/limits/source API and notice terms unchanged.
+297 paths, schema 13, no patch 14; preserve old hashes and WORKTREE inputs.
+[D6 ledger](python-analysis.md#f3d6-single-sign-assignment-comment-witness) records
+final bounded **implementation/delivery PASS**, including source **297** and unchanged
+vendor checker **99 files / 67 sources / 2,392,196 bytes** (65 pristine anchors,
+14 modified / 51 unchanged upstream, two authored sources). Fresh consumer/guarded
+cleanup **PASS** with snapshot limits centrally; target absent, follow-up
+`already_clean`, no Cargo after cleanup; no owned artifacts retained. **Docs frozen
+for main's final read-only source/vendor/Git/helper checks, without rebuilding.**
+HEAD `590faab` (`f3 d5`)
+contains complete D5; initially clean, D6 unstaged/uncommitted. Retain complete
+MIT/Ruff/RustPython/Unicode/PSF notices; no fresh script-suite PASS, inherited
+delivery PASS, binary/legal clearance or production/public/cutover approval.
+
+### Historical F3d5 provenance and license boundary
+
+Now committed at `590faab`; following receipts/status are D5 only, not D6.
+Preserve old hashes and WORKTREE inputs without rebasing.
 
 Root-only standalone SP/TAB-prefix extension; new source-comment proof only, no
 CPython C copied. Vendor/data/manifests/licenses unchanged; schema 13, no patch 14.

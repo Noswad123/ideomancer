@@ -369,7 +369,7 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
         diagnostics: Vec::new(),
     };
     if matches!(lane, FactLane::Bytes) {
-        report.identity.policy = "python-ruff-private-byte-facts-17";
+        report.identity.policy = "python-ruff-private-byte-facts-18";
         report.identity.sha256.clear();
         report.identity.sha256 = digest(
             &serde_json::to_vec(&report.identity).expect("fixed identity"),

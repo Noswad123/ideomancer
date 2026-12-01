@@ -95,7 +95,20 @@ guidance for coding agents, not an interpretation prompt for analyzed applicatio
 - Vendored Ruff changes: run `python3.12 -B scripts/check_ruff_vendor.py`; review
   immutable pin, checker anchors, provenance, patch reversal, manifests and notices
   together. Never use `cargo fmt --all`: recursive formatting touches path dependencies.
-    Current F3d5: standalone SP/TAB-prefix extension, byte-facts-17; see central
+    Current F3d6: shared assignment witness gains one optional sign, byte-facts-18.
+    See central D6 ledger for exact raw/token bounds, separate D1/D3 proofs and
+    cumulative precharge/callback-timing caveat. Final bounded implementation/delivery PASS:
+    516 ordinary Ruff / all 200 explicit gates, 26 API, lint/source/vendor;
+    364 normal / 591 byte positives and 532 matrices/cross-pins verified.
+    Fresh consumer/guarded cleanup PASS with snapshot limits centrally; target absent,
+    follow-up already_clean, no Cargo after cleanup, no owned artifacts retained.
+    Docs frozen for main's final read-only source/vendor/Git/helper checks, without
+    rebuilding. 297 paths/schema 13 unchanged, no patch 14.
+    Git-observed HEAD 590faab (f3 d5) contains complete D5; initially clean,
+    D6 unstaged/uncommitted. No inherited historical PASS. This docs-only editor
+    runs no commands/gates/cleanup/Git writes. Preserve receipts/hashes/WORKTREE inputs.
+    Historical D5, now committed at 590faab: standalone SP/TAB-prefix extension,
+    byte-facts-17; following receipts/cache statements describe D5 only, not D6. See central
     D5 ledger for final bounded implementation/delivery PASS, including fresh consumer/
     guarded cleanup with snapshot limits. Target absent, follow-up already_clean,
     no Cargo after cleanup. Docs frozen for final read-only source/vendor/Git/helper
@@ -208,7 +221,31 @@ evidence, CLI and default are unchanged. The same five local crates, dependency
 pins and Git delivery with `publish = false` remain; F1 extends the reviewed
 vendor patch closure. No public migration is approved.
 
-**Current F3d5:** existing standalone ignore inspector gains SP/TAB-only prefix.
+**Current F3d6:** direct shared structural-witness extension to one optional sign,
+not numeric-value computation or general expressions. The
+[D6 ledger](../../../../docs/python-analysis.md#f3d6-single-sign-assignment-comment-witness)
+owns exact five/six-token/raw-byte bounds, independent D1 actual-comment and D3
+deferred-ignore proofs, unchanged cookie premises and cumulative metering caveat.
+Signed shapes newly recognized, even eventually declined ones, can pay previously
+avoided charges; do not promise identical resource/callback timing.
+Final bounded **implementation/delivery PASS**: **516 ordinary Ruff / 32 ignored**, **26 API**,
+all **200 explicit gates**, first fmt/Clippy, source/vendor. **364 normal / 591 byte
+positives** and **532 matrices/cross-pins PASS**; known limits are not all parity.
+**548 unique Ruff tests** across commands, not the full-project **1,110** library
+suite, which was not run. Unchanged historical 501 script / 249 vendor-script tests
+not rerun. Fresh consumer/guarded cleanup **PASS** with snapshot limits centrally;
+target absent, follow-up `already_clean`, no Cargo after cleanup; no owned artifacts
+retained or historical consumer/cache PASS inherited. **Docs frozen for main's final
+read-only source/vendor/Git/helper checks, without rebuilding.**
+Git-observed HEAD `590faab`
+(`f3 d5`) contains complete D5; initially clean, D6 unstaged/uncommitted.
+Byte-facts-18; normal facts-7/frontend-5, production/helper/API/evidence/default/
+versions unchanged. 297 paths/schema 13 unchanged, no patch 14; no broader approval.
+This eight-file docs-only editor runs no commands/gates/cleanup/Git writes.
+
+**Historical D5, now committed at `590faab`:** following receipts/status are D5
+only, not D6; preserve old hashes and WORKTREE inputs.
+**At F3d5:** existing standalone ignore inspector gains SP/TAB-only prefix.
 [D5 ledger](../../../../docs/python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix)
 owns proof/accounting caveat and final bounded implementation/delivery PASS: 504 ordinary
 Ruff / all 200 explicit gates, API/lint/source/vendor; not a full library-suite run.

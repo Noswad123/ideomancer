@@ -6,7 +6,28 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current F3d5:** direct standalone SP/TAB-prefix extension; byte-facts-17.
+**Current F3d6:** direct shared structural-witness extension to a single optional
+sign; byte-facts-18. The [D6 ledger](python-analysis.md#f3d6-single-sign-assignment-comment-witness)
+owns exact raw/token bounds and separate CPython 3.12.11 proofs: ordinary factor
+UAdd/USub over a <=64-digit NUMBER Constant, not pattern `signed_number` or a
+computed signed value. D1 builds the RHS before actual-comment strict decode
+(not necessarily Assign); D3 builds an ordinary Assign without actual type comment,
+then decodes buffered IGNORE at module construction. Both produce UDE@0/no visitor.
+Newly recognized signed shapes can incur previously avoided cumulative charges,
+even on eventual decline; identical resource/callback timing is not promised.
+Final bounded **implementation/delivery PASS**: 516 ordinary Ruff / all 200 explicit gates,
+26 API, lint/source/vendor; all 532 matrices/cross-pins and 364 normal / 591 byte
+positives verified. Known limits are not all parity; no full-project library run.
+Fresh consumer/guarded cleanup **PASS** with snapshot limits centrally; target absent,
+follow-up `already_clean`, no Cargo after cleanup; no owned artifacts retained.
+**Docs frozen for main's final read-only source/vendor/Git/helper checks, without
+rebuilding.** No historical cache PASS inherited. Git-observed HEAD `590faab` (`f3 d5`)
+contains complete D5; initially clean, D6 unstaged/uncommitted. Production/public/
+default/version policy unchanged; no full F3/G4 or cutover approval.
+
+**Historical D5, now committed at `590faab`:** following receipts/status are D5
+only, not D6; preserve old hashes and WORKTREE inputs.
+**At F3d5:** direct standalone SP/TAB-prefix extension; byte-facts-17.
 [D5 ledger](python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix)
 owns blankline-before-indentation and unchanged cookie-ban proof, accounting caveat
 and final bounded implementation/delivery PASS, including fresh consumer/guarded

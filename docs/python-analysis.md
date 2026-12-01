@@ -22,12 +22,15 @@ or Flask support and does not remove basic non-web Python callable discovery,
 local service/network candidate views, or the existing Python agent path.
 
 Production remains `python-static-8-generic-facts` with the selected trusted
-Python >=3.12 helper. Current bounded work is [F3d5](#f3d5-standalone-type-ignore-leading-sptab-prefix):
-final bounded **implementation/delivery PASS**, including fresh consumer and guarded
-cleanup with snapshot limits below. Git-observed HEAD `411c448` (`f3 d4`) contains
-completed D4; initially clean, new D5 unstaged/uncommitted. Target absent, follow-up
-`already_clean`, no Cargo after cleanup; no historical consumer/cache PASS inherited.
-Docs frozen for main's final read-only source/vendor/Git/helper checks, without rebuilding.
+Python >=3.12 helper. Current bounded work is [F3d6](#f3d6-single-sign-assignment-comment-witness):
+the shared assignment-comment witness admits one optional sign, with independent
+D1/D3 proofs. Final bounded **implementation/delivery PASS**: Ruff/API/200 explicit
+gates, lint/source/vendor, all matrices/cross-pins and fresh consumer/guarded cleanup
+with snapshot limits below. **Docs frozen for main's final read-only source/vendor/
+Git/helper checks, without rebuilding.** Target absent, follow-up `already_clean`,
+no Cargo after cleanup; no historical consumer/cache PASS inherited.
+Git-observed HEAD `590faab` (`f3 d5`) contains complete D5; initially clean,
+D6 unstaged/uncommitted. D5 receipts are historical, not D6 passes.
 The following D3 overview is historical, now committed at `bc59087`; its old
 HEAD/cache/authorization statements and receipts are preserved, not current status.
 
@@ -101,7 +104,7 @@ The finite completion ledger is:
 | P1-G1 | Generic expression and ordinary-body coverage: containers/operators/indexing, call-free defaults, conditions, loops and context managers; hidden calls/warnings, owner restoration, spans and one counted walk remain exact. | Implemented and locally validated for the bounded G1 subset below |
 | P1-G2 | Close the generic visitor inventory: remaining statements, targets/writes/imports, arbitrary callees/splats, comprehensions/lambdas/generators, await/yield/walrus, all headers and literal/identifier forms. Every target-version node has a normalization/traversal rule and cross-family oracle cases. | **PRIVATE IMPLEMENTATION COMPLETE/CLOSED** for current admitted Python 3.12 Module-AST lane: closed class/field inventory + full-output/raw-replay coverage, 364 matching positives and completed preservation checkpoint; not complete Python compatibility or G4–G6/cutover |
 | P1-G3 | Preserve every existing discovery/framework side output: decorators, CLI/job/API entry facts, route diagnostics and FastAPI host/prefix/include/mutation metadata, including aliases and literal-retention limits. | **PRIVATE IMPLEMENTATION COMPLETE/CLOSED** for the same admitted lane, including metadata/diagnostic/cap coverage and completed preservation: 108 Ruff (17 opt-in), 685 library (191 ignored), 18 adapter / 8 engine, 165 reference + 3 native; no new framework semantics or G4–G6/cutover approval |
-| P1-G4 | Close grammar/version/encoding/failure differences: original-byte digests, decoding/cookies, physical layout and exact observable parse diagnostics. No unexplained valid-file rejection or invalid-file acceptance in the approved compatibility suite. | Open: F3d5 bounded implementation/delivery PASS, including 364 normal / 543 byte positives, 420 matrix negatives and fresh consumer/guarded cleanup with snapshot limits. Target absent, follow-up already_clean, no Cargo after cleanup. See F3d5 ledger; full F3/G4 remains open. |
+| P1-G4 | Close grammar/version/encoding/failure differences: original-byte digests, decoding/cookies, physical layout and exact observable parse diagnostics. No unexplained valid-file rejection or invalid-file acceptance in the approved compatibility suite. | Open: F3d6 final bounded implementation/delivery PASS: 364 normal / 591 byte positives, 532 matrix negatives/cross-pins, Ruff/API/200 explicit gates/lint/source/vendor and fresh consumer/guarded cleanup with snapshot limits. Target absent, already_clean, no Cargo after cleanup. See F3d6 ledger; full F3/G4 remains open. |
 | P1-G5 | Integrate distinct native identity, evidence/snapshots, CLI/library dispatch, workflow revalidation and capabilities. Preserve old-save reading/rendering; rediscovery invalidates stale claims. Native operation must not probe Python. | Pending; public migration design required |
 | P1-G6 | Existing-engine usefulness and operational/cutover acceptance: class/callable/API/network/services views, adapter proofs, saved-source reuse, supported platforms/toolchain/package/resource checks, then explicit replacement approval. | Pending |
 
@@ -1939,7 +1942,162 @@ rebuilding; the pre-documentation receipt does not self-attest these edited byte
 - `scripts/{generate,check,test}_python_codecs312.py`: offline isolated reproduction and profile gates
 - [Development workflow](development-workflow.md), [release boundary](releasing.md), [third-party notices](third-party-notices.md)
 
+#### F3d6 single-sign assignment-comment witness
+
+##### Overview
+
+Direct extension of the shared structural witness to one optional unary sign,
+not a general expression or numeric-value evaluator. Git-observed HEAD **`590faab`**
+(`f3 d5`) contains complete D5; initial tree clean, current D6 **unstaged/uncommitted**.
+Private byte policy and all its assertions advance to **`python-ruff-private-byte-facts-18`**.
+Normal facts-7/frontend-5, production static-8 / selected Python >=3.12 helper,
+public API/schema, evidence, default and versions remain unchanged.
+Runtime changes are only the shared premise plus independent D1/D3 proof comments;
+`byte_facts` dispatch is unchanged. No vendor/scripts/data/helper/manifests/limits/
+source-API changes or new source paths: **297 paths**, schema **13**, no patch 14.
+
+##### API / Interfaces
+
+`prove_simple_assignment_comment(owner, domain, budget, check)` still returns
+`Result<Option<SimpleAssignmentComment>, failures::Error>` with the same lifetimes.
+Its private accepted-owner and comment-range fields/accessors are unchanged.
+It supplies **structural evidence only**, never classification or failure authority.
+D1 `byte_type_comment_failure::inspect` and D3
+`byte_type_ignore_failure::inspect_attached_assignment` independently classify and
+construct their private `Proof`; signatures, reason strings and UDE@0 conclusion
+are unchanged. `None` continues existing admission, not a global outcome promise.
+
+##### Data Flow
+
+- Require `OriginalBytes` and exactly **five unsigned tokens**
+  `Name Equal Int Comment Newline`, or **six signed tokens**
+  `Name Equal (Plus|Minus) Int Comment Newline`; EOF is omitted from the recorder.
+  A synthetic final Newline is allowed only with exact raw EOF coverage.
+- Independently verify ordered raw ranges, literal single-byte `=` and optional
+  single-byte sign matching its token kind. The ASCII identifier begins at byte
+  zero; all gaps, including **sign-to-integer**, permit only SP/TAB.
+  The unsigned operand has **1..=64 ASCII decimal digits**; a leading zero is
+  allowed only when every digit is zero. The sign does not count toward 64.
+- Cover one physical line of original bytes, with exact **EOF/LF/CR/CRLF** tail;
+  no NUL, BOM, indentation, joins, extra lines, statements or tokens.
+  Opaque comment bytes remain unchanged; formfeed is forbidden in gaps, not
+  newly forbidden in the opaque comment.
+- Precharge `bytes.len() + size_of::<SimpleAssignmentComment>()` before linear
+  raw coverage; each consumer separately precharges `size_of::<Proof>()` before
+  classification/validation. No payload allocation/copy or later charge refund.
+  Poll each 256-byte raw/payload chunk and finally before publication; retain
+  sticky cancellation and cumulative compatibility accounting.
+- A D1 decline followed by D3 repeats the witness scan and charge cumulatively.
+  Newly recognized signed shapes, whether eventually certified or declined, can
+  pay charges previously avoided. **Identical resource/callback timing is not
+  promised**. Safe strict UTF-8 validation is linear and uninterruptible, bounded
+  by **2 MiB**, not a hard deadline or RSS guarantee.
+
+##### Edge Cases
+
+- No repeated signs, parentheses, powers, floats, bases, imaginary literals,
+  underscores or general RHS expressions. Token shape alone never proves raw
+  coverage. Contextual names remain recorded `Name`; no compiler-only checks added.
+- **D1 actual TYPE_COMMENT:** shared classification must say `ignore=false`,
+  and its payload must fail strict UTF-8. In pinned **CPython 3.12.11** ordinary
+  expression `factor`, `+ factor` / `- factor` constructs UAdd/USub over a NUMBER
+  Constant: at most 64 digits, below the **640-digit conversion threshold**.
+  This is not pattern `signed_number`, a signed token or a computed numeric value.
+  The RHS UnaryOp is constructed before `NEW_TYPE_COMMENT` strictly decodes via
+  `_PyPegen_new_type_comment`; an **Assign need not already have been built**.
+- **D3 attached TYPE_IGNORE:** separately require `ignore=true`, a complete tag
+  immediately after `ignore` whose first byte is ASCII non-alphanumeric, and
+  strict UTF-8 failure. `_PyPegen_fill_token` buffers/skips the ignore; the same
+  ordinary factor/NUMBER construction makes a signed Assign **without an actual
+  type comment**. It reaches ENDMARKER, then `_PyPegen_make_module` strictly decodes
+  before TypeIgnore/Module construction. This is a distinct deferred-decode proof,
+  not inherited D1 precedence.
+- In both proofs the non-SyntaxError survives the second-pass gate;
+  UnicodeDecodeError has no `lineno`, so the helper reports **0**, runs no visitor
+  and retains only the original-byte-hashed module baseline. Certified native
+  failures have zero semantic callbacks/counters/diagnostics/raw replay.
+- Code (`Name`) at byte zero still makes the line cookie-ineligible, including
+  target name `coding`; **`:`/`=` in attached TAG remain allowed**. D2/D5 standalone
+  delimiter bans and D4 pass-attached authority/proof are unchanged.
+
+##### Example usage
+
+Private input `b"x=-\t1 # type: \xff\n"` uses D1; input
+`b"coding=+ 00 # type: ignore:coding=ascii \xff\r\n"` uses D3.
+Both certify UDE@0, not signed-value extraction. `x=--1`, `x=+(1)` and
+`x=+01` are outside this witness; no particular global failure follows from that.
+
+##### Validation ledger — final bounded implementation/delivery PASS, main-reported
+
+- **Actual first focus: 97 ordinary PASS = 85 old + 12 new, 410.78 s**, six new
+  functions per affected unit file; two older oracles ignored, not passes.
+- Affected actual-comment / attached-ignore first oracles **PASS, 88.27 / 104.04 s**:
+  **140 matrix = 84 old bytes/order preserved + 56 signed (2 signs × 7 malformed
+  spellings × 4 tails)**; each **42 positives = 18 old + 24 signed** matched full
+  facts/IDs/diagnostics/raw replay. Signed matrices exclude exact promoted legacy bytes.
+- All legacy outside bytes/order retained. D1 local **5** is now D1-certified;
+  local **7** stays known-D3 (direct D1 `None`). Remaining **12 globally uncertified =
+  11 ParsedUnsupported + 1 SyntaxRejected**, syntax local **12**.
+- D3 local **1** is now D3-certified. Remaining **13 uncertified =
+  11 ParsedUnsupported + SyntaxRejected at 11 + NotParsedDecoder at 13**.
+  Promoted legacy cases request `certified=true` from the static helper comparison.
+- Existing D2/D5 and D4 oracles unchanged except policy-18 assertions. Final gate
+  verified all four matrices/cross-pins: **532 matrix PASS = 140 D1 + 168 D2/D5 + 140 D3 + 84 D4**;
+  **56 outside = 52 globally uncertified + 3 same-authority promoted legacy cases
+  (D1[5], D3[1], D5[1]) + 1 overlapping known-D3**, all **PASS**.
+- **364 normal / 591 byte = 543 + 48 positives PASS**, complete facts/IDs/diagnostics/
+  raw unsorted replay. All five old byte groups **117 / 71 / 44 / 112 / 20** retain
+  exact codec/resource membership (`[]`).
+- Relevant Ruff **516 ordinary PASS / 32 ignored, 703.72 s**, run once.
+  **18 adapter_api PASS (15.83 s) / 8 engine_api PASS (1.01 s)**.
+  Explicit **165 reference (221.34 s) + 3 native (1.19 s) + 32 Ruff (382.37 s) =
+  all 200 PASS**, including known-limit assertions, not all parity.
+  **548 unique Ruff tests = 516 ordinary + 32 opt-ins** across commands;
+  **not the full-project 1,110 library suite**, which was **not run**.
+- Product formatting check and all-target Clippy **`--no-deps -- -D warnings`
+  PASS on first execution (27.31 s)**. Source checker **297 paths PASS**, no
+  inventory change. Unchanged schema-13 vendor checker **99 files / 67 Rust sources /
+  2,392,196 bytes PASS**: 65 pristine anchors, 14 modified / 51 unchanged upstream,
+  two authored sources; no patch 14.
+- Priority review of actual diff found **no P0–P3 findings**, including the
+  source-proof premise; review executed no tests. Git diff whitespace check **PASS**.
+  No implementation fixes needed after first focused PASS. All scratch runs removed.
+  Unchanged **501 script / 249 vendor-script** suites not rerun; no fresh claims.
+- **Fresh checkout consumer PASS**: **105 fresh-lock packages**, one
+  **`native_typescript_public_api_offline` PASS**, five contained Ruff crates,
+  `tree_sitter_language` **0.1.5**, source-hash recheck **PASS**. Tested **SOURCE snapshot
+  `073dc7c5e9cc0de0c00a694903bdc0ef6b64674308a043fa3b9662ca27d10301`**,
+  **297 paths / 13,379,784 bytes**: **not a Git commit or an attestation of later
+  receipt prose**. Helper child cleaned; owned parent
+  `~/.cache/agent-test-runs/f3d6-consumer-parent.8yhTvp` removed by successful `rmdir`
+  trap; no owned artifacts retained.
+- **Guarded cleanup PASS**: preflight clear, **zero blockers / protected count 0 /
+  no protected samples**; normal `debug`/`tmp` top-level only, no user deliverables,
+  shared scratch parent empty at inspection. Apply status **`cleaned`**, Cargo return
+  code **0**, target **absent**. Removed **1,449,095,168 estimated allocated bytes
+  (~1.35 GiB)**, not an exact APFS free-space delta. Follow-up helper **`already_clean`**
+  and Git diff whitespace check **PASS**; **no Cargo after cleanup**. Protected JS
+  `.ideomancer/` artifacts, global caches/toolchains/other projects untouched;
+  no owned artifacts retained.
+- **All bounded implementation/delivery gates PASS**; no historical consumer/cache
+  PASS inherited. D6 remains **unstaged/uncommitted** at HEAD **`590faab`**.
+  **Docs frozen for main's final read-only source/vendor/Git/helper checks, without
+  rebuilding**. No new broader/public/default/production/version approval.
+  This eight-file docs-only editor runs no commands/scripts/tests/builds/Cargo/
+  cleanup/Git writes; no broader/public/production/version/cutover approval.
+
+##### Related files
+
+`src/analysis/python_ruff/{byte_type_comment_failure,byte_type_ignore_failure,
+byte_type_comment_failure_tests,byte_type_attached_ignore_failure_tests,
+byte_facts,type_comments,source,failures}.rs`;
+`src/analysis/python_parity/{ruff_byte_type_comment_batch,ruff_byte_attached_ignore_batch}.rs`.
+
 #### F3d5 standalone type-ignore leading SP/TAB prefix
+
+**Historical D5, now committed at `590faab` (`f3 d5`).** Following receipts,
+HEAD/cache/authorization statements describe D5 only, not current D6 validation.
+Preserve all old receipts, hashes and WORKTREE inputs without rebasing.
 
 ##### Overview
 

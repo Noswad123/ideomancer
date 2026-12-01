@@ -1,4 +1,4 @@
-//! F3d3 closed attached-assignment TYPE_IGNORE original-byte failure oracle.
+//! F3d6 closed attached-assignment TYPE_IGNORE original-byte failure oracle.
 //!
 //! CPython v3.12.11 _PyPegen_fill_token buffers and filters TYPE_IGNORE. An
 //! attached nonblank-line tag excludes the newline (a standalone D2 tag may
@@ -7,12 +7,18 @@
 //! tag through _PyPegen_new_type_comment, before TypeIgnore/Module construction.
 //! Assign may already exist, but UnicodeDecodeError has no lineno: helper line
 //! zero and no visitor callback are the observable contract.
+//! An optional single '+'/'-' follows factor's UAdd/USub grammar over the same
+//! decimal atom. The ordinary RHS is an AST UnaryOp, not a signed numeric value;
+//! it introduces no type-comment decode action before buffered-ignore decoding
+//! in make_module. D1 actual TYPE_COMMENT decoding needs its own distinct proof.
 //!
 //! The separate D3 authority requires OriginalBytes and exact recorded
-//! Name Equal Int Comment Newline tokens (EOF omitted; synthetic NL allowed).
+//! Name Equal [Plus|Minus] Int Comment Newline tokens: unsigned five or signed
+//! six (EOF omitted; synthetic NL allowed).
 //! Raw coverage is one unindented physical line: ASCII identifier at byte zero,
-//! 1..=64 decimal digits (leading zero only for all-zero values), SP/TAB gaps,
-//! and EOF/LF/CR/CRLF. No BOM/NUL/joins/other statements or operators qualify.
+//! an optional one-byte sign, 1..=64 decimal digits (leading zero only for all-zero
+//! values), SP/TAB gaps including sign-to-integer, and EOF/LF/CR/CRLF.
+//! No BOM/NUL/joins/other statements or additional operators qualify.
 //! Shared raw classification must say IGNORE, with first tag byte ASCII and
 //! non-alphanumeric, including underscore; strict UTF-8 must fail. Closing ]
 //! is unnecessary. Unlike D2, tag ':'/'=' and coding declarations are allowed:
@@ -76,6 +82,53 @@ fn certified() -> Vec<Source> {
         }
     }
     assert_eq!(cases.len(), 84);
+    for (sign_index, sign) in ["+", "-"].into_iter().enumerate() {
+        for (bad_index, bad) in [
+            b"\x80".as_slice(),
+            b"\xff",
+            b"\xc2",
+            b"\xc0\xaf",
+            b"\xed\xa0\x80",
+            b"\xf4\x90\x80\x80",
+            b"\xe2(\xa1",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (tail_index, newline) in [b"".as_slice(), b"\n", b"\r", b"\r\n"]
+                .into_iter()
+                .enumerate()
+            {
+                let target = [
+                    "signed0",
+                    "match",
+                    "case",
+                    "type",
+                    "__debug__",
+                    "coding",
+                    "_signed0",
+                ][(sign_index + bad_index + tail_index) % 7];
+                let digits = match (bad_index + tail_index) % 4 {
+                    0 => "1".to_owned(),
+                    1 => "1234567".to_owned(),
+                    2 => "0".repeat(64),
+                    _ => "1".repeat(64),
+                };
+                let (before_sign, after_sign, before_comment, tag) =
+                    match (bad_index + tail_index) % 4 {
+                        0 => ("", "", " ", "#type:ignore[unit "),
+                        1 => (" ", "\t", "\t", "#\ttype:\tignore_coding: latin-1 "),
+                        2 => ("\t", " \t", " ", "# type: ignore:coding=ascii "),
+                        _ => (" \t", " ", "\t ", "# type: ignore=coding: latin-1 "),
+                    };
+                let prefix = format!(
+                    "{target}={before_sign}{sign}{after_sign}{digits}{before_comment}{tag}"
+                );
+                cases.push(source([prefix.as_bytes(), bad, newline].concat()));
+            }
+        }
+    }
+    assert_eq!(cases.len(), 140);
     cases
 }
 
@@ -138,11 +191,38 @@ fn positives() -> Vec<Source> {
         source(b"# type: ignore[coding=latin-1 \xff]\r\ncall()\r\n"),
     ]);
     assert_eq!(cases.len(), 18);
+    for (sign_index, sign) in ["+", "-"].into_iter().enumerate() {
+        for (tail_index, newline) in [b"".as_slice(), b"\n", b"\r", b"\r\n"]
+            .into_iter()
+            .enumerate()
+        {
+            for (variant, comment) in [
+                b"# type: ignore[\xce\xbb]".as_slice(),
+                b"# type: int",
+                b"# ordinary \xff",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let digits = match tail_index {
+                    0 => "1".to_owned(),
+                    1 => "1234567".to_owned(),
+                    2 => "0".repeat(64),
+                    _ => "1".repeat(64),
+                };
+                let gap = ["", " ", "\t"][variant];
+                let prefix =
+                    format!("signed_{sign_index}_{tail_index}_{variant}\t= {sign}{gap}{digits}\t");
+                cases.push(source([prefix.as_bytes(), comment, newline].concat()));
+            }
+        }
+    }
+    assert_eq!(cases.len(), 42);
     cases
 }
 
 #[test]
-#[ignore = "requires explicitly selected trusted exact CPython 3.12.11 / Unicode 15; F3d3 production helper byte certificates"]
+#[ignore = "requires explicitly selected trusted exact CPython 3.12.11 / Unicode 15; F3d6 production helper byte certificates"]
 fn trusted_helper_byte_attached_ignore_certificates_and_domain_controls_are_exact() {
     use super::super::byte_type_ignore_failure::MALFORMED_ATTACHED_ASSIGNMENT_IGNORE;
 
@@ -205,7 +285,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         .enumerate()
         .map(|(index, input)| {
             json!({
-                "certified": index < certified.len(),
+                "certified": index < certified.len() || index == certified.len() + 1,
                 "request": {"sources": [{
                     "path": input.path, "module": input.module, "hex": input.hex
                 }]}
@@ -228,7 +308,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
     .unwrap();
     let observed: Vec<Value> = serde_json::from_slice(&output).unwrap();
     assert_eq!(observed.len(), inputs.len());
-    let mut counts = [0; 2];
+    let mut counts = [0; 3];
     let mut outside_categories = Vec::new();
     for (index, (input, observed)) in inputs.iter().zip(observed).enumerate() {
         let captured = std::slice::from_ref(*input);
@@ -268,7 +348,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         assert!(trace.is_empty(), "no raw semantic replay case {index}");
         assert!(native.diagnostics.is_empty(), "no public parse_failure");
         assert_eq!(outcomes.len(), 1);
-        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-17");
+        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-18");
         let mut callbacks = 0;
         let mut callback_outcomes = Vec::new();
         let root = byte_facts::run_context(
@@ -299,8 +379,13 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
             }]),
             "actual production helper record case {index}"
         );
-        if index < certified.len() {
-            counts[0] += 1;
+        if index < certified.len() || index == certified.len() + 1 {
+            if index < certified.len() {
+                counts[0] += 1;
+            } else {
+                counts[1] += 1;
+                outside_categories.push((outside[1].0, "D3AttachedCertified"));
+            }
             for outcome in [&outcomes[0], &callback_outcomes[0]] {
                 let ByteOutcome::Parsed { stats, domain } = outcome else {
                     panic!("certified case {index} requires Parsed, not fallback: {outcome:?}");
@@ -310,6 +395,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
             }
             assert_eq!(root.files[0].syntax, RuffSyntax::AcceptedByRuff);
             assert_eq!(root.files[0].admission, Admission::InvalidSource);
+            assert_eq!(root.files[0].failure, Some(expected));
             assert_eq!(observed["classLine"], json!(["UnicodeDecodeError", 0]));
             assert_eq!(file.status, FactStatus::ParseFailure, "case {index}");
             assert_eq!(file.failure_line, Some(0));
@@ -321,7 +407,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
                 file.failure.unwrap().message()
             );
         } else {
-            counts[1] += 1;
+            counts[2] += 1;
             let why = outside[index - certified.len()].0;
             assert_ne!(file.status, FactStatus::AcceptedFacts, "outside {why}");
             assert_ne!(file.status, FactStatus::ResourceLimit, "outside {why}");
@@ -362,11 +448,12 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
             assert_ne!(file.reason, Some(MALFORMED_ATTACHED_ASSIGNMENT_IGNORE));
             assert_eq!(file.failure, None, "globally uncertified outside {why}");
             assert_eq!(root.files[0].failure, None, "outside {why}");
-            eprintln!("F3d3 outside/non-parity {why}: helper={class}@{line}; native={category}");
+            eprintln!("F3d6 outside/non-parity {why}: helper={class}@{line}; native={category}");
         }
     }
-    assert_eq!(counts, [84, 14]);
+    assert_eq!(counts, [140, 1, 13]);
     let mut expected_outside = ["ParsedUnsupported"; 14];
+    expected_outside[1] = "D3AttachedCertified";
     expected_outside[11] = "SyntaxRejected";
     expected_outside[13] = "NotParsedDecoder";
     assert!(
@@ -376,7 +463,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
             .eq(expected_outside),
         "freeze observed outside-control membership, not parity: {outside_categories:?}"
     );
-    eprintln!("F3d3 observed outside categories: {outside_categories:?}");
+    eprintln!("F3d6 observed outside categories: {outside_categories:?}");
     let positives = positives();
     for (index, input) in positives.iter().enumerate() {
         let mut outcomes = Vec::new();
@@ -399,9 +486,13 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         assert_eq!(native.files[0].sha256, crate::analysis::hash(&input.bytes));
         assert_eq!(
             native.files[0].type_ignores,
-            usize::from(index >= 16 || index % 4 < 2)
+            usize::from(if index < 18 {
+                index >= 16 || index % 4 < 2
+            } else {
+                (index - 18) % 3 == 0
+            })
         );
-        if index >= 16 || index % 4 == 1 {
+        if index < 18 && (index >= 16 || index % 4 == 1) {
             assert!(
                 !trace.is_empty(),
                 "positive {index} must exercise raw replay"
@@ -411,7 +502,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
     let positive_count = positives.len();
     assert_byte_oracle_sources(positives);
     eprintln!(
-        "F3d3: certified={}; outside/non-parity={}; accepted complete-facts/IDs/diagnostics/RAW-replay={positive_count}",
-        counts[0], counts[1]
+        "F3d6: matrix-certified={}; legacy same-authority certified={}; outside/uncertified non-parity={}; accepted complete-facts/IDs/diagnostics/RAW-replay={positive_count}",
+        counts[0], counts[1], counts[2]
     );
 }

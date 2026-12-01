@@ -18,7 +18,30 @@ manifest, provenance and their permission notice under
 
 ## API / Interfaces
 
-### Current F3d5 experimental source closure — bounded delivery PASS
+### Current F3d6 experimental source closure — bounded delivery PASS
+
+Root-only shared assignment-witness sign extension; independent D1/D3 proofs.
+[D6 ledger](python-analysis.md#f3d6-single-sign-assignment-comment-witness) records
+final bounded **implementation/delivery PASS**: 516 ordinary Ruff / all 200 explicit gates,
+26 API, lint/source/vendor; 364 normal / 591 byte positives and 532 matrices/cross-pins
+verified. No full-project library run. Fresh consumer **PASS**: 105 fresh-lock packages,
+one native TypeScript public-API test, five contained Ruff crates, ABI 0.1.5 and
+hash rechecks. Tested **SOURCE snapshot
+`073dc7c5e9cc0de0c00a694903bdc0ef6b64674308a043fa3b9662ca27d10301`**,
+**297 paths / 13,379,784 bytes**, is **not a Git commit or later receipt-prose
+attestation**. Exact owned-scratch/guarded-cleanup receipts are central: target
+absent, follow-up `already_clean`, no Cargo after cleanup, no owned artifacts retained.
+**Docs frozen for main's final read-only source/vendor/Git/helper checks, without
+rebuilding.** No inherited D5 delivery PASS. Git-observed HEAD `590faab` (`f3 d5`)
+contains complete D5; initially clean, D6 unstaged/uncommitted. Byte-facts-18;
+297 source paths and schema 13 unchanged, no patch 14, vendor/manifests/dependencies/
+notices unchanged. Production/helper/API/evidence/default/versions unchanged;
+no release, cutover or broader approval. Editor runs no commands or cleanup.
+
+### Historical F3d5 experimental source closure — bounded delivery PASS
+
+Now committed at `590faab`; following receipts/status describe D5 only, not D6.
+Preserve old snapshot hashes and WORKTREE inputs without rebasing.
 
 [D5 ledger](python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix):
 Final bounded implementation/delivery PASS: Ruff/API/oracles, lint/source/vendor and

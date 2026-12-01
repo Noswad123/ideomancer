@@ -1,4 +1,4 @@
-//! F3d1 original-byte certificates; finite controls, not general failure parity.
+//! F3d1/F3d6 original-byte certificates; finite controls, not general failure parity.
 #![cfg(unix)]
 
 use super::ruff_facts_batch::{assert_byte_oracle_sources, source};
@@ -43,6 +43,40 @@ fn certified() -> Vec<Source> {
         }
     }
     assert_eq!(cases.len(), 84);
+    for sign in ["+", "-"] {
+        for bad in [
+            b"\x80".as_slice(),
+            b"\xff",
+            b"\xc2",
+            b"\xc0\xaf",
+            b"\xed\xa0\x80",
+            b"\xf4\x90\x80\x80",
+            b"\xe2(\xa1",
+        ] {
+            for newline in [b"".as_slice(), b"\n", b"\r", b"\r\n"] {
+                let case_index = cases.len() - 84;
+                let name = [
+                    "match",
+                    "__debug__",
+                    "coding",
+                    "case",
+                    "type",
+                    "signed_Name09",
+                ][case_index % 6];
+                let digits = match case_index % 3 {
+                    0 => "0",
+                    1 => "7",
+                    _ => "1234567890123456789012345678901234567890123456789012345678901234",
+                };
+                let gap = ["", " ", "\t", " \t"][case_index % 4];
+                let marker = ["#type:", " #\ttype:\tValue # coding: latin-1 "][case_index % 2];
+                let prefix = format!("{name}={sign}{gap}{digits}{marker}");
+                // Never duplicate the retained outside-local 5 legacy control.
+                cases.push(source([prefix.as_bytes(), bad, newline].concat()));
+            }
+        }
+    }
+    assert_eq!(cases.len(), 140);
     cases
 }
 
@@ -118,11 +152,32 @@ fn positives() -> Vec<Source> {
         source(b"# coding: cp1252\r\nx=1 # type: \x80\r\n"),
     ]);
     assert_eq!(cases.len(), 18);
+    for (sign_index, sign) in ["+", "-"].into_iter().enumerate() {
+        for (tail_index, newline) in [b"".as_slice(), b"\n", b"\r", b"\r\n"]
+            .into_iter()
+            .enumerate()
+        {
+            for (kind_index, comment) in [
+                b"# type: Value".as_slice(),
+                b"# type: ignore[valid]",
+                b"# ordinary \xff",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let case_index = sign_index * 12 + tail_index * 3 + kind_index;
+                let gap = ["", " ", "\t", " \t"][case_index % 4];
+                let prefix = format!("signed_positive_{case_index}={sign}{gap}7 ");
+                cases.push(source([prefix.as_bytes(), comment, newline].concat()));
+            }
+        }
+    }
+    assert_eq!(cases.len(), 42);
     cases
 }
 
 #[test]
-#[ignore = "requires explicitly selected trusted exact CPython 3.12.11 / Unicode 15; F3d1 production helper byte certificates"]
+#[ignore = "requires explicitly selected trusted exact CPython 3.12.11 / Unicode 15; F3d1/F3d6 production helper byte certificates"]
 fn trusted_helper_byte_type_comment_certificates_and_domain_controls_are_exact() {
     let certified = certified();
     let outside = outside();
@@ -170,9 +225,18 @@ sys.stdin = original_stdin
 json.dump(outputs, sys.stdout, ensure_ascii=True)
 "#
     );
-    // Static expectations cover D1 and the one historical known-D3 control.
+    // Static expectations cover the D1 matrix, promoted legacy D1 local 5 and
+    // the separate historical known-D3 local 7 control, not observed exceptions.
+    // Python.gram uses factor -> '+' factor / '-' factor with UAdd / USub,
+    // not the pattern-only signed_number rule. The 64-digit operand bound is
+    // lexical, not a machine-integer bound. One optional sign adds one token
+    // to the old five-token assignment shape; only SP/TAB may precede its operand.
+    // The shared premise still requires one physical OriginalBytes line, no
+    // NUL/BOM or extra tokens, and the existing 1..=64 decimal operand digits.
     // CPython v3.12.11 Parser/action_helpers.c _PyPegen_new_type_comment uses
     // strict PyUnicode_DecodeUTF8; the helper maps its UnicodeDecodeError to line 0.
+    // The RHS factor action finishes before this strict D1 decode; Assign is not
+    // constructed before the decode. D3 retains its own separate ignore proof.
     let expected = failures::Failure {
         exception: failures::Exception::UnicodeDecodeError,
         line: 0,
@@ -186,7 +250,10 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         .enumerate()
         .map(|(index, input)| {
             json!({
-                "expectedClassLine": if index < certified.len() || index == certified.len() + 7 {
+                "expectedClassLine": if index < certified.len()
+                    || index == certified.len() + 5
+                    || index == certified.len() + 7
+                {
                     json!(["UnicodeDecodeError", 0])
                 } else {
                     Value::Null
@@ -213,8 +280,9 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
     .unwrap();
     let observed: Vec<Value> = serde_json::from_slice(&output).unwrap();
     assert_eq!(observed.len(), inputs.len());
-    let mut counts = [0; 3];
+    let mut counts = [0; 4];
     let mut outside_rejected = Vec::new();
+    let mut legacy_d1_outside = Vec::new();
     let mut known_d3_outside = Vec::new();
     for (index, (input, observed)) in inputs.iter().zip(observed).enumerate() {
         let captured = std::slice::from_ref(*input);
@@ -245,7 +313,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         assert!(trace.is_empty(), "no raw semantic replay case {index}");
         assert!(native.diagnostics.is_empty(), "no public parse_failure");
         assert_eq!(outcomes.len(), 1);
-        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-17");
+        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-18");
         let mut callbacks = 0;
         let mut callback_outcomes = Vec::new();
         let root = byte_facts::run_context(
@@ -267,6 +335,10 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         assert_eq!(root.files[0].sha256, file.sha256);
         assert_eq!(root.files[0].failure_reason, file.reason);
         let known_d3 = index == certified.len() + 7;
+        let legacy_d1 = index == certified.len() + 5;
+        if legacy_d1 {
+            legacy_d1_outside.push(index - certified.len());
+        }
         if known_d3 {
             // D1 must decline this exact historical input even though D3 certifies it.
             let mut parser_check = || false;
@@ -289,8 +361,14 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
             );
             known_d3_outside.push(index - certified.len());
         }
-        if index < certified.len() || known_d3 {
-            counts[if known_d3 { 2 } else { 0 }] += 1;
+        if index < certified.len() || legacy_d1 || known_d3 {
+            counts[if known_d3 {
+                2
+            } else if legacy_d1 {
+                3
+            } else {
+                0
+            }] += 1;
             let ByteOutcome::Parsed { stats, domain } = &outcomes[0] else {
                 panic!("certified case {index} requires Parsed: {:?}", outcomes[0]);
             };
@@ -386,19 +464,20 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
             );
         }
     }
-    assert_eq!(counts, [84, 13, 1]);
+    assert_eq!(counts, [140, 12, 1, 1]);
+    assert_eq!(legacy_d1_outside, [5]);
     assert_eq!(known_d3_outside, [7]);
     assert_eq!(
         outside_rejected,
         [(12, "competing literal failure remains a generic guard")],
         "freeze observed outside-control parser membership, not parity"
     );
-    eprintln!("F3d1 outside syntax rejections (outside-local zero-based indices/labels, not parity matches): {outside_rejected:?}");
+    eprintln!("F3d1/F3d6 outside syntax rejections (outside-local zero-based indices/labels, not parity matches): {outside_rejected:?}");
     let positives = positives();
     let positive_count = positives.len();
     assert_byte_oracle_sources(positives);
     eprintln!(
-        "F3d1: certified={}; historical outside=14 (globally uncertified={}: 12 ParsedUnsupported + 1 SyntaxRejected; known-other-family D3={} at [7], not an extra D1 or unique D3 matrix case); accepted complete-facts/IDs/diagnostics/RAW-replay={positive_count}",
-        counts[0], counts[1], counts[2]
+        "F3d1/F3d6: certified matrix={}; historical outside=14 (promoted legacy D1={} at [5]; known-other-family D3={} at [7]; globally uncertified={}: 11 ParsedUnsupported + 1 SyntaxRejected; neither cross-control is an extra matrix case); accepted complete-facts/IDs/diagnostics/RAW-replay={positive_count}",
+        counts[0], counts[3], counts[2], counts[1]
     );
 }

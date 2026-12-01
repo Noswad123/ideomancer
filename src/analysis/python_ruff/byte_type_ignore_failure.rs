@@ -203,9 +203,10 @@ pub(super) fn inspect_attached_assignment(
         return Ok(None);
     }
     // The classifier proves an ASCII prefix through 'ignore', confining any
-    // malformed UTF-8 to the complete tag. Code at byte zero makes this line
+    // malformed UTF-8 to the complete tag. The name at byte zero makes this line
     // cookie-ineligible: CPython get_coding_spec returns before the comment.
-    // Unlike standalone inspect, ':' and '=' in the tag therefore need no ban.
+    // Unlike standalone D2 inspect, ':' and '=' in the tag need no ban; D2's
+    // delimiter ban is unchanged.
     for _ in tag.chunks(256) {
         tick(check)?;
     }
@@ -213,12 +214,17 @@ pub(super) fn inspect_attached_assignment(
     if std::str::from_utf8(tag).is_ok() {
         return Ok(None);
     }
-    // _PyPegen_fill_token buffers/skips TYPE_IGNORE. The parser-facing stream is
-    // Name Equal NUMBER NEWLINE ENDMARKER, yielding an ordinary Assign without a
-    // type comment. On this nonblank line the buffered tag excludes the newline.
-    // _PyPegen_make_module strictly decodes it before TypeIgnore/Module creation;
-    // non-SyntaxError PyErr survives the second-pass gate. No visitor runs, and
-    // the helper reports absent lineno as zero, retaining its module baseline.
+    // CPython v3.12.11 _PyPegen_fill_token buffers/skips TYPE_IGNORE. The remaining
+    // Name Equal [Plus|Minus] NUMBER NEWLINE ENDMARKER parses an ordinary Assign
+    // without a type comment. Grammar/python.gram uses expression factor '+'
+    // factor -> UAdd / '-' factor -> USub, not the pattern rule signed_number.
+    // The unsigned NUMBER builds a Constant with <=64 decimal digits, below the
+    // 640-digit conversion threshold; a sign builds an AST UnaryOp, not a computed
+    // signed value. This Assign reaches ENDMARKER; _PyPegen_make_module strictly
+    // decodes the buffered tag before TypeIgnore/Module creation. On this nonblank
+    // line the tag excludes the newline. The non-SyntaxError PyErr survives the
+    // second-pass gate. UDE has no lineno: the helper reports zero, retains only
+    // its module baseline and runs no visitor.
     let proof = Proof {
         _owner: witness.owner(),
     };

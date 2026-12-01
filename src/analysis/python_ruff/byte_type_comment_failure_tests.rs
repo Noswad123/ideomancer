@@ -62,6 +62,37 @@ fn assert_baselines(report: &CandidateReport<'_>, trace: &[Observation]) {
 }
 
 fn assert_certificate(bytes: &[u8]) {
+    use super::super::byte_type_comment_failure::{inspect, SimpleAssignmentComment};
+
+    let mut parser_check = || false;
+    let owner = ruff_python_parser::byte::parse_module_checked(
+        bytes,
+        options(),
+        ruff_python_parser::byte::ByteParseLimits::default(),
+        &mut parser_check,
+    )
+    .unwrap();
+    assert!(std::ptr::eq(owner.original_bytes(), bytes));
+    let mut charges = Vec::new();
+    assert!(inspect(
+        &owner,
+        OriginalBytes,
+        &mut |charge| {
+            charges.push(charge);
+            Ok(())
+        },
+        &mut || false,
+    )
+    .unwrap()
+    .is_some());
+    assert_eq!(
+        charges,
+        [
+            bytes.len() + std::mem::size_of::<SimpleAssignmentComment<'_, '_, '_>>(),
+            std::mem::size_of::<&ruff_python_parser::byte::AcceptedByteModule<'_, '_>>(),
+        ]
+    );
+    assert_eq!(owner.stats().parse_invocations, 1);
     let sources = [source(bytes)];
     let (report, outcomes, trace) = bytes_with_trace(&sources);
     let file = &report.files[0];
@@ -85,6 +116,22 @@ fn assert_certificate(bytes: &[u8]) {
     assert_eq!(file.type_ignores, 0);
     parsed_once(&outcomes[0], OriginalBytes);
     assert_baselines(&report, &trace);
+    let mut outcomes = Vec::new();
+    let root = byte_facts::run_context(
+        &sources,
+        Limits::default(),
+        &mut Cancellation {
+            expired: false,
+            check: |_| false,
+        },
+        &mut |_, _, _, _, _| panic!("certificate reached AST consumer"),
+        &mut outcomes,
+    )
+    .unwrap();
+    assert_eq!(root.files[0].admission, Admission::InvalidSource);
+    assert_eq!(root.files[0].failure, file.failure);
+    assert_eq!(root.files[0].failure_reason, file.reason);
+    parsed_once(&outcomes[0], OriginalBytes);
 }
 
 fn assert_uncertified(bytes: &[u8]) {
@@ -234,14 +281,14 @@ fn f3d1_one_through_sixty_four_decimal_digits_and_all_zero_forms() {
 
 #[test]
 fn f3d1_integer_bounds_and_non_decimal_spellings_do_not_expand_domain() {
+    assert_certificate(b"x=+1 # type: \xff");
+    assert_certificate(b"x=-1 # type: \xff");
     for literal in [
         "1".repeat(65),
         "0".repeat(65),
         "01".into(),
         "0001".into(),
         "1_0".into(),
-        "+1".into(),
-        "-1".into(),
         "0x1".into(),
         "0o1".into(),
         "0b1".into(),
@@ -607,7 +654,7 @@ fn f3d1_report_redacts_payload_and_preserves_text_lane_policy() {
 
 #[test]
 fn f3d1_each_compatibility_tick_and_finalization_latch_cancellation() {
-    let mut negative = b"x=1 # type: ".to_vec();
+    let mut negative = b"x=-\t1 # type: ".to_vec();
     negative.extend_from_slice(&[b'T'; 600]);
     negative.push(0xff);
     let mut sources = [
@@ -687,7 +734,8 @@ fn f3d1_compatibility_budget_failures_cannot_publish_a_certificate() {
     use super::super::byte_type_comment_failure::inspect;
     use ruff_python_parser::byte::{parse_module_checked, ByteParseLimits};
 
-    let bytes = b"x=1 # type: \xff";
+    let bytes = [b"x=+\t1 # type: ".as_slice(), &[b'T'; 600], b"\xff"].concat();
+    let bytes = bytes.as_slice();
     let mut parser_check = || false;
     let owner = parse_module_checked(
         bytes,
@@ -843,4 +891,286 @@ fn f3d1_negative_certificate_source_reservation_is_not_refunded() {
     assert_eq!(report.files[1].admission, Admission::ResourceLimit);
     assert_eq!(report.files[1].syntax, RuffSyntax::NotParsed);
     assert_eq!(report.files[1].failure, None);
+}
+
+#[test]
+fn f3d6_signed_type_comments_cross_names_gaps_digits_and_physical_tails() {
+    for name in [
+        "x",
+        "_",
+        "_a9",
+        "A_Z09",
+        "match",
+        "case",
+        "type",
+        "__debug__",
+        "coding",
+    ] {
+        for sign in [b"+".as_slice(), b"-"] {
+            for gap in [b"".as_slice(), b" ", b"\t", b" \t "] {
+                for tail in [b"".as_slice(), b"\n", b"\r", b"\r\n"] {
+                    assert_certificate(
+                        &[
+                            name.as_bytes(),
+                            gap,
+                            b"=",
+                            gap,
+                            sign,
+                            gap,
+                            b"1",
+                            gap,
+                            b"#type:\xff",
+                            tail,
+                        ]
+                        .concat(),
+                    );
+                }
+            }
+        }
+    }
+    for sign in [b"+".as_slice(), b"-"] {
+        for length in [1, 2, 63, 64] {
+            for digit in ["0", "1", "9"] {
+                for tail in [b"".as_slice(), b"\n", b"\r", b"\r\n"] {
+                    assert_certificate(
+                        &[
+                            b"x=".as_slice(),
+                            sign,
+                            digit.repeat(length).as_bytes(),
+                            b"#type:\xff",
+                            tail,
+                        ]
+                        .concat(),
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn f3d6_signed_type_comments_have_exact_six_token_ranges() {
+    for (sign, kind) in [(b"+".as_slice(), TokenKind::Plus), (b"-", TokenKind::Minus)] {
+        let line = [b"x \t=\t ".as_slice(), sign, b" \t12 \t#type:\xff"].concat();
+        for tail in [b"".as_slice(), b"\n", b"\r", b"\r\n"] {
+            let bytes = [line.as_slice(), tail].concat();
+            let mut check = || false;
+            let owner = ruff_python_parser::byte::parse_module_checked(
+                &bytes,
+                options(),
+                ruff_python_parser::byte::ByteParseLimits::default(),
+                &mut check,
+            )
+            .unwrap();
+            assert_eq!(owner.tokens().len(), 6);
+            for (token, (kind, start, end)) in owner.tokens().iter().zip([
+                (TokenKind::Name, 0, 1),
+                (TokenKind::Equal, 3, 4),
+                (kind, 6, 7),
+                (TokenKind::Int, 9, 11),
+                (TokenKind::Comment, 13, line.len()),
+                (TokenKind::Newline, line.len(), bytes.len()),
+            ]) {
+                assert_eq!(token.kind(), kind);
+                assert_eq!(token.start().to_usize(), start);
+                assert_eq!(token.end().to_usize(), end);
+            }
+            assert_eq!(owner.stats().parse_invocations, 1);
+            assert_certificate(&bytes);
+        }
+    }
+}
+
+#[test]
+fn f3d6_signed_type_comment_witness_is_structural_and_zero_copy() {
+    use super::super::byte_type_comment_failure::{
+        prove_simple_assignment_comment, SimpleAssignmentComment,
+    };
+
+    for sign in [b"+".as_slice(), b"-"] {
+        for comment in [
+            b"# ordinary".as_slice(),
+            b"# ordinary\xff",
+            b"#type:T",
+            b"#type:\xff",
+            b"#type:ignore[ok]",
+            b"#type:ignore[\xff]",
+        ] {
+            let bytes = [b"x=".as_slice(), sign, b"\t1", comment, b"\r\n"].concat();
+            let mut check = || false;
+            let owner = ruff_python_parser::byte::parse_module_checked(
+                &bytes,
+                options(),
+                ruff_python_parser::byte::ByteParseLimits::default(),
+                &mut check,
+            )
+            .unwrap();
+            let mut charges = Vec::new();
+            let witness = prove_simple_assignment_comment(
+                &owner,
+                OriginalBytes,
+                &mut |charge| {
+                    charges.push(charge);
+                    Ok(())
+                },
+                &mut || false,
+            )
+            .unwrap()
+            .unwrap();
+            assert!(std::ptr::eq(witness.owner(), &owner));
+            assert!(std::ptr::eq(
+                witness.owner().original_bytes(),
+                bytes.as_slice()
+            ));
+            assert_eq!(witness.comment_range(), owner.tokens()[4].range());
+            assert_eq!(witness.comment_range().start().to_usize(), 5);
+            assert_eq!(witness.comment_range().end().to_usize(), 5 + comment.len());
+            assert_eq!(
+                charges,
+                [bytes.len() + std::mem::size_of::<SimpleAssignmentComment<'_, '_, '_>>()]
+            );
+            assert!(prove_simple_assignment_comment(
+                &owner,
+                DecodedUtf8,
+                &mut |_| panic!("foreign domain charged"),
+                &mut || false,
+            )
+            .unwrap()
+            .is_none());
+            assert_eq!(owner.stats().parse_invocations, 1);
+            if comment.starts_with(b"# ordinary") {
+                let sources = [source(&bytes)];
+                let (report, outcomes, trace) = bytes_with_trace(&sources);
+                assert_eq!(report.files[0].status, FactStatus::AcceptedFacts);
+                assert_eq!(report.files[0].failure, None);
+                assert_eq!(report.files[0].type_ignores, 0);
+                assert_eq!(
+                    report.files[0].sha256,
+                    format!("{:x}", Sha256::digest(&bytes))
+                );
+                assert!(report.facts.iter().any(|fact| {
+                    fact.kind == "binding_invalidation" && fact.value == r#"{"target":"x"}"#
+                }));
+                assert!(!trace.is_empty());
+                parsed_once(&outcomes[0], OriginalBytes);
+            }
+        }
+    }
+}
+
+#[test]
+fn f3d6_signed_actual_type_authority_does_not_merge_with_ignore() {
+    for sign in [b"+".as_slice(), b"-"] {
+        for payload in [b"ignore\xff".as_slice(), b"ignoreA\xff", b"\x0cT\xff"] {
+            let bytes = [b"x=".as_slice(), sign, b"1#type:", payload].concat();
+            assert_certificate(&bytes);
+            let mut check = || false;
+            let owner = ruff_python_parser::byte::parse_module_checked(
+                &bytes,
+                options(),
+                ruff_python_parser::byte::ByteParseLimits::default(),
+                &mut check,
+            )
+            .unwrap();
+            assert_eq!(
+                super::super::byte_type_ignore_failure::inspect_attached_assignment(
+                    &owner,
+                    OriginalBytes,
+                    &mut |_| Ok(()),
+                    &mut || false,
+                )
+                .unwrap(),
+                None
+            );
+        }
+        assert_text_control(
+            &[b"x=".as_slice(), sign, b"1#type:T"].concat(),
+            OriginalBytes,
+        );
+    }
+}
+
+#[test]
+fn f3d6_signed_type_comment_operand_neighbors_stay_uncertified() {
+    for sign in ["+", "-"] {
+        assert_uncertified(&[b"x=(".as_slice(), sign.as_bytes(), b"1)#type:\xff"].concat());
+        for operand in [
+            "0".repeat(65),
+            "1".repeat(65),
+            "9".repeat(65),
+            "01".into(),
+            "0001".into(),
+            "1_0".into(),
+            "0x1".into(),
+            "0o1".into(),
+            "0b1".into(),
+            "1.0".into(),
+            "1e0".into(),
+            "1j".into(),
+            "+1".into(),
+            "-1".into(),
+            "(1)".into(),
+            "1**2".into(),
+            "1+2".into(),
+        ] {
+            assert_uncertified(
+                &[
+                    b"x=".as_slice(),
+                    sign.as_bytes(),
+                    operand.as_bytes(),
+                    b"#type:\xff",
+                ]
+                .concat(),
+            );
+        }
+    }
+}
+
+#[test]
+fn f3d6_signed_type_comment_raw_coverage_and_sign_gaps_stay_strict() {
+    for sign in [b"+".as_slice(), b"-"] {
+        for gap in [b"\x0c".as_slice(), b"\xc2\xa0", b"\0", b"\n", b"\\\n"] {
+            for bytes in [
+                [b"x=".as_slice(), gap, sign, b"1#type:\xff"].concat(),
+                [b"x=".as_slice(), sign, gap, b"1#type:\xff"].concat(),
+                [b"x=".as_slice(), sign, b"1", gap, b"#type:\xff"].concat(),
+                [b"x".as_slice(), gap, b"=", sign, b"1#type:\xff"].concat(),
+            ] {
+                assert_uncertified(&bytes);
+            }
+        }
+        for prefix in [
+            b" ".as_slice(),
+            b"\t",
+            b"\x0c",
+            b"\xef\xbb\xbf",
+            b"\0",
+            b"\n",
+            b"# ordinary\n",
+        ] {
+            assert_uncertified(&[prefix, b"x=", sign, b"1#type:\xff"].concat());
+        }
+        for tail in [
+            b"\0".as_slice(),
+            b"\n\n",
+            b"\r\r",
+            b"\r\n\n",
+            b"\n ",
+            b"\r\n\t",
+            b"\nafter()",
+            b"\n# ordinary",
+        ] {
+            assert_uncertified(&[b"x=".as_slice(), sign, b"1#type:\xff", tail].concat());
+        }
+        for name in [
+            b"True".as_slice(),
+            b"if",
+            b"9x",
+            b"\xc3\xa9",
+            b"x.y",
+            b"x[0]",
+        ] {
+            assert_uncertified(&[name, b"=", sign, b"1#type:\xff"].concat());
+        }
+    }
 }

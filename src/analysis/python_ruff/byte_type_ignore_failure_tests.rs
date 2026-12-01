@@ -120,7 +120,7 @@ fn f3d2_minimal_standalone_ignore_certifies_without_semantic_callback() {
     let (candidate, _, _) = bytes_with_trace(&sources);
     assert_eq!(
         candidate.identity.policy,
-        "python-ruff-private-byte-facts-17"
+        "python-ruff-private-byte-facts-18"
     );
     let mut outcomes = Vec::new();
     let report = byte_facts::run_context(

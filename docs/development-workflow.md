@@ -74,7 +74,25 @@ Never use `cargo fmt --all`, which recursively touches local path dependencies.
 Scope Clippy to product code with `--all-targets --no-deps -- -D warnings`.
 The preserved Ruff sources are verified by hash and patch provenance instead of
 product formatting/Clippy policy; upstream compiler warnings remain visible.
-Current **F3d5** is root-only standalone SP/TAB-prefix coverage; byte-facts-17.
+Current **F3d6** is the root-only single-sign shared assignment witness;
+[D6 ledger](python-analysis.md#f3d6-single-sign-assignment-comment-witness) owns
+independent D1/D3 proof/accounting and final bounded **implementation/delivery PASS** receipts:
+**516 Ruff ordinary PASS / 32 ignored**, **26 API**, all **200 explicit gates**,
+first formatting/Clippy and source/vendor PASS. **364 normal / 591 byte positives**
+and **532 matrices/cross-pins PASS**; known limits are not all parity.
+**548 unique Ruff tests** across commands, not the full-project **1,110** library
+suite, which was not run. Unchanged historical 501 script / 249 vendor-script
+tests not rerun. Fresh consumer/guarded cleanup **PASS** with snapshot limits
+centrally; target absent, follow-up `already_clean`, no Cargo after cleanup; no
+owned artifacts retained or historical consumer/cache PASS inherited. **Docs frozen
+for main's final read-only source/vendor/Git/helper checks, without rebuilding.**
+Git-observed HEAD `590faab` (`f3 d5`) contains complete D5;
+initially clean, D6 unstaged/uncommitted. Byte-facts-18; 297 paths/schema 13 unchanged,
+no patch 14. This docs-only editor runs no commands, gates, cleanup or Git writes.
+
+**Historical D5, now committed at `590faab`:** following receipts/status are D5
+only, not D6; preserve old hashes and WORKTREE inputs.
+At **F3d5**, root-only standalone SP/TAB-prefix coverage; byte-facts-17.
 [D5 ledger](python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix):
 Final bounded implementation/delivery PASS: 504 ordinary Ruff / all 200 explicit gates,
 26 API, lint/source/vendor. Full-project library suite not run; unchanged 501 script /

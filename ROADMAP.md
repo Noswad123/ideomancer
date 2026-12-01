@@ -23,7 +23,7 @@ or that a whole application is understood. There are no promised dates.
 | I2 | Read-only facts and validated class-model augmentation | Synthetic integration and a bounded real-source explicit-configuration slice accepted | Preserve immutability, identity checks and provenance; broader framework/runtime interpretation remains separate |
 | I3 | Harden and release the consumable engine | **Next: release and history review** | An approved immutable release works as an upstream or mirrored dependency |
 | P0 | Shared parser backend and native JS/TS Tree-sitter migration | Scoped source/facts, rendered-diagram usefulness and external explicit-configuration boundary accepted; release gates separate | Preserve fact/proof/output contracts; no Node discovery prerequisite; package/consumer checks and supported-platform release validation |
-| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed**; F3d5 bounded implementation/delivery PASS; production helper retained | [F3d5 ledger](docs/python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix): 364 normal / 543 byte positives, 420 matrix negatives, all 200 explicit gates and fresh consumer/guarded cleanup PASS with snapshot limits. Full F3/G4, version policy and G5/G6/cutover remain open. |
+| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed**; F3d6 final bounded implementation/delivery PASS; production helper retained | [F3d6 ledger](docs/python-analysis.md#f3d6-single-sign-assignment-comment-witness): 364 normal / 591 byte positives, 532 matrix cases, 516 ordinary Ruff / 200 explicit gates, API/lint/source/vendor and fresh consumer/guarded cleanup PASS with snapshot limits. Target absent, already_clean, no Cargo after cleanup. Full F3/G4, version policy and G5/G6/cutover remain open. |
 | P2 | Rust Tree-sitter backend and language facts | Next parser milestone; Rust analysis not implemented | Model Rust structs, enums, traits, impls, functions and modules honestly; no build scripts or macro execution |
 | I4 | Broader language/model capabilities | Later | Independent use cases justify each extension without weakening the boundary |
 
@@ -38,7 +38,22 @@ Node/Chromium tooling independently of JS/TS discovery.
 
 ### Parser Acceptance
 
-**Current F3d5:** only the existing standalone ignore inspector's SP/TAB prefix.
+**Current F3d6:** one optional sign in the shared structural assignment witness;
+independent D1/D3 proofs, no general expressions or numeric-value computation.
+[D6 ledger](docs/python-analysis.md#f3d6-single-sign-assignment-comment-witness):
+final bounded **implementation/delivery PASS**: **516 ordinary Ruff / 32 ignored**, 26 API,
+all 200 explicit gates, lint/source/vendor; 364 normal / 591 byte positives and
+532 matrices/cross-pins verified. Not all parity or a full-project library run.
+Fresh consumer/guarded cleanup **PASS** with snapshot limits centrally; target
+absent, follow-up `already_clean`, no Cargo after cleanup. **Docs frozen for main's
+final read-only source/vendor/Git/helper checks, without rebuilding.**
+Byte-facts-18; schema 13 / 297 paths unchanged,
+no patch 14. Git-observed HEAD `590faab` (`f3 d5`) contains complete D5;
+initially clean, D6 unstaged/uncommitted. No broader/public/production approval.
+
+**Historical D5, now committed at `590faab`:** following receipts/status are D5
+only, not D6; preserve old hashes and WORKTREE inputs.
+**At F3d5:** only the existing standalone ignore inspector's SP/TAB prefix.
 [D5 ledger](docs/python-analysis.md#f3d5-standalone-type-ignore-leading-sptab-prefix):
 Final bounded implementation/delivery PASS: 504 ordinary Ruff / all 200 explicit
 gates, API/lint/source/vendor and fresh consumer/guarded cleanup with snapshot limits.
