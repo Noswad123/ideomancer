@@ -39,7 +39,93 @@ Git source; there is no separate fork/submodule or registry publication requirem
   admission or CPython compatibility. Registry dependency sources are not vendored
   here; preserve applicable notices for actual selected versions in binary bundles.
 
-### Current F3d6 provenance and license boundary
+### Current F3e initialization failure-policy batch closure
+
+The [finite contract](python-analysis.md#f3e-initialization-failure-policy-batch-closure)
+is frozen: **ALL FIVE EXIT ITEMS PASS; FINITE BATCH COMPLETE. STOP INITIALIZATION SUBSTAGES.**
+Library coverage **1,157 unique ordinary PASS across broad + focused**, not a single
+full green run: initial **1,156 PASS / 1 FAIL / 209 ignored**, test-only two-F3a-NUL
+expectation fix, affected module **21 PASS / 6 ignored**, runtime unchanged. Final
+**26 API/203 explicit/fmt/Clippy/source/vendor/pinned inventory/legacy oracles PASS**;
+proportional rerun and exact timings centrally. **Fresh consumer/guarded cleanup PASS**.
+Byte-facts-21 centralizes typed publication of six existing source certificate
+reasons; CPython 3.12.11 source references are proof, not copied runtime C.
+Vendor/parser/codec data/resolver/manifests/scripts/helper/limits and license terms
+remain unchanged: schema **13**, no patch **14**, source **301 PASS**, no new closure
+paths. Vendor **99 files / 67 Rust / 2,392,196 bytes PASS**, 65 pristine / 14 modified /
+51 unchanged upstream / 2 authored. Retain complete MIT/Ruff/RustPython/Unicode/PSF notices
+and historical hashes/WORKTREE inputs unchanged.
+
+Consumer: **105 fresh-lock packages**, one native TypeScript public-API test, five
+contained Ruff crates, ABI 0.1.5/source-hash recheck PASS. Exact SOURCE snapshot/
+limits centrally, not a Git commit or later receipt-prose attestation. Owned child/
+parent cleaned, none retained. Guarded cleanup **`cleaned`**, Cargo code 0;
+**1,491,353,600 estimated allocated bytes (~1.39 GiB)**, not exact APFS delta.
+Docs frozen for final **read-only source/vendor/Git/helper checks without rebuilding**;
+no historical delivery PASS or new 501 script / 249 vendor-script claim.
+Target **absent**, follow-up `already_clean` / Git diff check PASS; no Cargo after
+cleanup, no owned artifacts retained. Protected JS `.ideomancer/`, global caches/
+toolchains/other projects untouched. Inventory/scope frozen, no new features authorized. HEAD
+remains `d33a541` (`f3 d6`), dirty completed uncommitted D7 + E1 baseline, closure
+unstaged/uncommitted, not clean/committed. **Finite batch COMPLETE; stop initialization
+substages**. This is not full codec/initialization success, G4, public/default/
+production/version narrowing, cutover or binary/legal clearance. Editor runs no commands.
+
+### Historical completed uncommitted F3e1 provenance and license boundary
+
+Root-only private source-selection provenance and eager finite UTF-8 initialization
+proof pinned to CPython **3.12.11 bytes/ONLY_AST**, not copied runtime C. Private
+source API/pre-parser flow intentionally change; vendor/scripts/data/helper/
+manifests/limits and applicable license terms remain unchanged. Byte-facts-20;
+schema **13**, no patch **14**. Source checker **301 paths PASS (298 D7 + 3 E1
+test/oracle paths)**; existing runtime files are already fingerprinted.
+The [E1 ledger](python-analysis.md#f3e1-initialization-provenance-and-eager-utf8)
+owns main-reported final bounded **IMPLEMENTATION + DELIVERY PASS**, after final revised
+matrix/pins: 1,145 library PASS / 208 ignored ONCE, 26 API, all 202 explicit gates,
+fmt/final Clippy/source/vendor PASS. Vendor remains **99 files / 67 Rust sources /
+2,392,196 bytes**, 65 pristine / 14 modified / 51 unchanged upstream / 2 authored.
+Scoped E1 versus inherited D7 diff and pinned-CPython review found no P0–P3, ran no
+tests; no runtime C copied or new license terms. Initial/final Clippy both PASS;
+initial test-only corrections remain recorded, not a first-try-all-validation claim.
+**Fresh consumer/guarded cleanup PASS** with exact SOURCE snapshot limits centrally;
+the tested snapshot is not a Git commit or later receipt-prose attestation. Target
+absent, follow-up `already_clean`, no Cargo after cleanup, no owned artifacts retained.
+Protected JS `.ideomancer/` artifacts, global caches/toolchains/other projects
+untouched. **Docs frozen for main's final read-only source/vendor/Git/helper checks,
+without rebuilding.**
+All scratch owned runs removed. No fresh 501 script / 249
+vendor-script claim or inherited D7 delivery/cache PASS. Actual HEAD remains
+**`d33a541` (`f3 d6`)**, dirty completed uncommitted D7 baseline with E1 added
+unstaged/uncommitted, not a clean baseline or D7 commit. Retain complete MIT/Ruff/RustPython/Unicode/
+PSF notices and historical hashes/WORKTREE inputs. No legal/binary clearance,
+public/production promotion or cutover approval; this editor runs no commands.
+
+### Historical completed uncommitted F3d7 provenance and license boundary
+
+The following clean-tree/cache/receipt statements describe D7 only, not E1.
+Preserve its source/history/receipts without rebasing; D7 is not committed.
+
+Root-only separate comment-sequence TYPE_IGNORE certificate and pinned CPython
+3.12.11 source-comment proof; no copied runtime C. Byte-facts-19; vendor/parser/
+limits/source API/scripts/data/helper/manifests and notice terms unchanged.
+Only new source path is the sequence oracle: **298 (+1) PASS**;
+schema **13**, no patch 14. The
+[D7 ledger](python-analysis.md#f3d7-comment-sequence-type-ignore-certificate)
+records final bounded **IMPLEMENTATION + DELIVERY PASS**, including revised oracle/source and
+unchanged vendor checker **99 files / 67 Rust sources / 2,392,196 bytes** (65 pristine,
+14 modified / 51 unchanged upstream, two authored). Fresh consumer/guarded cleanup
+**PASS** with snapshot limits centrally; target absent, follow-up `already_clean`,
+no Cargo after cleanup, no owned artifacts retained. **Docs frozen for main's final
+read-only source/vendor/Git/helper checks, without rebuilding.**
+Git-observed HEAD `d33a541` (`f3 d6`) contains complete D6; initially clean, new D7
+unstaged/uncommitted. Preserve hashes/WORKTREE inputs and complete MIT/Ruff/
+RustPython/Unicode/PSF notices. No fresh script-suite PASS, inherited D6 delivery/
+cache PASS, legal/binary clearance or public/production/cutover approval.
+
+### Historical F3d6 provenance and license boundary
+
+Now committed at `d33a541` (`f3 d6`); following receipts/status are D6 only,
+not D7. Preserve old hashes and WORKTREE inputs without rebasing.
 
 Root-only shared structural-witness sign extension and independent D1/D3
 CPython 3.12.11 source-comment proofs; no copied runtime C. Byte-facts-18;

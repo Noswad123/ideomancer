@@ -29,6 +29,10 @@ mod byte_fact_tests;
 mod byte_codec_tests;
 
 #[cfg(test)]
+#[path = "byte_utf8_initialization_tests.rs"]
+mod byte_utf8_initialization_tests;
+
+#[cfg(test)]
 #[path = "byte_type_comment_failure_tests.rs"]
 mod byte_type_comment_failure_tests;
 
@@ -369,7 +373,7 @@ fn extract_lane<'a, F: FnMut(Checkpoint) -> bool>(
         diagnostics: Vec::new(),
     };
     if matches!(lane, FactLane::Bytes) {
-        report.identity.policy = "python-ruff-private-byte-facts-18";
+        report.identity.policy = "python-ruff-private-byte-facts-21";
         report.identity.sha256.clear();
         report.identity.sha256 = digest(
             &serde_json::to_vec(&report.identity).expect("fixed identity"),
@@ -1885,6 +1889,14 @@ mod ruff_byte_attached_ignore_batch;
 #[cfg(test)]
 #[path = "../python_parity/ruff_byte_pass_ignore_batch.rs"]
 mod ruff_byte_pass_ignore_batch;
+
+#[cfg(test)]
+#[path = "../python_parity/ruff_byte_comment_sequence_batch.rs"]
+mod ruff_byte_comment_sequence_batch;
+
+#[cfg(test)]
+#[path = "../python_parity/ruff_byte_utf8_initialization_batch.rs"]
+mod ruff_byte_utf8_initialization_batch;
 
 #[cfg(test)]
 #[path = "../python_parity/ruff_codec_batch.rs"]

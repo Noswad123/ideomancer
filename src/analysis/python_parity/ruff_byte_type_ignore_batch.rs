@@ -1,4 +1,4 @@
-//! F3d5 standalone original-byte TYPE_IGNORE certificates, not general parity.
+//! F3d5/F3d7 original-byte TYPE_IGNORE certificates, not general parity.
 //!
 //! CPython v3.12.11 Parser/pegen.c _PyPegen_fill_token buffers raw ignore tags
 //! and skips TYPE_IGNORE. Grammar/python.gram reaches ENDMARKER before invoking
@@ -22,6 +22,14 @@
 //! FF within the tag remains in the old domain, unlike FF before the comment.
 //! `ignore\xff` is actual TYPE_COMMENT, whereas `ignore_\xff` is ignore-eligible.
 //! F3d1's attached-assignment authority remains separate and runs first.
+//!
+//! D7 is a separate full-module comment-sequence authority, after standalone
+//! and before D3: 2..=64 comment-only lines with SP/TAB prefixes and recorded
+//! Comment/NonLogicalNewline pairs (only the final newline may be EOF).
+//! Ordinary comments are ASCII without ':' or '=' after '#'; type comments
+//! must be IGNORE, with empty tags allowed, otherwise an ASCII non-alphanumeric
+//! first tag byte and no ':' or '='. At least one tag must reject strict UTF-8.
+//! Actual TYPE_COMMENT, blank lines, code, NUL and BOM remain outside this proof.
 #![cfg(unix)]
 
 use super::ruff_facts_batch::{assert_byte_oracle_sources, source};
@@ -30,6 +38,7 @@ use ruff_python_parser::lexer::byte::ByteLexFailure;
 use serde_json::{json, Value};
 
 const MALFORMED_STANDALONE_IGNORE: &str = "malformed UTF-8 standalone type-ignore tag";
+const MALFORMED_COMMENT_SEQUENCE_IGNORE: &str = "malformed UTF-8 comment-sequence type-ignore tag";
 
 fn certified() -> Vec<Source> {
     let mut cases = Vec::new();
@@ -185,7 +194,7 @@ fn positives() -> Vec<Source> {
 }
 
 #[test]
-#[ignore = "requires explicitly selected trusted exact CPython 3.12.11 / Unicode 15; F3d5 production helper byte certificates"]
+#[ignore = "requires explicitly selected trusted exact CPython 3.12.11 / Unicode 15; F3d5/F3d7 production helper byte certificates"]
 fn trusted_helper_byte_type_ignore_certificates_and_domain_controls_are_exact() {
     let certified = certified();
     let outside = outside();
@@ -209,7 +218,7 @@ for entry in requests:
     request = entry['request']
     item = request['sources'][0]
     raw = bytes.fromhex(item['hex'])
-    if entry['expectedClassLine'] == ['UnicodeDecodeError', 0]:
+    if entry['certified']:
         try:
             raw.decode('utf-8', errors='strict')
         except UnicodeDecodeError:
@@ -224,6 +233,8 @@ for entry in requests:
         raise AssertionError('rejection control unexpectedly parsed')
     if entry['expectedClassLine'] is not None:
         assert class_line == entry['expectedClassLine'], (class_line, entry)
+    if entry['certified']:
+        assert class_line == ['UnicodeDecodeError', 0], (class_line, entry)
     capture = io.StringIO()
     sys.stdin = io.StringIO(json.dumps(request))
     with contextlib.redirect_stdout(capture):
@@ -246,7 +257,11 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         .iter()
         .enumerate()
         .map(|(index, input)| {
-            let expected_class_line = if index < certified.len() {
+            let is_certified = index < certified.len()
+                || index == certified.len() + 1
+                || index == certified.len() + 3
+                || index == certified.len() + 13;
+            let expected_class_line = if is_certified {
                 json!(["UnicodeDecodeError", 0])
             } else {
                 match outside[index - certified.len()].0 {
@@ -257,6 +272,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
                 }
             };
             json!({
+                "certified": is_certified,
                 "expectedClassLine": expected_class_line,
                 "request": {"sources": [{
                     "path": input.path, "module": input.module, "hex": input.hex
@@ -280,7 +296,8 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
     .unwrap();
     let observed: Vec<Value> = serde_json::from_slice(&output).unwrap();
     assert_eq!(observed.len(), inputs.len());
-    let mut counts = [0; 3];
+    let mut counts = [0; 4];
+    let mut known_d7_outside = Vec::new();
     let mut outside_categories = Vec::new();
     for (index, (input, observed)) in inputs.iter().zip(observed).enumerate() {
         let captured = std::slice::from_ref(*input);
@@ -312,7 +329,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         assert!(trace.is_empty(), "no raw semantic replay case {index}");
         assert!(native.diagnostics.is_empty(), "no public parse_failure");
         assert_eq!(outcomes.len(), 1);
-        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-18");
+        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-21");
         let mut callbacks = 0;
         let mut callback_outcomes = Vec::new();
         let root = byte_facts::run_context(
@@ -334,16 +351,54 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         assert_eq!(root.files[0].failure, file.failure);
         assert_eq!(root.files[0].sha256, file.sha256);
         assert_eq!(root.files[0].failure_reason, file.reason);
-        // Retained historical outside index 1 is now in the same standalone
-        // authority, not a new matrix input or an optional outside certificate.
-        if index < certified.len() || index == certified.len() + 1 {
+        let known_d7 = index == certified.len() + 3 || index == certified.len() + 13;
+        let legacy_d5 = index == certified.len() + 1;
+        if known_d7 {
+            let (why, bytes) = if index == certified.len() + 3 {
+                (
+                    "two ignore lines",
+                    b"# type: ignore[\xff]\n# type: ignore[\xff]\n".as_slice(),
+                )
+            } else {
+                (
+                    "additional ordinary comment",
+                    b"# type: ignore[\xff]\n# ordinary\n".as_slice(),
+                )
+            };
+            assert_eq!(outside[index - certified.len()].0, why);
+            assert_eq!(input.bytes.as_slice(), bytes);
+            // The singleton authority must still decline these unchanged bytes.
+            let mut parser_check = || false;
+            let owner = ruff_python_parser::byte::parse_module_checked(
+                &input.bytes,
+                options(),
+                ruff_python_parser::byte::ByteParseLimits::default(),
+                &mut parser_check,
+            )
+            .unwrap();
+            assert_eq!(
+                super::super::byte_type_ignore_failure::inspect(
+                    &owner,
+                    source::ByteSourceDomain::OriginalBytes,
+                    &mut |_| Ok(()),
+                    &mut || false,
+                )
+                .unwrap(),
+                None
+            );
+            known_d7_outside.push(index - certified.len());
+        }
+        if index < certified.len() || legacy_d5 || known_d7 {
             if index < certified.len() {
                 counts[0] += 1;
-            } else {
+            } else if legacy_d5 {
                 counts[1] += 1;
                 assert_eq!(outside[1].0, "prefix indentation");
                 assert_eq!(input.bytes.as_slice(), b" \t# type: ignore[\xff]\n");
                 outside_categories.push("D5StandaloneCertified");
+            } else {
+                counts[2] += 1;
+                outside_categories.push("D7CommentSequenceCertified");
             }
             let ByteOutcome::Parsed { stats, domain } = &outcomes[0] else {
                 panic!("certified case {index} requires Parsed: {:?}", outcomes[0]);
@@ -361,7 +416,14 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
             assert_eq!(file.status, FactStatus::ParseFailure, "case {index}");
             assert_eq!(file.failure_line, Some(0));
             assert_eq!(file.failure, Some(expected));
-            assert_eq!(file.reason, Some(MALFORMED_STANDALONE_IGNORE));
+            assert_eq!(
+                file.reason,
+                Some(if known_d7 {
+                    MALFORMED_COMMENT_SEQUENCE_IGNORE
+                } else {
+                    MALFORMED_STANDALONE_IGNORE
+                })
+            );
             assert_eq!(
                 actual["diagnostics"],
                 json!([{
@@ -375,7 +437,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
                 file.failure.unwrap().message()
             );
         } else {
-            counts[2] += 1;
+            counts[3] += 1;
             let why = outside[index - certified.len()].0;
             assert_ne!(file.status, FactStatus::AcceptedFacts, "outside {why}");
             assert_ne!(file.status, FactStatus::ResourceLimit, "outside {why}");
@@ -414,6 +476,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
             outside_categories.push(category);
             assert!(file.reason.is_some(), "outside {why}");
             assert_ne!(file.reason, Some(MALFORMED_STANDALONE_IGNORE));
+            assert_ne!(file.reason, Some(MALFORMED_COMMENT_SEQUENCE_IGNORE));
             assert_eq!(file.failure, None, "outside {why}");
             assert_eq!(file.failure_line, None, "outside {why}");
             assert_eq!(root.files[0].failure, None, "outside {why}");
@@ -428,14 +491,17 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
                 "actual helper rejection outside certificate domain: {why}"
             );
             eprintln!(
-                "F3d5 outside/non-parity {} {why}: helper={class}@{line}; native={category}",
+                "F3d7 outside/non-parity {} {why}: helper={class}@{line}; native={category}",
                 index - certified.len()
             );
         }
     }
-    assert_eq!(counts, [168, 1, 13]);
+    assert_eq!(counts, [168, 1, 2, 11]);
+    assert_eq!(known_d7_outside, [3, 13]);
     let mut expected_outside = ["ParsedUnsupported"; 14];
     expected_outside[1] = "D5StandaloneCertified";
+    expected_outside[3] = "D7CommentSequenceCertified";
+    expected_outside[13] = "D7CommentSequenceCertified";
     expected_outside[10] = "SyntaxRejected";
     expected_outside[11] = "SyntaxRejected";
     assert_eq!(
@@ -480,7 +546,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
     let positive_count = positives.len();
     assert_byte_oracle_sources(positives);
     eprintln!(
-        "F3d5: matrix-certified={}; D5-legacy-known-control={}; globally-uncertified/non-parity={} (11 ParsedUnsupported + 2 SyntaxRejected); accepted complete-facts/IDs/diagnostics/RAW-replay={positive_count}",
-        counts[0], counts[1], counts[2]
+        "F3d7: standalone-matrix-certified={}; D5-legacy-same-authority={} at [1]; D7-legacy-known-other-family={} at [3, 13]; globally-uncertified/non-parity={} (9 ParsedUnsupported + 2 SyntaxRejected at [10, 11]); accepted complete-facts/IDs/diagnostics/RAW-replay={positive_count}",
+        counts[0], counts[1], counts[2], counts[3]
     );
 }

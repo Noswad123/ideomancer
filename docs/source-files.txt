@@ -92,12 +92,15 @@ src/analysis/python_parity/ruff_byte_type_comment_batch.rs
 src/analysis/python_parity/ruff_byte_type_ignore_batch.rs
 src/analysis/python_parity/ruff_byte_attached_ignore_batch.rs
 src/analysis/python_parity/ruff_byte_pass_ignore_batch.rs
+src/analysis/python_parity/ruff_byte_comment_sequence_batch.rs
+src/analysis/python_parity/ruff_byte_utf8_initialization_batch.rs
 src/analysis/python_parity/ruff_codec_batch.rs
 src/analysis/python_parity/ruff_visitor_batch.rs
 src/analysis/python_ruff.rs
 src/analysis/python_ruff/byte_argument_tests.rs
 src/analysis/python_ruff/byte_class_field_tests.rs
 src/analysis/python_ruff/byte_codec_tests.rs
+src/analysis/python_ruff/byte_utf8_initialization_tests.rs
 src/analysis/python_ruff/byte_decorator_tests.rs
 src/analysis/python_ruff/byte_dictionary_tests.rs
 src/analysis/python_ruff/byte_fact_tests.rs
@@ -130,6 +133,7 @@ src/analysis/python_ruff/failures.rs
 src/analysis/python_ruff/literals.rs
 src/analysis/python_ruff/metadata.rs
 src/analysis/python_ruff/source.rs
+src/analysis/python_ruff/source_initialization_tests.rs
 src/analysis/python_ruff/type_comments.rs
 src/analysis/python_ruff/unicode15.rs
 src/analysis/python_ruff/unicode15/PROVENANCE.md

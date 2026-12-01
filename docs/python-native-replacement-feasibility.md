@@ -6,7 +6,99 @@
 contract.** The user authorized this bounded byte-aware Ruff and version-strategy
 investigation after the private G2/G3 implementation checkpoint.
 
-**Current F3d6:** direct shared structural-witness extension to a single optional
+**Current: F3e initialization failure-policy batch closure.** The
+[definitive five-item batch](python-analysis.md#f3e-initialization-failure-policy-batch-closure)
+has **ALL FIVE EXIT ITEMS PASS; FINITE INITIALIZATION FAILURE-POLICY BATCH COMPLETE**.
+Library **1,157 unique ordinary PASS across broad + focused corrected-test rerun**,
+not one full 1,157-PASS run: initial **1,156 PASS / 1 FAIL / 209 ignored**, test-only
+two-F3a-NUL expectation fix, then **21 PASS / 6 ignored** affected-module rerun.
+Runtime unchanged; **26 API / 203 explicit/final lint/source 301/vendor**, final
+pinned **292/1,503** oracle/all legacy gates PASS. Exact caveats centrally.
+**Fresh consumer/guarded cleanup PASS**, exact SOURCE snapshot/limits and ~1.39 GiB
+allocation estimate centrally. **STOP INITIALIZATION SUBSTAGES**; no new features
+authorized. Docs frozen for final read-only source/vendor/Git/helper checks without
+rebuilding. HEAD remains `d33a541`
+(`f3 d6`); closure is unstaged/uncommitted over dirty completed uncommitted D7 + E1.
+No earlier receipt/cache PASS transfers. Target **absent**, follow-up `already_clean`,
+no Cargo after cleanup; no owned artifacts retained. Dirty/uncommitted is not clean/committed.
+Byte-facts-21 changes publication only;
+no parser/vendor/public/default or production/version narrowing is approved.
+
+**Historical completed, uncommitted F3e1:** the finite effective-registry-UTF-8 initialization category has
+**bounded private IMPLEMENTATION + DELIVERY PASS**, not full initialization
+or source-domain closure. The [E1 ledger](python-analysis.md#f3e1-initialization-provenance-and-eager-utf8)
+owns selection provenance, pinned CPython 3.12.11 pre-Parser_New SyntaxError@0 proof,
+metering and main-reported receipts. Final broad gates verify final matrix/pin
+revisions: **1,145 library PASS / 208 ignored**, 26 API, all 202 explicit gates,
+fmt/final Clippy/source **301**/vendor **PASS**, including known limits, not all parity.
+Fresh consumer and guarded cleanup **PASS** with snapshot limits in the E1 ledger;
+target absent, follow-up `already_clean`, no Cargo after cleanup, no owned artifacts
+retained. **Docs frozen for main's final read-only source/vendor/Git/helper checks,
+without rebuilding.** Actual HEAD still
+**`d33a541` (`f3 d6`)**; E1 builds unstaged/uncommitted on **dirty completed
+uncommitted D7**, not a clean baseline or D7 commit. Two logical checkpoints are
+not separate commits or a standalone intermediate-build claim. Byte-facts-20;
+private source API/pre-parser flow intentionally change, public/production/helper/
+schema/default/version contracts do not. D1–D7 predicates do not expand.
+
+**Historical completed, uncommitted D7 checkpoint follows**, not rebased. Its
+clean-tree/cache/receipt statements describe D7 only, not E1 delivery.
+**At F3d7:** a separate compositional whole-module comment-sequence certificate,
+byte-facts-19. The [D7 ledger](python-analysis.md#f3d7-comment-sequence-type-ignore-certificate)
+owns exact 2..=64-line coverage, all-comment cookie exclusions, deferred ordered
+tag decode, metering and actual receipts. Singleton/D3/D4 predicates unchanged;
+some declined comment-prefixed files pay a new charge, so private resource/callback
+timing is not identical. Final bounded **IMPLEMENTATION + DELIVERY PASS**: 528 ordinary Ruff,
+26 API, all 201 explicit gates, lint/source/vendor; all 616 matrices/pins and
+364 normal / 607 byte positives verified, including revised 64-line cases.
+Initial focus needed a negative-helper-only correction, not a runtime fix.
+Fresh consumer/guarded cleanup **PASS** with snapshot limits in the D7 ledger;
+target absent, follow-up `already_clean`, no Cargo after cleanup, no owned artifacts
+retained. **Docs frozen for main's final read-only source/vendor/Git/helper checks,
+without rebuilding.**
+Git-observed HEAD `d33a541` (`f3 d6`) contains complete D6; initially clean,
+new D7 unstaged/uncommitted. Source 298 (+1) PASS, schema 13,
+no patch 14; production/helper/public/default/version contracts unchanged.
+No historical delivery/cache PASS inherited or further scheduler/profile approval.
+
+## Central obligation map
+
+Closed means only the stated private bounded certificate family, **not** a
+completed production-replacement obligation. New regression cases alone do not
+close an open region; the next step needs a compositional proof of that region's
+initialization, grammar actions and failure precedence, plus independent oracles.
+
+| Obligation | Closed bounded families / evidence | Open region and next proof needed |
+| --- | --- | --- |
+| Initialization failure policy, source codec and provenance | **CLOSED within the existing profile:** [finite F3e batch COMPLETE](python-analysis.md#f3e-initialization-failure-policy-batch-closure), all five exit items PASS, including final pinned inventory (16,128 positions, U=292, 1,503 comparisons), all legacy oracles/ten promotion pins and fresh consumer/guarded cleanup. Broad library + focused test-only rerun caveat centrally; **62 fixture occurrences**, not unique bytes. Exactly six existing line-zero reasons. **STOP INITIALIZATION SUBSTAGES**. Original hashing/coordinates, selection and no-cookie premises remain. | Initialization/codec **success**, broader source/grammar/payload precedence, unadmitted/unknown codecs, physical default/canonical UTF-8 faults, resource/version equality and arbitrary selected-interpreter behavior remain separately open. OriginalBytes is coordinates, not no initialization. Existing NUL/BOM/admitted-decoder failures use the unchanged certificate whitelist; unknown/unadmitted cases do not. No full F3/G4 or G5/G6/cutover approval or new-feature authorization. |
+| Grammar-action TYPE_COMMENT | D1 closed simple assignment, including D6 optional-sign structural witness, proves RHS construction before strict actual-comment decoding | General RHS, placements and competing grammar actions; establish which action is reached and its first observable failure, not merely presence of bad bytes. |
+| Deferred-module TYPE_IGNORE | D2/D5 singleton, D3 closed assignment, D4 pass-attached; D7 composes all-comment checks to ENDMARKER and ordered module-tag decoding (final revised oracle PASS) | Code-bearing/mixed modules, blank-line and broader layout domains; prove entire grammar succeeds before deferred decode and determine ordered first failure. D7's 64-line cap is private proof scope, not semantics/parser quota. |
+| Mixed grammar / failure precedence | Independent closed-family authorities and finite cross-authority regression pins | Arbitrary malformed grammar, actual comments, literals, codecs and ignores together; prove dominance/ordering or conservatively decline. Outside vectors are regression witnesses, **not the requirements inventory**. |
+| Cancellation / resources | Cumulative precharges, sticky cancellation and zero semantic callback; E1 baseline n + eager scan n retained without reset. Typed publisher polls Decode before failure metadata; bounded technical + fresh delivery/guarded-cleanup PASS with proportional broad/focused receipt centrally. Target absent, already_clean, no Cargo afterward. | Full resource/deadline equality remains open. New final error poll changes private timing, not quotas/reservations/source preparation or E1 ledger carry. Validator no-op and bounded safe conversion contracts remain; no hard deadline/RSS or universal timing equality. |
+| Version / public promotion | Private pinned CPython 3.12.11 evidence; production static-8 / selected Python >=3.12 helper, facts-7/frontend-5 and public/default unchanged | Full F3/G4, arbitrary supported interpreter/version behavior, G5/G6 and cutover; require explicit version/product approval and complete relevant evidence before promotion. No generic scheduler or profiles approved. |
+
+The following accounting is **historical E1 only**, not current closure validation.
+Current outside promotions and the corrected 62 unit-fixture occurrences are
+specified in the frozen closure contract; retain old receipt totals as history.
+The E1 ledger centralizes final **verified PASS** accounting: **784 negative matrix**
+cases split **616 post-parse D1–D7 UDE@0 / 168 pre-parse E1 SyntaxError@0**, not one exception;
+88 outside split 82 globally uncertified / 3 same-authority promotions / 3
+cross-authority (old 72 partitions unchanged + new 16); 364 normal / 639 byte
+positives **PASS**, complete facts/IDs/diagnostics/raw unsorted replay. All five old
+groups retain exact codec/resource membership `[]`. **585 Ruff ok = 551 ordinary +
+34 opt-ins** across commands; known limits are not all parity. Scoped E1 versus
+inherited D7 diff review and pinned CPython source verification found no P0–P3,
+ran no tests. All scratch owned runs removed; unchanged 501 script / 249 vendor-script
+suites not rerun. D7 receipts remain historical completed uncommitted evidence,
+not E1 consumer/cache PASS. Closing another
+bounded family is progress within this map, not a claim that enumerating ever more
+outside cases will complete replacement. This map adds no implementation approval.
+
+## Historical checkpoints
+
+**Historical D6, now committed at `d33a541` (`f3 d6`):** following receipts/status
+describe D6 only, not D7. Preserve hashes and WORKTREE inputs.
+**At F3d6:** direct shared structural-witness extension to a single optional
 sign; byte-facts-18. The [D6 ledger](python-analysis.md#f3d6-single-sign-assignment-comment-witness)
 owns exact raw/token bounds and separate CPython 3.12.11 proofs: ordinary factor
 UAdd/USub over a <=64-digit NUMBER Constant, not pattern `signed_number` or a

@@ -453,7 +453,6 @@ fn f3d1_bom_and_utf8_cookie_history_are_explicitly_outside_certificate() {
     for bytes in [
         b"\xef\xbb\xbfx=1 # type: \xff".as_slice(),
         b"# coding: utf-8\nx=1 # type: \xff",
-        b"# coding: u8\nx=1 # type: \xff",
     ] {
         let sources = [source(bytes)];
         let (report, outcomes, trace) = bytes_with_trace(&sources);
@@ -462,6 +461,9 @@ fn f3d1_bom_and_utf8_cookie_history_are_explicitly_outside_certificate() {
         parsed_once(&outcomes[0], OriginalBytes);
         assert_baselines(&report, &trace);
     }
+    super::byte_utf8_initialization_tests::assert_initialization_failure(
+        b"# coding: u8\nx=1 # type: \xff",
+    );
 }
 
 #[test]
@@ -476,15 +478,28 @@ fn f3d1_decoded_codecs_keep_normal_facts_and_decode_errors_stay_uncertified() {
         b"# coding: ascii\nx=1 # type: \xff\n".as_slice(),
         b"# coding: cp1252\nx=1 # type: \x81\n",
     ] {
-        let sources = [source(bytes)];
-        let (report, outcomes, trace) = bytes_with_trace(&sources);
-        assert_eq!(report.files[0].status, FactStatus::SyntaxError);
-        assert_eq!(report.files[0].failure, None);
-        assert!(matches!(
-            outcomes[0],
-            ByteOutcome::NotParsed(source::CODEC_DECODE)
-        ));
-        assert_baselines(&report, &trace);
+        let mut check = || false;
+        let owner = ruff_python_parser::byte::parse_module_checked(
+            bytes,
+            options(),
+            ruff_python_parser::byte::ByteParseLimits::default(),
+            &mut check,
+        )
+        .unwrap();
+        assert_eq!(
+            super::super::byte_type_comment_failure::inspect(
+                &owner,
+                OriginalBytes,
+                &mut |_| Ok(()),
+                &mut || false,
+            )
+            .unwrap(),
+            None
+        );
+        super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+            bytes,
+            source::CODEC_DECODE,
+        );
     }
 }
 
@@ -495,15 +510,28 @@ fn f3d1_nul_and_invalid_code_bytes_keep_preexisting_failure_paths() {
         b"x\0=1 # type: \xff",
         b"\0x=1 # type: \xff",
     ] {
-        let sources = [source(bytes)];
-        let (report, outcomes, trace) = bytes_with_trace(&sources);
-        assert_eq!(report.files[0].status, FactStatus::SyntaxError);
-        assert_eq!(report.files[0].failure, None);
-        assert!(matches!(
-            outcomes[0],
-            ByteOutcome::NotParsed(source::NULL_BYTE)
-        ));
-        assert_baselines(&report, &trace);
+        let mut check = || false;
+        if let Ok(owner) = ruff_python_parser::byte::parse_module_checked(
+            bytes,
+            options(),
+            ruff_python_parser::byte::ByteParseLimits::default(),
+            &mut check,
+        ) {
+            assert_eq!(
+                super::super::byte_type_comment_failure::inspect(
+                    &owner,
+                    OriginalBytes,
+                    &mut |_| Ok(()),
+                    &mut || false,
+                )
+                .unwrap(),
+                None
+            );
+        }
+        super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+            bytes,
+            source::NULL_BYTE,
+        );
     }
     let sources = [source(b"x=\xff # type: \xff")];
     let (report, outcomes, trace) = bytes_with_trace(&sources);
@@ -1136,7 +1164,14 @@ fn f3d6_signed_type_comment_raw_coverage_and_sign_gaps_stay_strict() {
                 [b"x=".as_slice(), sign, b"1", gap, b"#type:\xff"].concat(),
                 [b"x".as_slice(), gap, b"=", sign, b"1#type:\xff"].concat(),
             ] {
-                assert_uncertified(&bytes);
+                if gap == b"\0" {
+                    super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+                        &bytes,
+                        source::NULL_BYTE,
+                    );
+                } else {
+                    assert_uncertified(&bytes);
+                }
             }
         }
         for prefix in [
@@ -1148,7 +1183,15 @@ fn f3d6_signed_type_comment_raw_coverage_and_sign_gaps_stay_strict() {
             b"\n",
             b"# ordinary\n",
         ] {
-            assert_uncertified(&[prefix, b"x=", sign, b"1#type:\xff"].concat());
+            let bytes = [prefix, b"x=", sign, b"1#type:\xff"].concat();
+            if prefix == b"\0" {
+                super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+                    &bytes,
+                    source::NULL_BYTE,
+                );
+            } else {
+                assert_uncertified(&bytes);
+            }
         }
         for tail in [
             b"\0".as_slice(),
@@ -1160,7 +1203,33 @@ fn f3d6_signed_type_comment_raw_coverage_and_sign_gaps_stay_strict() {
             b"\nafter()",
             b"\n# ordinary",
         ] {
-            assert_uncertified(&[b"x=".as_slice(), sign, b"1#type:\xff", tail].concat());
+            let bytes = [b"x=".as_slice(), sign, b"1#type:\xff", tail].concat();
+            if tail == b"\0" {
+                let mut check = || false;
+                if let Ok(owner) = ruff_python_parser::byte::parse_module_checked(
+                    &bytes,
+                    options(),
+                    ruff_python_parser::byte::ByteParseLimits::default(),
+                    &mut check,
+                ) {
+                    assert_eq!(
+                        super::super::byte_type_comment_failure::inspect(
+                            &owner,
+                            OriginalBytes,
+                            &mut |_| Ok(()),
+                            &mut || false,
+                        )
+                        .unwrap(),
+                        None
+                    );
+                }
+                super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+                    &bytes,
+                    source::NULL_BYTE,
+                );
+            } else {
+                assert_uncertified(&bytes);
+            }
         }
         for name in [
             b"True".as_slice(),

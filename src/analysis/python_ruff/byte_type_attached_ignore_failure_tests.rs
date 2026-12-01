@@ -192,7 +192,7 @@ fn f3d3_minimal_attached_ignore_certifies_without_consuming_allocated_ast() {
     let (candidate, _, _) = bytes_with_trace(&sources);
     assert_eq!(
         candidate.identity.policy,
-        "python-ruff-private-byte-facts-18"
+        "python-ruff-private-byte-facts-21"
     );
     let mut outcomes = Vec::new();
     let report = byte_facts::run_context(
@@ -593,15 +593,19 @@ fn f3d3_nul_and_invalid_rhs_bytes_keep_existing_source_failures() {
         b"x\0=1#type:ignore[\xff]",
         b"x=1#type:ignore[\xff]\n\0",
     ] {
-        let sources = [source(bytes)];
-        let (report, outcomes, trace) = bytes_with_trace(&sources);
-        assert_eq!(report.files[0].status, FactStatus::SyntaxError);
-        assert_eq!(report.files[0].failure, None);
-        assert!(matches!(
-            outcomes[0],
-            ByteOutcome::NotParsed(source::NULL_BYTE)
-        ));
-        assert_baselines(&report, &trace);
+        let mut check = || false;
+        if let Ok(owner) =
+            parse_module_checked(bytes, options(), ByteParseLimits::default(), &mut check)
+        {
+            assert_eq!(
+                inspect(&owner, OriginalBytes, &mut |_| Ok(()), &mut || false).unwrap(),
+                None
+            );
+        }
+        super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+            bytes,
+            source::NULL_BYTE,
+        );
     }
     let sources = [source(b"x=\xff#type:ignore[\xff]")];
     let (report, outcomes, trace) = bytes_with_trace(&sources);
@@ -1358,7 +1362,14 @@ fn f3d6_signed_attached_ignore_raw_coverage_and_sign_gaps_stay_strict() {
                 [b"x=".as_slice(), sign, b"1", gap, b"#type:ignore[\xff]"].concat(),
                 [b"x".as_slice(), gap, b"=", sign, b"1#type:ignore[\xff]"].concat(),
             ] {
-                assert_uncertified(&bytes);
+                if gap == b"\0" {
+                    super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+                        &bytes,
+                        source::NULL_BYTE,
+                    );
+                } else {
+                    assert_uncertified(&bytes);
+                }
             }
         }
         for prefix in [
@@ -1370,7 +1381,15 @@ fn f3d6_signed_attached_ignore_raw_coverage_and_sign_gaps_stay_strict() {
             b"\n",
             b"# ordinary\n",
         ] {
-            assert_uncertified(&[prefix, b"x=", sign, b"1#type:ignore[\xff]"].concat());
+            let bytes = [prefix, b"x=", sign, b"1#type:ignore[\xff]"].concat();
+            if prefix == b"\0" {
+                super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+                    &bytes,
+                    source::NULL_BYTE,
+                );
+            } else {
+                assert_uncertified(&bytes);
+            }
         }
         for tail in [
             b"\0".as_slice(),
@@ -1382,7 +1401,24 @@ fn f3d6_signed_attached_ignore_raw_coverage_and_sign_gaps_stay_strict() {
             b"\nafter()",
             b"\n# ordinary",
         ] {
-            assert_uncertified(&[b"x=".as_slice(), sign, b"1#type:ignore[\xff]", tail].concat());
+            let bytes = [b"x=".as_slice(), sign, b"1#type:ignore[\xff]", tail].concat();
+            if tail == b"\0" {
+                let mut check = || false;
+                if let Ok(owner) =
+                    parse_module_checked(&bytes, options(), ByteParseLimits::default(), &mut check)
+                {
+                    assert_eq!(
+                        inspect(&owner, OriginalBytes, &mut |_| Ok(()), &mut || false).unwrap(),
+                        None
+                    );
+                }
+                super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+                    &bytes,
+                    source::NULL_BYTE,
+                );
+            } else {
+                assert_uncertified(&bytes);
+            }
         }
         for name in [
             b"True".as_slice(),

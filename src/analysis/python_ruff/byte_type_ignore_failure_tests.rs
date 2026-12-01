@@ -1,5 +1,8 @@
-//! F3d2's closed standalone TYPE_IGNORE byte failure domain, not general parity.
-use super::super::byte_type_ignore_failure::{inspect, MALFORMED_STANDALONE_IGNORE};
+//! Closed standalone and comment-sequence TYPE_IGNORE byte failures, not general parity.
+use super::super::byte_type_ignore_failure::{
+    inspect, inspect_comment_sequence, MALFORMED_COMMENT_SEQUENCE_IGNORE,
+    MALFORMED_STANDALONE_IGNORE,
+};
 use super::*;
 use ruff_python_parser::byte::{parse_module_checked, ByteParseLimits};
 use ruff_python_parser::lexer::byte::ByteLexFailure;
@@ -120,7 +123,7 @@ fn f3d2_minimal_standalone_ignore_certifies_without_semantic_callback() {
     let (candidate, _, _) = bytes_with_trace(&sources);
     assert_eq!(
         candidate.identity.policy,
-        "python-ruff-private-byte-facts-18"
+        "python-ruff-private-byte-facts-21"
     );
     let mut outcomes = Vec::new();
     let report = byte_facts::run_context(
@@ -324,12 +327,18 @@ fn f3d2_prefix_indentation_and_extra_physical_lines_do_not_expand_domain() {
         b"#type:ignore[\xff]\r\n\n",
         b"#type:ignore[\xff]\n ",
         b"#type:ignore[\xff]\r\n\t",
-        b"# ordinary\n#type:ignore[\xff]",
+    ] {
+        assert_eq!(direct(bytes, OriginalBytes), None);
+        assert_uncertified(bytes);
+    }
+    // D7 owns these exact historical controls; singleton D2 still declines them.
+    for bytes in [
+        b"# ordinary\n#type:ignore[\xff]".as_slice(),
         b"#type:ignore[\xff]\n# ordinary",
         b"#type:ignore[\xff]\n#type:ignore[\xff]",
     ] {
         assert_eq!(direct(bytes, OriginalBytes), None);
-        assert_uncertified(bytes);
+        assert_sequence_certificate(bytes);
     }
 }
 
@@ -481,10 +490,8 @@ fn f3d2_cookie_hazard_uses_existing_source_preparation_before_certification() {
     );
     parsed_once(&outcomes[0], DecodedUtf8);
     assert_baselines(&report, &trace);
-    for bytes in [
-        b"#type:ignore[coding: utf-8 \xff]".as_slice(),
-        b"#type:ignore[coding: u8 \xff]",
-    ] {
+    {
+        let bytes = b"#type:ignore[coding: utf-8 \xff]";
         let sources = [source(bytes)];
         let (report, outcomes, trace) = bytes_with_trace(&sources);
         assert_eq!(report.files[0].status, FactStatus::UnsupportedSyntax);
@@ -492,15 +499,15 @@ fn f3d2_cookie_hazard_uses_existing_source_preparation_before_certification() {
         parsed_once(&outcomes[0], OriginalBytes);
         assert_baselines(&report, &trace);
     }
-    let sources = [source(b"#type:ignore[coding: ascii \xff]")];
-    let (report, outcomes, trace) = bytes_with_trace(&sources);
-    assert_eq!(report.files[0].status, FactStatus::SyntaxError);
-    assert_eq!(report.files[0].failure, None);
-    assert!(matches!(
-        outcomes[0],
-        ByteOutcome::NotParsed(source::CODEC_DECODE)
-    ));
-    assert_baselines(&report, &trace);
+    let bytes = b"#type:ignore[coding: u8 \xff]";
+    assert_eq!(direct(bytes, OriginalBytes), None);
+    super::byte_utf8_initialization_tests::assert_initialization_failure(bytes);
+    let bytes = b"#type:ignore[coding: ascii \xff]";
+    assert_eq!(direct(bytes, OriginalBytes), None);
+    super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+        bytes,
+        source::CODEC_DECODE,
+    );
 }
 
 #[test]
@@ -528,15 +535,19 @@ fn f3d2_nul_invalid_code_bytes_and_syntax_keep_existing_uncertified_paths() {
         b"\0#type:ignore[\xff]",
         b"#type:ignore[\xff]\n\0",
     ] {
-        let sources = [source(bytes)];
-        let (report, outcomes, trace) = bytes_with_trace(&sources);
-        assert_eq!(report.files[0].status, FactStatus::SyntaxError);
-        assert_eq!(report.files[0].failure, None);
-        assert!(matches!(
-            outcomes[0],
-            ByteOutcome::NotParsed(source::NULL_BYTE)
-        ));
-        assert_baselines(&report, &trace);
+        let mut check = || false;
+        if let Ok(owner) =
+            parse_module_checked(bytes, options(), ByteParseLimits::default(), &mut check)
+        {
+            assert_eq!(
+                inspect(&owner, OriginalBytes, &mut |_| Ok(()), &mut || false).unwrap(),
+                None
+            );
+        }
+        super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+            bytes,
+            source::NULL_BYTE,
+        );
     }
     let sources = [source(b"\xff #type:ignore[\xff]")];
     let (report, outcomes, trace) = bytes_with_trace(&sources);
@@ -555,7 +566,16 @@ fn f3d2_nul_invalid_code_bytes_and_syntax_keep_existing_uncertified_paths() {
         b"# coding: ascii\n#type:ignore[\xff]",
         b"# coding: utf-8\n#type:ignore[\xff]",
     ] {
-        assert_uncertified(bytes);
+        if bytes == b"# coding: ascii\n#type:ignore[\xff]" {
+            // Source initialization owns this, not the historical D2 certificate.
+            assert_eq!(direct(bytes, OriginalBytes), None);
+            super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+                bytes,
+                source::CODEC_DECODE,
+            );
+        } else {
+            assert_uncertified(bytes);
+        }
     }
 }
 
@@ -1208,7 +1228,23 @@ fn f3d5_non_space_tab_prefixes_and_hidden_physical_content_have_no_authority() {
         b" \t#type:ignore[\xff]\nafter()",
         b"before()\n \t#type:ignore[\xff]",
     ] {
-        assert_uncertified(bytes);
+        if bytes == b" \t#type:ignore[\xff\0]" {
+            let mut check = || false;
+            if let Ok(owner) =
+                parse_module_checked(bytes, options(), ByteParseLimits::default(), &mut check)
+            {
+                assert_eq!(
+                    inspect(&owner, OriginalBytes, &mut |_| Ok(()), &mut || false).unwrap(),
+                    None
+                );
+            }
+            super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+                bytes,
+                source::NULL_BYTE,
+            );
+        } else {
+            assert_uncertified(bytes);
+        }
     }
 }
 
@@ -1276,5 +1312,682 @@ fn f3d5_supplemental_positive_facts_keep_prefixed_ignores_and_ordinary_bad_comme
         assert_eq!(trace, baseline_trace);
         assert_eq!(file.sha256, format!("{:x}", Sha256::digest(&bytes)));
         parsed_once(&outcomes[0], OriginalBytes);
+    }
+}
+
+fn direct_sequence(bytes: &[u8], domain: ByteSourceDomain) -> Option<failures::Failure> {
+    let mut check = || false;
+    let owner =
+        parse_module_checked(bytes, options(), ByteParseLimits::default(), &mut check).unwrap();
+    inspect_comment_sequence(&owner, domain, &mut |_| Ok(()), &mut || false).unwrap()
+}
+
+fn assert_sequence_excluded(bytes: &[u8]) {
+    let mut check = || false;
+    match parse_module_checked(bytes, options(), ByteParseLimits::default(), &mut check) {
+        Ok(owner) => {
+            assert_eq!(
+                inspect_comment_sequence(&owner, OriginalBytes, &mut |_| Ok(()), &mut || false)
+                    .unwrap(),
+                None
+            );
+            assert_eq!(owner.stats().parse_invocations, 1);
+        }
+        Err(ruff_python_parser::byte::ByteParseFailure::Rejected { errors, stats, .. }) => {
+            assert!(!errors.is_empty(), "expected syntax rejection diagnostics");
+            assert_eq!(stats.parse_invocations, 1);
+        }
+        Err(error) => panic!("expected accepted owner or syntax rejection, got {error:?}"),
+    }
+    assert_uncertified(bytes);
+}
+
+fn assert_sequence_certificate(bytes: &[u8]) {
+    let sources = [source(bytes)];
+    let (report, outcomes, trace) = bytes_with_trace(&sources);
+    let file = &report.files[0];
+    assert_eq!(file.status, FactStatus::ParseFailure, "{report:?}");
+    assert_eq!(
+        file.failure,
+        Some(failures::Failure {
+            exception: failures::Exception::UnicodeDecodeError,
+            line: 0,
+        })
+    );
+    assert_eq!(file.failure_line, Some(0));
+    assert_eq!(file.reason, Some(MALFORMED_COMMENT_SEQUENCE_IGNORE));
+    assert_eq!(file.sha256, format!("{:x}", Sha256::digest(bytes)));
+    assert_eq!(
+        (
+            file.nodes,
+            file.edges,
+            file.compatibility_nodes,
+            file.type_ignores
+        ),
+        (0, 0, 0, 0)
+    );
+    parsed_once(&outcomes[0], OriginalBytes);
+    assert_baselines(&report, &trace);
+    assert_eq!(direct_sequence(bytes, OriginalBytes), file.failure);
+}
+
+#[test]
+fn f3d7_bad_tags_first_middle_last_and_multiple_certify() {
+    let ordinary = b"# ordinary".as_slice();
+    let bad = b"#type:ignore[\xff]".as_slice();
+    for lines in [
+        [bad, ordinary, ordinary],
+        [ordinary, bad, ordinary],
+        [ordinary, ordinary, bad],
+        [bad, ordinary, bad],
+        [bad, bad, bad],
+    ] {
+        let bytes = lines.join(b"\n".as_slice());
+        assert_eq!(direct(&bytes, OriginalBytes), None);
+        assert_sequence_certificate(&bytes);
+    }
+}
+
+#[test]
+fn f3d7_interleaved_valid_ignores_and_strict_utf8_tag_families() {
+    for tag in [
+        b"\x80".as_slice(),
+        b"\xff",
+        b"\xc0\xaf",
+        b"\xed\xa0\x80",
+        b"\xf4\x90\x80\x80",
+        b"\xe2\x82",
+        b"\xe2(\xa1",
+    ] {
+        assert!(std::str::from_utf8(tag).is_err());
+        let bytes = [
+            b"# ordinary\n#type:ignore\n#type:ignore[valid]\n#type:ignore_\xc3\xa9\n#type:ignore["
+                .as_slice(),
+            tag,
+            b"]\n#type:ignore \xef\xbf\xbd\n# final",
+        ]
+        .concat();
+        assert_sequence_certificate(&bytes);
+    }
+    for tag in [b"\x0c\xff".as_slice(), b"[\x0c\xff]", b"[\xff\x0c]"] {
+        assert_sequence_certificate(&[b"# ordinary\n \t#type:ignore".as_slice(), tag].concat());
+    }
+}
+
+#[test]
+fn f3d7_mixed_real_newlines_final_eof_and_space_tab_prefix_ranges() {
+    for tail in [b"".as_slice(), b"\n", b"\r", b"\r\n"] {
+        let bytes = [
+            b" \t# ordinary\r\n\t#type:ignore[valid]\r  #type:ignore[\xff]\n\t # final".as_slice(),
+            tail,
+        ]
+        .concat();
+        assert_sequence_certificate(&bytes);
+        let mut check = || false;
+        let owner = parse_module_checked(&bytes, options(), ByteParseLimits::default(), &mut check)
+            .unwrap();
+        assert_eq!(owner.tokens().len(), if tail.is_empty() { 7 } else { 8 });
+        for (index, token) in owner.tokens().iter().enumerate() {
+            assert_eq!(
+                token.kind(),
+                if index % 2 == 0 {
+                    TokenKind::Comment
+                } else {
+                    TokenKind::NonLogicalNewline
+                }
+            );
+            let spelling = &bytes[token.start().to_usize()..token.end().to_usize()];
+            if token.kind() == TokenKind::Comment {
+                assert_eq!(spelling[0], b'#');
+            } else {
+                assert!([b"\n".as_slice(), b"\r", b"\r\n"].contains(&spelling));
+            }
+        }
+        assert_eq!(owner.tokens().last().unwrap().end().to_usize(), bytes.len());
+    }
+}
+
+#[test]
+fn f3d7_two_and_sixty_four_lines_include_128_tokens_but_not_sixty_five() {
+    let singleton = b"#type:ignore[\xff]\n";
+    assert_eq!(direct_sequence(singleton, OriginalBytes), None);
+    assert_certificate(singleton);
+    for (lines, tail, tokens) in [(2, false, 3), (64, false, 127), (64, true, 128)] {
+        let mut bytes = b"#type:ignore[\xff]\n".to_vec();
+        for index in 1..lines {
+            bytes.extend_from_slice(b"# ordinary");
+            if index + 1 < lines || tail {
+                bytes.push(b'\n');
+            }
+        }
+        let mut check = || false;
+        let owner = parse_module_checked(&bytes, options(), ByteParseLimits::default(), &mut check)
+            .unwrap();
+        assert_eq!(owner.tokens().len(), tokens);
+        assert_sequence_certificate(&bytes);
+    }
+    for tail in [false, true] {
+        let mut bytes = b"#type:ignore[\xff]\n".to_vec();
+        for index in 1..65 {
+            bytes.extend_from_slice(b"# ordinary");
+            if index < 64 || tail {
+                bytes.push(b'\n');
+            }
+        }
+        let mut check = || false;
+        let owner = parse_module_checked(&bytes, options(), ByteParseLimits::default(), &mut check)
+            .unwrap();
+        assert_eq!(owner.tokens().len(), if tail { 130 } else { 129 });
+        assert_eq!(direct_sequence(&bytes, OriginalBytes), None);
+        assert_uncertified(&bytes);
+    }
+    // Isolate the proof's source cap from the byte parser's independent limit.
+    let cap = 2 * 1024 * 1024;
+    for length in [cap, cap + 1] {
+        let mut bytes = b"#type:ignore[\xff]\n# ordinary ".to_vec();
+        bytes.resize(length, b'x');
+        let mut limits = ByteParseLimits::default();
+        limits.lexer.input_bytes = cap + 1;
+        let mut check = || false;
+        let owner = parse_module_checked(&bytes, options(), limits, &mut check).unwrap();
+        let mut charges = Vec::new();
+        let result = inspect_comment_sequence(
+            &owner,
+            OriginalBytes,
+            &mut |charge| {
+                charges.push(charge);
+                Ok(())
+            },
+            &mut || false,
+        );
+        if length == cap {
+            assert_eq!(
+                result.unwrap(),
+                Some(failures::Failure {
+                    exception: failures::Exception::UnicodeDecodeError,
+                    line: 0,
+                })
+            );
+            let expected_charge = length
+                + std::mem::size_of::<&ruff_python_parser::byte::AcceptedByteModule<'_, '_>>();
+            assert_eq!(charges, [expected_charge]);
+        } else {
+            assert_eq!(result, Err(failures::Error::ResourceLimit));
+            assert!(charges.is_empty());
+        }
+        assert_eq!(owner.stats().parse_invocations, 1);
+    }
+}
+
+#[test]
+fn f3d7_hidden_physical_content_non_ascii_ordinary_and_nul_are_excluded() {
+    let bad = b"#type:ignore[\xff]".as_slice();
+    for other in [
+        b"\x0c# ordinary".as_slice(),
+        b" \t\x0c# ordinary",
+        b"\xef\xbb\xbf# ordinary",
+        b"# ordinary \xc3\xa9",
+        b"# ordinary \xff",
+        b" \t",
+        b"\\",
+    ] {
+        for bytes in [[bad, b"\n", other].concat(), [other, b"\n", bad].concat()] {
+            if matches!(other, b"\xef\xbb\xbf# ordinary" | b"\\") {
+                assert_sequence_excluded(&bytes);
+            } else {
+                assert_eq!(direct_sequence(&bytes, OriginalBytes), None);
+                assert_uncertified(&bytes);
+            }
+        }
+    }
+    for bytes in [
+        b"\n# ordinary\n#type:ignore[\xff]".as_slice(),
+        b"# ordinary\n\n#type:ignore[\xff]",
+        b"# ordinary\n#type:ignore[\xff]\n\t",
+        b"# ordinary\n#type:ignore[\xff]\r\r",
+    ] {
+        assert_eq!(direct_sequence(bytes, OriginalBytes), None);
+        assert_uncertified(bytes);
+    }
+    for bytes in [
+        b"# ordinary\0\n#type:ignore[\xff]".as_slice(),
+        b"# ordinary\n#type:ignore[\xff\0]",
+        b"# ordinary\n#type:ignore[\xff]\n\0",
+    ] {
+        let mut check = || false;
+        if let Ok(owner) =
+            parse_module_checked(bytes, options(), ByteParseLimits::default(), &mut check)
+        {
+            assert_eq!(
+                inspect_comment_sequence(&owner, OriginalBytes, &mut |_| Ok(()), &mut || false)
+                    .unwrap(),
+                None
+            );
+        }
+        super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+            bytes,
+            source::NULL_BYTE,
+        );
+    }
+}
+
+#[test]
+fn f3d7_actual_type_comment_anywhere_blocks_early_bad_tag_certificate() {
+    let bad = b"#type:ignore[\xff]".as_slice();
+    for actual in [
+        b"#type: T".as_slice(),
+        b"#type: \xff",
+        b"#type:ignore\xff",
+        b"#type:ignoreA\xff",
+        b"#type:ignore0\xff",
+        b"#type:ignore\xc3\xa9",
+    ] {
+        for bytes in [[actual, b"\n", bad].concat(), [bad, b"\n", actual].concat()] {
+            assert_eq!(direct_sequence(&bytes, OriginalBytes), None);
+            assert_uncertified(&bytes);
+        }
+    }
+}
+
+#[test]
+fn f3d7_code_syntax_errors_and_joins_do_not_gain_sequence_authority() {
+    let bad = b"# ordinary\n#type:ignore[\xff]".as_slice();
+    for other in [
+        b"after()".as_slice(),
+        b"x=)",
+        b"x=1",
+        b"pass",
+        b"x=1\\",
+        b"(",
+    ] {
+        for bytes in [[other, b"\n", bad].concat(), [bad, b"\n", other].concat()] {
+            if matches!(other, b"x=)" | b"x=1\\" | b"(") {
+                assert_sequence_excluded(&bytes);
+            } else {
+                assert_eq!(direct_sequence(&bytes, OriginalBytes), None);
+                assert_uncertified(&bytes);
+            }
+        }
+    }
+}
+
+#[test]
+fn f3d7_cookie_lines_one_two_and_later_delimiters_never_gain_proof() {
+    for (cookie, domain, status) in [
+        (
+            b"# coding: latin-1".as_slice(),
+            DecodedUtf8,
+            FactStatus::AcceptedFacts,
+        ),
+        (
+            b"#type:ignore[coding=latin1]".as_slice(),
+            DecodedUtf8,
+            FactStatus::AcceptedFacts,
+        ),
+        (
+            b"# coding: utf-8".as_slice(),
+            OriginalBytes,
+            FactStatus::UnsupportedSyntax,
+        ),
+        (
+            b"#type:ignore[coding=u8]".as_slice(),
+            OriginalBytes,
+            FactStatus::SyntaxError,
+        ),
+    ] {
+        for prefix in [b"".as_slice(), b"# ordinary\n"] {
+            let bytes = [prefix, cookie, b"\n#type:ignore[\xff]"].concat();
+            assert_eq!(direct_sequence(&bytes, OriginalBytes), None);
+            let sources = [source(&bytes)];
+            let (report, outcomes, trace) = bytes_with_trace(&sources);
+            assert_eq!(report.files[0].status, status);
+            if cookie == b"#type:ignore[coding=u8]" {
+                // F3e1 initialization owns this failure before the D7 inspector.
+                assert_eq!(
+                    report.files[0].failure,
+                    Some(failures::Failure {
+                        exception: failures::Exception::SyntaxError,
+                        line: 0,
+                    })
+                );
+                assert_eq!(report.files[0].failure_line, Some(0));
+                assert_eq!(report.files[0].reason, Some(source::INVALID_UTF8));
+                let file = &report.files[0];
+                assert_eq!(
+                    (
+                        file.nodes,
+                        file.edges,
+                        file.compatibility_nodes,
+                        file.compatibility_work,
+                        file.compatibility_depth,
+                        file.type_ignores
+                    ),
+                    (0, 0, 0, 0, 0, 0)
+                );
+                assert!(matches!(
+                    outcomes[0],
+                    ByteOutcome::NotParsed(source::INVALID_UTF8)
+                ));
+            } else {
+                assert_eq!(report.files[0].failure, None);
+                parsed_once(&outcomes[0], domain);
+            }
+            assert_eq!(
+                report.files[0].sha256,
+                format!("{:x}", Sha256::digest(&bytes))
+            );
+            assert_baselines(&report, &trace);
+        }
+    }
+    for comment in [
+        b"# coding: latin-1".as_slice(),
+        b"# coding=u8",
+        b"# ordinary:",
+        b"# ordinary=",
+        b"#type:ignore[:valid]",
+        b"#type:ignore[valid=]",
+        b"#type:ignore[\xff:]",
+        b"#type:ignore[=\xff]",
+    ] {
+        let bytes = [b"# ordinary\n#type:ignore[\xff]\n".as_slice(), comment].concat();
+        assert_eq!(direct_sequence(&bytes, OriginalBytes), None);
+        assert_uncertified(&bytes);
+    }
+    assert_sequence_certificate(b"# coding latin1\n#type:ignore[coding u8 \xff]");
+}
+
+#[test]
+fn f3d7_valid_sequences_decline_and_preserve_semantics_and_supplemental_facts() {
+    for (bytes, ignores) in [
+        (b"# ordinary\n# final".as_slice(), 0),
+        (
+            b"#type:ignore\n#type:ignore[valid]\n#type:ignore_\xc3\xa9".as_slice(),
+            3,
+        ),
+        (
+            b" \t# ordinary\r\n\t#type:ignore\x0cvalid\n#type:ignore \xef\xbf\xbd".as_slice(),
+            2,
+        ),
+    ] {
+        assert_eq!(direct_sequence(bytes, OriginalBytes), None);
+        let sources = [source(bytes)];
+        let (report, outcomes, trace) = bytes_with_trace(&sources);
+        assert_eq!(report.files[0].status, FactStatus::AcceptedFacts);
+        assert_eq!(report.files[0].failure, None);
+        assert_eq!(report.files[0].type_ignores, ignores);
+        assert!(report.files[0].nodes > 0);
+        assert_baselines(&report, &trace);
+        parsed_once(&outcomes[0], OriginalBytes);
+        let code = b"\n@api.get('/kept')\ndef good(): body()\n";
+        let supplemented = [source(&[bytes, code].concat())];
+        let (facts, _, fact_trace) = bytes_with_trace(&supplemented);
+        let blank_lines = bytes.iter().filter(|&&byte| byte == b'\n').count()
+            + bytes.iter().filter(|&&byte| byte == b'\r').count()
+            - bytes.windows(2).filter(|pair| *pair == b"\r\n").count()
+            + 1;
+        let baseline = [source(
+            &[vec![b'\n'; blank_lines], code[1..].to_vec()].concat(),
+        )];
+        let (expected, _, expected_trace) = bytes_with_trace(&baseline);
+        assert_eq!(facts.files[0].status, FactStatus::AcceptedFacts);
+        assert_eq!(facts.files[0].type_ignores, ignores);
+        assert_eq!(facts.facts, expected.facts);
+        assert_eq!(facts.diagnostics, expected.diagnostics);
+        assert_eq!(fact_trace, expected_trace);
+    }
+}
+
+#[test]
+fn f3d7_direct_owner_precharge_every_chunk_poll_foreign_domain_and_replay() {
+    for length in [255, 256, 257, 2049] {
+        let bytes = [
+            vec![b' '; length],
+            b"# ordinary\n#type:ignore[".to_vec(),
+            vec![b'T'; length],
+            b"\xff]\n# final".to_vec(),
+        ]
+        .concat();
+        let mut check = || false;
+        let owner = parse_module_checked(&bytes, options(), ByteParseLimits::default(), &mut check)
+            .unwrap();
+        assert_eq!(
+            inspect_comment_sequence(
+                &owner,
+                DecodedUtf8,
+                &mut |_| panic!("foreign domain charged"),
+                &mut || false
+            )
+            .unwrap(),
+            None
+        );
+        let expected = bytes.len()
+            + std::mem::size_of::<&ruff_python_parser::byte::AcceptedByteModule<'_, '_>>();
+        let mut denied_ticks = 0;
+        let mut denied_charges = 0;
+        assert_eq!(
+            inspect_comment_sequence(
+                &owner,
+                OriginalBytes,
+                &mut |charge| {
+                    denied_charges += 1;
+                    assert_eq!(charge, expected);
+                    Err(failures::Error::ResourceLimit)
+                },
+                &mut || {
+                    denied_ticks += 1;
+                    false
+                }
+            ),
+            Err(failures::Error::ResourceLimit)
+        );
+        assert_eq!(denied_charges, 1);
+        assert_eq!(denied_ticks, 1);
+        let charged = std::cell::Cell::new(false);
+        let mut charges = Vec::new();
+        let mut ticks = 0;
+        let failure = inspect_comment_sequence(
+            &owner,
+            OriginalBytes,
+            &mut |charge| {
+                charges.push(charge);
+                charged.set(true);
+                Ok(())
+            },
+            &mut || {
+                ticks += 1;
+                if ticks > 1 {
+                    assert!(charged.get(), "linear scan preceded precharge");
+                }
+                false
+            },
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(failure.exception, failures::Exception::UnicodeDecodeError);
+        assert_eq!(failure.line, 0);
+        assert_eq!(charges, [expected]);
+        assert!(ticks >= bytes.len().div_ceil(256) + 2);
+        assert!(ticks <= 4096);
+        for stop in 1..=ticks {
+            let mut seen = 0;
+            assert_eq!(
+                inspect_comment_sequence(&owner, OriginalBytes, &mut |_| Ok(()), &mut || {
+                    seen += 1;
+                    seen == stop
+                }),
+                Err(failures::Error::Cancelled)
+            );
+            assert_eq!(seen, stop);
+        }
+        let mut cumulative = 0;
+        for _ in 0..2 {
+            assert_eq!(
+                inspect_comment_sequence(
+                    &owner,
+                    OriginalBytes,
+                    &mut |charge| {
+                        cumulative += charge;
+                        Ok(())
+                    },
+                    &mut || false
+                )
+                .unwrap(),
+                Some(failure)
+            );
+        }
+        assert_eq!(cumulative, 2 * expected);
+        assert_eq!(owner.stats().parse_invocations, 1);
+    }
+}
+
+#[test]
+fn f3d7_pipeline_skips_ast_callback_and_keeps_reason_hash_and_policy() {
+    let bytes = b"# ordinary\n \t#type:ignore[SECRET\xff]\r\n# final";
+    assert_sequence_certificate(bytes);
+    let sources = [source(bytes)];
+    let (candidate, _, _) = bytes_with_trace(&sources);
+    assert_eq!(
+        candidate.identity.policy,
+        "python-ruff-private-byte-facts-21"
+    );
+    assert_eq!(
+        MALFORMED_COMMENT_SEQUENCE_IGNORE,
+        "malformed UTF-8 comment-sequence type-ignore tag"
+    );
+    let serialized = serde_json::to_string(&candidate).unwrap();
+    assert!(!serialized.contains("SECRET"));
+    for compatibility_working in [Limits::default().compatibility_working, bytes.len()] {
+        let mut outcomes = Vec::new();
+        let report = byte_facts::run_context(
+            &sources,
+            Limits {
+                compatibility_working,
+                ..Limits::default()
+            },
+            &mut Cancellation {
+                expired: false,
+                check: |_| false,
+            },
+            &mut |_, _, _, _, _| {
+                panic!("D7 negative or resource-limited file reached AST consumer")
+            },
+            &mut outcomes,
+        )
+        .unwrap();
+        let file = &report.files[0];
+        if compatibility_working == bytes.len() {
+            assert_eq!(file.admission, Admission::ResourceLimit);
+            assert_eq!(file.failure, None);
+        } else {
+            assert_eq!(file.admission, Admission::InvalidSource);
+            assert_eq!(file.syntax, RuffSyntax::AcceptedByRuff);
+            assert_eq!(file.failure, candidate.files[0].failure);
+            assert_eq!(file.failure_reason, Some(MALFORMED_COMMENT_SEQUENCE_IGNORE));
+        }
+        assert_eq!(file.sha256, format!("{:x}", Sha256::digest(bytes)));
+        parsed_once(&outcomes[0], OriginalBytes);
+    }
+}
+
+#[test]
+fn f3d7_every_pipeline_poll_publication_and_finalization_roll_back_siblings() {
+    let negative = [
+        b"# ordinary\n".as_slice(),
+        &[b' '; 600],
+        b"#type:ignore[",
+        &[b'T'; 600],
+        b"\xff]\r\n# final",
+    ]
+    .concat();
+    let mut sources = [
+        source(b"@api.get(unknown)\ndef good(): body()\n"),
+        source(&negative),
+    ];
+    sources[1].path = "second.py".into();
+    sources[1].module = "second".into();
+    let mut drops = 0;
+    let mut ticks = 0;
+    let mut outcomes = Vec::new();
+    let control = extract_lane(
+        &sources,
+        |at| {
+            if drops == 1 && at == Checkpoint::Compatibility {
+                ticks += 1;
+            }
+            if at == Checkpoint::PostDrop {
+                drops += 1;
+            }
+            false
+        },
+        SemanticLimits::default(),
+        FactLane::Bytes,
+        &mut outcomes,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        control.files[1].reason,
+        Some(MALFORMED_COMMENT_SEQUENCE_IGNORE)
+    );
+    assert!(!control.diagnostics.is_empty());
+    parsed_once(&outcomes[1], OriginalBytes);
+    assert!((1..=4096).contains(&ticks));
+    for (point, ordinal) in (1..=ticks)
+        .map(|ordinal| (Checkpoint::Compatibility, ordinal))
+        .chain([(Checkpoint::PostDrop, 1), (Checkpoint::Final, 1)])
+    {
+        let mut drops = 0;
+        let mut seen = 0;
+        let mut fired = false;
+        let mut outcomes = Vec::new();
+        let mut trace = Vec::new();
+        let report = extract_lane(
+            &sources,
+            |at| {
+                let eligible = drops >= 1 && at == point;
+                if at == Checkpoint::PostDrop {
+                    drops += 1;
+                }
+                if eligible {
+                    seen += 1;
+                }
+                let expire = !fired && eligible && seen == ordinal;
+                fired |= expire;
+                expire
+            },
+            SemanticLimits::default(),
+            FactLane::Bytes,
+            &mut outcomes,
+            Some(&mut trace),
+        )
+        .unwrap();
+        assert!(fired, "{point:?} tick {ordinal}");
+        assert_baselines(&report, &trace);
+        for (index, (file, input)) in report.files.iter().zip(&sources).enumerate() {
+            assert_eq!(file.status, FactStatus::ResourceLimit);
+            assert_eq!(file.failure, None);
+            assert_eq!(file.failure_line, None);
+            assert_eq!(file.sha256, format!("{:x}", Sha256::digest(&input.bytes)));
+            let counts = (
+                file.nodes,
+                file.edges,
+                file.compatibility_nodes,
+                file.type_ignores,
+            );
+            if index == 1 {
+                assert_eq!(counts, (0, 0, 0, 0));
+            } else {
+                let good = &control.files[0];
+                assert_eq!(
+                    counts,
+                    (
+                        good.nodes,
+                        good.edges,
+                        good.compatibility_nodes,
+                        good.type_ignores
+                    )
+                );
+            }
+        }
     }
 }

@@ -140,9 +140,162 @@ pub(super) fn inspect(
     Ok(Some(proof.into_failure()))
 }
 
-// Separate constructors in inspect, inspect_attached_assignment and
-// inspect_attached_pass establish their own shape/cookie predicates. Only the
-// fixed UDE@0 conclusion is shared; neither owner nor tag escapes.
+pub(super) const MALFORMED_COMMENT_SEQUENCE_IGNORE: &str =
+    "malformed UTF-8 comment-sequence type-ignore tag";
+
+pub(super) fn inspect_comment_sequence(
+    owner: &AcceptedByteModule<'_, '_>,
+    domain: ByteSourceDomain,
+    budget: &mut impl FnMut(usize) -> Result<(), failures::Error>,
+    check: &mut dyn FnMut() -> bool,
+) -> Result<Option<failures::Failure>, failures::Error> {
+    tick(check)?;
+    if domain != ByteSourceDomain::OriginalBytes {
+        return Ok(None);
+    }
+    let tokens = owner.tokens();
+    // EOF is not recorded: two comments need at least one physical newline.
+    if !(3..=128).contains(&tokens.len()) || tokens[0].kind() != TokenKind::Comment {
+        return Ok(None);
+    }
+    let bytes = owner.original_bytes();
+    if bytes.len() > 2 * 1024 * 1024 {
+        return Err(failures::Error::ResourceLimit);
+    }
+    // Precharge all linear work and the owner-only certificate; no allocation,
+    // payload copy, retained per-line state or successful-charge refund.
+    budget(
+        bytes
+            .len()
+            .checked_add(std::mem::size_of::<Proof<'_, '_, '_>>())
+            .ok_or(failures::Error::ResourceLimit)?,
+    )?;
+    let mut cursor = 0usize;
+    let mut index = 0usize;
+    let mut lines = 0usize;
+    let mut malformed = false;
+    while index < tokens.len() {
+        tick(check)?;
+        let comment = &tokens[index];
+        let start = comment.start().to_usize();
+        let end = comment.end().to_usize();
+        if lines == 64
+            || comment.kind() != TokenKind::Comment
+            || !(cursor <= start && start < end && end <= bytes.len())
+            || bytes[start] != b'#'
+        {
+            return Ok(None);
+        }
+        for chunk in bytes[cursor..start].chunks(256) {
+            tick(check)?;
+            if chunk.iter().any(|&byte| !matches!(byte, b' ' | b'\t')) {
+                return Ok(None);
+            }
+        }
+        for chunk in bytes[start..end].chunks(256) {
+            tick(check)?;
+            if chunk.iter().any(|&byte| matches!(byte, 0 | b'\r' | b'\n')) {
+                return Ok(None);
+            }
+        }
+        match type_comments::raw_comment_payload(bytes, comment.range(), &mut || tick(check))? {
+            Some(raw) => {
+                // An actual TYPE_COMMENT can compete with deferred ignore decoding,
+                // even if an earlier tag was malformed. It is never certified here.
+                if !raw.ignore {
+                    return Ok(None);
+                }
+                let payload_start = raw.payload.start().to_usize();
+                if !(start < payload_start
+                    && payload_start <= end
+                    && raw.payload.end().to_usize() == end
+                    && bytes[payload_start..end].starts_with(b"ignore"))
+                {
+                    return Ok(None);
+                }
+                let Some(tag_start) = payload_start.checked_add(6) else {
+                    return Ok(None);
+                };
+                let Some(tag) = bytes.get(tag_start..end) else {
+                    return Ok(None);
+                };
+                if tag
+                    .first()
+                    .is_some_and(|byte| !byte.is_ascii() || byte.is_ascii_alphanumeric())
+                {
+                    return Ok(None);
+                }
+                // The fixed ASCII prefix has no 'coding'; SP/TAB indentation does
+                // not block cookies. Ban both delimiters throughout every tag.
+                // Empty/valid tags and formfeed within a tag remain permitted.
+                for chunk in tag.chunks(256) {
+                    tick(check)?;
+                    if chunk.iter().any(|&byte| matches!(byte, b':' | b'=')) {
+                        return Ok(None);
+                    }
+                }
+                // Safe, precharged, uninterruptible validation (at most 2 MiB).
+                // Do not short-circuit validation of later tags after a bad one.
+                if std::str::from_utf8(tag).is_err() {
+                    malformed = true;
+                }
+            }
+            None => {
+                // Ordinary comments must neither fail decoding nor name a cookie.
+                for chunk in bytes[start + 1..end].chunks(256) {
+                    tick(check)?;
+                    if chunk
+                        .iter()
+                        .any(|&byte| !byte.is_ascii() || matches!(byte, b':' | b'='))
+                    {
+                        return Ok(None);
+                    }
+                }
+            }
+        }
+        lines += 1;
+        index += 1;
+        cursor = end;
+        if index == tokens.len() {
+            // Only the final comment may omit its physical newline.
+            if cursor != bytes.len() {
+                return Ok(None);
+            }
+        } else {
+            tick(check)?;
+            let newline = &tokens[index];
+            let newline_end = newline.end().to_usize();
+            if newline.kind() != TokenKind::NonLogicalNewline
+                || newline.start().to_usize() != cursor
+                || !(cursor < newline_end && newline_end <= bytes.len())
+                || !matches!(&bytes[cursor..newline_end], b"\n" | b"\r" | b"\r\n")
+            {
+                return Ok(None);
+            }
+            cursor = newline_end;
+            index += 1;
+        }
+    }
+    if cursor != bytes.len() || !(2..=64).contains(&lines) || !malformed {
+        return Ok(None);
+    }
+    // Independent whole-module proof, CPython v3.12.11: each comment-only line
+    // sets blankline before indentation/alternate-column checks, even for mixed
+    // SP/TAB. Full coverage excludes code, joins, BOM, NUL and blank physical
+    // lines. The first two lines cannot carry cookies by the prefix/delimiter
+    // predicates above. _PyPegen_fill_token filters buffered TYPE_IGNOREs;
+    // ordinary comments/valid tags introduce no grammar error. The empty file
+    // grammar reaches ENDMARKER, then _PyPegen_make_module strictly decodes stored
+    // ignores in order, failing at the first bad tag. Normalized/appended ASCII
+    // newlines cannot repair it. UDE has no lineno: helper line 0, no visitor.
+    // The 64-line cap bounds this private proof, not Python or parser quotas.
+    let proof = Proof { _owner: owner };
+    tick(check)?;
+    Ok(Some(proof.into_failure()))
+}
+
+// Separate constructors establish their own whole-module shape/cookie predicates.
+// Only the fixed UDE@0 conclusion is shared; neither owner nor tag escapes.
 struct Proof<'owner, 'src, 'check> {
     _owner: &'owner AcceptedByteModule<'src, 'check>,
 }

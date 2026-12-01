@@ -33,6 +33,35 @@ impl Encoding {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SelectionOrigin {
+    Default,
+    TokenizerCanonicalCookie,
+    /// Finite resolver category, including Unicode UTF-8 fast-path names;
+    /// this does not assert that CPython performed a registry lookup.
+    FiniteRegistryCookie,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SourceSelection {
+    encoding: Encoding,
+    origin: SelectionOrigin,
+}
+
+impl SourceSelection {
+    pub(super) fn encoding(self) -> Encoding {
+        self.encoding
+    }
+
+    pub(super) fn origin(self) -> SelectionOrigin {
+        self.origin
+    }
+
+    pub(super) fn requires_eager_utf8_decode(self) -> bool {
+        self.encoding() == Encoding::Utf8 && self.origin() == SelectionOrigin::FiniteRegistryCookie
+    }
+}
+
 /// Only closed, proved source categories with the helper's normalized zero line.
 /// A physical UTF-8 line or an unknown codec is never promoted to a certificate.
 pub(super) fn certified_syntax(error: Error) -> bool {
@@ -69,29 +98,42 @@ pub(super) struct DecodedSource<'a> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::analysis) enum ByteSourceDomain {
+    /// Coordinate/backing identity, not an assertion about cookies or validation.
     OriginalBytes,
     DecodedUtf8,
 }
 
 #[derive(Debug)]
 pub(super) enum PreparedByteSource<'a> {
-    Original(&'a [u8]),
-    Decoded(DecodedSource<'a>),
+    Original {
+        bytes: &'a [u8],
+        selection: SourceSelection,
+    },
+    Decoded {
+        source: DecodedSource<'a>,
+        selection: SourceSelection,
+    },
 }
 
 impl PreparedByteSource<'_> {
+    pub(super) fn selection(&self) -> SourceSelection {
+        match self {
+            Self::Original { selection, .. } | Self::Decoded { selection, .. } => *selection,
+        }
+    }
+
     /// The sole source view for subsequent ranges, in `domain()` coordinates.
     pub(super) fn bytes(&self) -> &[u8] {
         match self {
-            Self::Original(bytes) => bytes,
-            Self::Decoded(source) => source.text.as_bytes(),
+            Self::Original { bytes, .. } => bytes,
+            Self::Decoded { source, .. } => source.text.as_bytes(),
         }
     }
 
     pub(super) fn domain(&self) -> ByteSourceDomain {
         match self {
-            Self::Original(_) => ByteSourceDomain::OriginalBytes,
-            Self::Decoded(_) => ByteSourceDomain::DecodedUtf8,
+            Self::Original { .. } => ByteSourceDomain::OriginalBytes,
+            Self::Decoded { .. } => ByteSourceDomain::DecodedUtf8,
         }
     }
 
@@ -99,8 +141,8 @@ impl PreparedByteSource<'_> {
     /// views. Excludes original storage and caller-owned cumulative charges.
     pub(super) fn allocation_bytes(&self) -> usize {
         match self {
-            Self::Original(_) => 0,
-            Self::Decoded(source) => source.allocation_bytes,
+            Self::Original { .. } => 0,
+            Self::Decoded { source, .. } => source.allocation_bytes,
         }
     }
 }
@@ -127,18 +169,57 @@ pub(super) fn prepare_byte_source<'a>(
     let bom = bytes.starts_with(b"\xef\xbb\xbf");
     let view = if bom { &bytes[3..] } else { bytes };
     let cookie = cookie(view, cancel)?;
-    let encoding = select_encoding(cookie, bom, cancel)?;
+    let selection = select_encoding(cookie, bom, cancel)?;
+    let encoding = selection.encoding();
     if encoding == Encoding::Utf8 {
         if bytes.len() > decoded_limit {
             return Err(Error::ResourceLimit);
         }
         reserve(bytes.len())?;
         checkpoint(cancel)?;
-        Ok(PreparedByteSource::Original(bytes))
+        Ok(PreparedByteSource::Original { bytes, selection })
     } else {
         decode_selected(view, encoding, false, decoded_limit, reserve, cancel)
-            .map(PreparedByteSource::Decoded)
+            .map(|source| PreparedByteSource::Decoded { source, selection })
     }
+}
+
+/// Validate the eager tokenizer-initialization category without constructing text.
+/// The caller must reject NUL first. Work charges remain cumulative on failure.
+/// CPython 3.12 wraps this strict decode failure as SyntaxError at line zero
+/// before parser creation, unlike default/tokenizer-canonical UTF-8 handling.
+pub(super) fn validate_eager_utf8(
+    prepared: &PreparedByteSource<'_>,
+    budget: &mut impl FnMut(usize) -> Result<(), Error>,
+    cancel: &mut impl FnMut() -> bool,
+) -> Result<(), Error> {
+    if !prepared.selection().requires_eager_utf8_decode() {
+        return Ok(());
+    }
+    checkpoint(cancel)?;
+    let bytes = prepared.bytes();
+    budget(bytes.len())?;
+    let mut start = 0;
+    while start < bytes.len() {
+        checkpoint(cancel)?;
+        let end = start.saturating_add(CHUNK).min(bytes.len());
+        match std::str::from_utf8(&bytes[start..end]) {
+            Ok(_) => start = end,
+            Err(error) if error.error_len().is_none() && end < bytes.len() => {
+                // Carry the incomplete scalar by retrying it in the next window.
+                start += error.valid_up_to();
+            }
+            Err(_) => {
+                checkpoint(cancel)?;
+                return Err(Error::Syntax {
+                    line: 0,
+                    reason: INVALID_UTF8,
+                });
+            }
+        }
+    }
+    checkpoint(cancel)?;
+    Ok(())
 }
 
 /// Decode without retaining a second source tree or exposing raw diagnostics.
@@ -175,12 +256,11 @@ pub(super) fn decode<'a>(
     let bom = bytes.starts_with(b"\xef\xbb\xbf");
     let bytes = if bom { &bytes[3..] } else { bytes };
     let cookie = cookie(bytes, cancel)?;
-    let encoding = select_encoding(cookie, bom, cancel)?;
-    let canonical = cookie.map(normal_name);
+    let selection = select_encoding(cookie, bom, cancel)?;
     decode_selected(
         bytes,
-        encoding,
-        cookie.is_some() && canonical != Some(Some(Encoding::Utf8)),
+        selection.encoding(),
+        selection.requires_eager_utf8_decode(),
         decoded_limit,
         reserve,
         cancel,
@@ -301,14 +381,14 @@ pub(super) fn raw_utf8_domain(
     let bom = bytes.starts_with(b"\xef\xbb\xbf");
     let view = if bom { &bytes[3..] } else { bytes };
     let cookie = cookie(view, cancel)?;
-    Ok(select_encoding(cookie, bom, cancel)? == Encoding::Utf8)
+    Ok(select_encoding(cookie, bom, cancel)?.encoding() == Encoding::Utf8)
 }
 
 fn select_encoding(
     cookie: Option<&[u8]>,
     bom: bool,
     cancel: &mut impl FnMut() -> bool,
-) -> Result<Encoding, Error> {
+) -> Result<SourceSelection, Error> {
     let canonical = cookie.map(normal_name);
     if bom && canonical.is_some_and(|name| name != Some(Encoding::Utf8)) {
         return Err(Error::Syntax {
@@ -316,11 +396,11 @@ fn select_encoding(
             reason: BOM_CONFLICT,
         });
     }
-    Ok(match (cookie, canonical.flatten()) {
-        (None, _) => Encoding::Utf8,
-        (_, Some(encoding)) => encoding,
+    let (encoding, origin) = match (cookie, canonical.flatten()) {
+        (None, _) => (Encoding::Utf8, SelectionOrigin::Default),
+        (_, Some(encoding)) => (encoding, SelectionOrigin::TokenizerCanonicalCookie),
         (Some(name), None) => {
-            match codecs312::lookup(name, cancel).map_err(|_| Error::Cancelled)? {
+            let encoding = match codecs312::lookup(name, cancel).map_err(|_| Error::Cancelled)? {
                 Resolution::Supported(Codec::Utf8) => Encoding::Utf8,
                 Resolution::Supported(Codec::Latin1) => Encoding::Latin1,
                 Resolution::Supported(Codec::Ascii) => Encoding::Ascii,
@@ -339,9 +419,11 @@ fn select_encoding(
                         reason: UNDEFINED_CODEC,
                     })
                 }
-            }
+            };
+            (encoding, SelectionOrigin::FiniteRegistryCookie)
         }
-    })
+    };
+    Ok(SourceSelection { encoding, origin })
 }
 
 fn checkpoint(cancel: &mut impl FnMut() -> bool) -> Result<(), Error> {
@@ -474,6 +556,10 @@ fn normal_name(name: &[u8]) -> Option<Encoding> {
 }
 
 #[cfg(test)]
+#[path = "source_initialization_tests.rs"]
+mod initialization_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
@@ -502,7 +588,7 @@ mod tests {
                 &mut || false,
             )
             .unwrap();
-            assert!(matches!(&source, PreparedByteSource::Original(_)));
+            assert!(matches!(&source, PreparedByteSource::Original { .. }));
             assert_eq!(source.domain(), ByteSourceDomain::OriginalBytes);
             assert_eq!(source.bytes(), bytes);
             assert_eq!(source.bytes().as_ptr(), bytes.as_ptr());
@@ -566,10 +652,13 @@ mod tests {
             .unwrap();
             assert!(matches!(
                 &source,
-                PreparedByteSource::Decoded(DecodedSource {
-                    text: Cow::Borrowed(_),
+                PreparedByteSource::Decoded {
+                    source: DecodedSource {
+                        text: Cow::Borrowed(_),
+                        ..
+                    },
                     ..
-                })
+                }
             ));
             assert_eq!(source.domain(), ByteSourceDomain::DecodedUtf8);
             assert_eq!(source.bytes().as_ptr(), bytes.as_ptr());
@@ -592,7 +681,9 @@ mod tests {
             };
             checkpoint(&mut cancel).unwrap();
             let cookie = cookie(bytes, &mut cancel).unwrap();
-            let encoding = select_encoding(cookie, false, &mut cancel).unwrap();
+            let encoding = select_encoding(cookie, false, &mut cancel)
+                .unwrap()
+                .encoding();
             let mut decode_checks = 0;
             if encoding != Encoding::Utf8 {
                 decode_selected(bytes, encoding, false, 1024, &mut |_| Ok(()), &mut || {

@@ -23,7 +23,7 @@ or that a whole application is understood. There are no promised dates.
 | I2 | Read-only facts and validated class-model augmentation | Synthetic integration and a bounded real-source explicit-configuration slice accepted | Preserve immutability, identity checks and provenance; broader framework/runtime interpretation remains separate |
 | I3 | Harden and release the consumable engine | **Next: release and history review** | An approved immutable release works as an upstream or mirrored dependency |
 | P0 | Shared parser backend and native JS/TS Tree-sitter migration | Scoped source/facts, rendered-diagram usefulness and external explicit-configuration boundary accepted; release gates separate | Preserve fact/proof/output contracts; no Node discovery prerequisite; package/consumer checks and supported-platform release validation |
-| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed**; F3d6 final bounded implementation/delivery PASS; production helper retained | [F3d6 ledger](docs/python-analysis.md#f3d6-single-sign-assignment-comment-witness): 364 normal / 591 byte positives, 532 matrix cases, 516 ordinary Ruff / 200 explicit gates, API/lint/source/vendor and fresh consumer/guarded cleanup PASS with snapshot limits. Target absent, already_clean, no Cargo after cleanup. Full F3/G4, version policy and G5/G6/cutover remain open. |
+| P1 | Native Python backend | Frontend-5/facts-7 **G2/G3 privately closed**; finite F3e initialization failure-policy batch **COMPLETE, all five exit items PASS**; production helper retained | [Frozen contract and receipts](docs/python-analysis.md#f3e-initialization-failure-policy-batch-closure): 1,157 unique ordinary library passes across broad + focused corrected-test rerun, **not one full green 1,157 run**; 26 API/203 explicit/final lint/source 301/vendor/final pinned inventory/legacy oracles/fresh consumer/guarded cleanup PASS. Target absent, already_clean, no Cargo afterward. **STOP initialization substages**. Not full initialization-success/source/unknown-codec/grammar/payload/resource/version/F3/G4 or G5/G6 acceptance. |
 | P2 | Rust Tree-sitter backend and language facts | Next parser milestone; Rust analysis not implemented | Model Rust structs, enums, traits, impls, functions and modules honestly; no build scripts or macro execution |
 | I4 | Broader language/model capabilities | Later | Independent use cases justify each extension without weakening the boundary |
 
@@ -38,7 +38,72 @@ Node/Chromium tooling independently of JS/TS discovery.
 
 ### Parser Acceptance
 
-**Current F3d6:** one optional sign in the shared structural assignment witness;
+**Current F3e initialization failure-policy batch closure:**
+[definition and proof frozen](docs/python-analysis.md#f3e-initialization-failure-policy-batch-closure),
+**ALL FIVE EXIT ITEMS PASS; FINITE BATCH COMPLETE. STOP INITIALIZATION SUBSTAGES.** Initial library
+**1,156 PASS / 1 FAIL / 209 ignored**, corrected only two old F3a NUL expectations;
+affected module **21 PASS / 6 ignored**, no runtime change or full library repeat.
+Coverage **1,157 unique ordinary PASS across runs**, not a single all-green broad run.
+**26 API / 203 explicit**, final lint/source **301**/vendor/final pinned **292/1,503**
+and all legacy oracles PASS. **Fresh consumer/guarded cleanup PASS**, exact SOURCE
+snapshot/limits and **1,491,353,600-byte (~1.39 GiB)** allocation estimate centrally.
+Byte-facts-21 docs frozen for final read-only source/vendor/Git/helper checks,
+without rebuilding; no further initialization substages/features authorized.
+HEAD still `d33a541` (`f3 d6`), dirty completed uncommitted D7 + E1 baseline;
+closure is unstaged/uncommitted, not clean/committed. Target **absent**, follow-up
+`already_clean`, no Cargo after cleanup; no owned artifacts retained,
+no inherited consumer/cache PASS. Historical receipts/hashes/WORKTREE
+inputs remain unchanged. No parser/vendor/public/default/version-policy expansion.
+
+**Historical completed, uncommitted F3e1:** provenance-preserving source selection, then eager strict UTF-8
+initialization for effective finite-registry cookies: **two logical checkpoints**,
+not separate commits or a standalone intermediate-build claim. The
+[E1 ledger](docs/python-analysis.md#f3e1-initialization-provenance-and-eager-utf8)
+owns the pinned pre-Parser_New SyntaxError@0 proof, API/flow and honest initial
+test failures/corrections. Focus **25 PASS / 1 ignored**, source **27 PASS / 1 ignored**,
+corrected initial oracle **168 certified + 16 outside + 32 positive PASS** precede
+final pin/matrix revisions; final broad gates now verify those revisions **PASS**.
+**Bounded IMPLEMENTATION + DELIVERY PASS**: full-project library **1,145 PASS / 208 ignored,
+910.37 s ONCE**, 26 API, all 202 explicit gates, fmt/final Clippy/source/vendor.
+**585 Ruff ok = 551 ordinary + 34 opt-ins** across commands, not all parity.
+All 784 negative matrix / 88 outside / 364 normal / 639 byte positives PASS.
+Fresh consumer/guarded cleanup **PASS** with snapshot limits centrally. Initial/final Clippy both PASS, no lint
+failure; test-only corrections are not a first-try-all-validation claim. Byte-facts-20; private source
+API/pre-parser flow intentionally change, not public/production/default/version.
+Schema 13/no patch 14; **301 source paths PASS**. Actual HEAD
+**`d33a541` (`f3 d6`)** remains; baseline **dirty completed uncommitted D7**, E1
+unstaged/uncommitted on it. Target absent, follow-up `already_clean`, no Cargo after
+cleanup; no owned artifacts retained or inherited D7 delivery/cache PASS.
+See the [obligation map](docs/python-native-replacement-feasibility.md#central-obligation-map):
+finite initialization bounded implementation/delivery PASS is not
+full source/version/cutover closure. All scratch owned runs removed; unchanged
+501 script / 249 vendor-script suites not rerun. **Docs frozen for main's final
+read-only source/vendor/Git/helper checks, without rebuilding.**
+
+**Historical completed, uncommitted D7 checkpoint follows**, not rebased. Its
+clean-tree/cache/receipt statements describe D7 only, not E1.
+**At F3d7:** separate comment-sequence inspector, after singleton/before D3;
+whole-module proof over 2..=64 comment-only lines, not a generic precedence engine.
+[D7 ledger](docs/python-analysis.md#f3d7-comment-sequence-type-ignore-certificate)
+records focused **41 PASS**, initial oracles and the negative-helper-only correction.
+Final bounded **IMPLEMENTATION + DELIVERY PASS**: **528 ordinary Ruff / 33 ignored**, 26 API,
+all 201 explicit gates, lint/source/vendor; **616 matrices/pins / 364 normal /
+607 byte positives** verified, including revised 64-line cases. Known-limit
+assertions are not all parity. Fresh consumer/guarded cleanup **PASS** with snapshot
+limits centrally. **Docs frozen for main's final read-only source/vendor/Git/helper
+checks, without rebuilding.**
+Byte-facts-19, normal facts-7/frontend-5 and production/public/default unchanged.
+Git-observed HEAD `d33a541` (`f3 d6`) contains complete D6; initially clean, D7
+unstaged/uncommitted. Source 298 (+1) PASS, schema 13 unchanged,
+no patch 14. Target absent, follow-up `already_clean`, no Cargo after cleanup;
+no owned artifacts retained or inherited D6 consumer/cache PASS. The
+[central obligation map](docs/python-native-replacement-feasibility.md#central-obligation-map)
+separates closed bounded families from open regions/next proofs; outside vectors
+are regression witnesses, not the requirements inventory. No broader approval.
+
+**Historical D6, now committed at `d33a541` (`f3 d6`):** following receipts/status
+are D6 only, not D7. Preserve hashes/WORKTREE inputs.
+**At F3d6:** one optional sign in the shared structural assignment witness;
 independent D1/D3 proofs, no general expressions or numeric-value computation.
 [D6 ledger](docs/python-analysis.md#f3d6-single-sign-assignment-comment-witness):
 final bounded **implementation/delivery PASS**: **516 ordinary Ruff / 32 ignored**, 26 API,

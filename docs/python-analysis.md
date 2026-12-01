@@ -22,15 +22,21 @@ or Flask support and does not remove basic non-web Python callable discovery,
 local service/network candidate views, or the existing Python agent path.
 
 Production remains `python-static-8-generic-facts` with the selected trusted
-Python >=3.12 helper. Current bounded work is [F3d6](#f3d6-single-sign-assignment-comment-witness):
-the shared assignment-comment witness admits one optional sign, with independent
-D1/D3 proofs. Final bounded **implementation/delivery PASS**: Ruff/API/200 explicit
-gates, lint/source/vendor, all matrices/cross-pins and fresh consumer/guarded cleanup
-with snapshot limits below. **Docs frozen for main's final read-only source/vendor/
-Git/helper checks, without rebuilding.** Target absent, follow-up `already_clean`,
-no Cargo after cleanup; no historical consumer/cache PASS inherited.
-Git-observed HEAD `590faab` (`f3 d5`) contains complete D5; initially clean,
-D6 unstaged/uncommitted. D5 receipts are historical, not D6 passes.
+Python >=3.12 helper. Current work is the finite
+[F3e initialization failure-policy batch closure](#f3e-initialization-failure-policy-batch-closure),
+byte-facts-21: **finite F3e initialization failure-policy batch COMPLETE; all five exit items PASS**.
+**STOP initialization substages.** Technical validation used a broad run plus a
+focused test-only correction rerun, **not a single full 1,157-PASS run**.
+Fresh consumer/guarded cleanup PASS; target absent, follow-up `already_clean`, no
+Cargo afterward. Docs frozen for final read-only source/vendor/Git/helper checks,
+without rebuilding. Full G4/source-success/version/public cutover remain open.
+The five frozen exit items below end with one integrated receipt, then **mark the
+batch complete and stop**, not another initialization microstage. HEAD remains
+`d33a541` (`f3 d6`); closure builds unstaged/uncommitted on dirty, completed,
+uncommitted D7 + E1. Historical receipts/hashes/WORKTREE inputs are not rebased or
+inherited as current validation. See the
+[central obligation map](python-native-replacement-feasibility.md#central-obligation-map)
+for closed bounded families versus remaining proof obligations.
 The following D3 overview is historical, now committed at `bc59087`; its old
 HEAD/cache/authorization statements and receipts are preserved, not current status.
 
@@ -104,7 +110,7 @@ The finite completion ledger is:
 | P1-G1 | Generic expression and ordinary-body coverage: containers/operators/indexing, call-free defaults, conditions, loops and context managers; hidden calls/warnings, owner restoration, spans and one counted walk remain exact. | Implemented and locally validated for the bounded G1 subset below |
 | P1-G2 | Close the generic visitor inventory: remaining statements, targets/writes/imports, arbitrary callees/splats, comprehensions/lambdas/generators, await/yield/walrus, all headers and literal/identifier forms. Every target-version node has a normalization/traversal rule and cross-family oracle cases. | **PRIVATE IMPLEMENTATION COMPLETE/CLOSED** for current admitted Python 3.12 Module-AST lane: closed class/field inventory + full-output/raw-replay coverage, 364 matching positives and completed preservation checkpoint; not complete Python compatibility or G4–G6/cutover |
 | P1-G3 | Preserve every existing discovery/framework side output: decorators, CLI/job/API entry facts, route diagnostics and FastAPI host/prefix/include/mutation metadata, including aliases and literal-retention limits. | **PRIVATE IMPLEMENTATION COMPLETE/CLOSED** for the same admitted lane, including metadata/diagnostic/cap coverage and completed preservation: 108 Ruff (17 opt-in), 685 library (191 ignored), 18 adapter / 8 engine, 165 reference + 3 native; no new framework semantics or G4–G6/cutover approval |
-| P1-G4 | Close grammar/version/encoding/failure differences: original-byte digests, decoding/cookies, physical layout and exact observable parse diagnostics. No unexplained valid-file rejection or invalid-file acceptance in the approved compatibility suite. | Open: F3d6 final bounded implementation/delivery PASS: 364 normal / 591 byte positives, 532 matrix negatives/cross-pins, Ruff/API/200 explicit gates/lint/source/vendor and fresh consumer/guarded cleanup with snapshot limits. Target absent, already_clean, no Cargo after cleanup. See F3d6 ledger; full F3/G4 remains open. |
+| P1-G4 | Close grammar/version/encoding/failure differences: original-byte digests, decoding/cookies, physical layout and exact observable parse diagnostics. No unexplained valid-file rejection or invalid-file acceptance in the approved compatibility suite. | Open overall: [finite F3e initialization failure-policy batch COMPLETE](#f3e-initialization-failure-policy-batch-closure), all five exit items PASS; STOP initialization substages. Broad + focused corrected-test coverage, not one full 1,157-PASS run; 26 API/203 explicit/final lint/source/vendor and fresh consumer/guarded cleanup PASS. Target absent, already_clean, no Cargo afterward. This closes only the existing-profile failure policy, not initialization success, unknown codecs, grammar/payload/resource/version compatibility or G4/G5/G6. E1/D7 receipts remain historical. |
 | P1-G5 | Integrate distinct native identity, evidence/snapshots, CLI/library dispatch, workflow revalidation and capabilities. Preserve old-save reading/rendering; rediscovery invalidates stale claims. Native operation must not probe Python. | Pending; public migration design required |
 | P1-G6 | Existing-engine usefulness and operational/cutover acceptance: class/callable/API/network/services views, adapter proofs, saved-source reuse, supported platforms/toolchain/package/resource checks, then explicit replacement approval. | Pending |
 
@@ -1942,7 +1948,579 @@ rebuilding; the pre-documentation receipt does not self-attest these edited byte
 - `scripts/{generate,check,test}_python_codecs312.py`: offline isolated reproduction and profile gates
 - [Development workflow](development-workflow.md), [release boundary](releasing.md), [third-party notices](third-party-notices.md)
 
+#### F3e initialization failure-policy batch closure
+
+##### Overview
+
+This is the **definitive finite F3e batch**, not an F3e2 microstage or an invitation
+to keep adding initialization substages. **ALL FIVE frozen exit items PASS:
+FINITE F3e INITIALIZATION FAILURE-POLICY BATCH COMPLETE. STOP INITIALIZATION SUBSTAGES.**
+Docs frozen for final read-only source/vendor/Git/helper checks, without rebuilding;
+no new features/substages authorized. This closes only the existing-profile failure policy.
+Git-observed HEAD remains **`d33a541` (`f3 d6`)**; the baseline is **dirty completed
+uncommitted D7 + E1**, and closure builds on those **unstaged/uncommitted** bytes.
+Preserve historical receipts, hashes and WORKTREE inputs without rebasing.
+
+**Frozen exit checklist (exactly five items):**
+
+1. **Freeze/proof PASS:** exactly six existing `source::certified_syntax` line-zero reasons:
+   NUL (`NULL_BYTE`), `BOM_CONFLICT`, `CODEC_DECODE`, `NON_TEXT_CODEC`,
+   `UNDEFINED_CODEC`, `INVALID_UTF8`, with their initialization precedence.
+2. **Publication PASS:** uniform typed publication retains line/reason and the unchanged whitelist,
+   with a final **Decode cancellation poll before publishing metadata**.
+3. **Independent inventory/oracle/final pins PASS:** all **128 ASCII high
+   bytes**, every undefined mapping in **62 admitted ASCII-identity tables**
+   (**21 with holes**), **18 non-text keys**, **one undefined key**, existing
+   **eight UTF-8 alias keys/E1 matrix**, normalized BOM classes and NUL dominance.
+4. **Legacy fixtures/oracles/ten promotion pins PASS:** retain bytes/order and known initialization
+   promotions with strong metadata, and preserve uncertified unknown/unadmitted,
+   default/canonical physical-fault, parser, resource and cancellation boundaries.
+5. **Integrated technical validation + fresh consumer/guarded cleanup PASS:**
+   the receipt accepts one broad run plus a focused test-only rerun, not a wasteful
+   full repeat. **BATCH COMPLETE; STOP initialization substages**.
+   Fresh delivery/cache receipts below, not inherited historical PASS.
+
+##### API / Interfaces
+
+Private `byte_facts::publish_source_failure(error: source::Error, file, cancel)
+-> ByteOutcome` centralizes source syntax-error publication. It polls Decode first,
+then destructures typed `Error::Syntax { line, reason }`: it does **not** replace a
+typed error with a reason-only line-zero reconstruction. It publishes
+`InvalidSource / SourceSyntax`, `syntax_error_line: Some(LogicalLine(line))` and the
+same reason; `failure: Some(SyntaxError, line)` exists **only** when
+`source::certified_syntax(error)` is true. The returned outcome is `NotParsed(reason)`.
+Cancellation wins before any of those failure fields are written.
+
+`source.rs`'s whitelist is unchanged: each of the six reasons certifies **only at
+line 0**. Physical-line errors and unrelated syntax reasons remain uncertified.
+Source NUL creates typed `Syntax { line: 0, reason: NULL_BYTE }` before selection;
+preparation errors retain their typed line, and E1 uses the same publisher.
+There are no native parser statistics, validated-AST callbacks or semantic records
+on these failures; retain the module baseline and original-byte hash only.
+
+Only private byte policy advances to **`python-ruff-private-byte-facts-21`**.
+Normal facts-7/frontend-5, production static-8 / selected Python >=3.12 helper,
+public API/schema, saved evidence, default and versions remain unchanged.
+
+##### Data Flow
+
+Hash original bytes → NUL check → BOM/cookie selection → admitted strict decoder
+or E1 eager UTF-8 validation → typed failure publisher, or the existing one-parse
+path. **NUL precedes BOM; BOM conflict precedes registry lookup**. Coordinates keep
+their original/decoded domain; `OriginalBytes` does not mean no initialization.
+Quotas, once-only cumulative reservations, source preparation, `SourceSelection`
+and E1's **baseline n + eager scan n** ledger carry remain unchanged. The new final
+Decode poll on errors changes private timing, **not deadline equivalence**.
+
+The proof is pinned to **CPython 3.12.11 bytes/ONLY_AST**, not arbitrary interpreters:
+
+- `_Py_SourceAsString` rejects NUL with SyntaxError, absent line normalized to **0**,
+  **before tokenizer creation**.
+- `decode_str` / `check_coding_spec` detects BOM conflicts **before lookup**.
+- Strict ASCII, undefined admitted single-byte mappings, non-text/undefined codec
+  selections and eager UTF-8 fail tokenizer initialization; then
+  `_PyPegen_raise_tokenizer_init_error` wraps them as **SyntaxError@0 before
+  `Parser_New`**. They cannot borrow D1–D7 payload UnicodeDecodeError authority.
+- This covers existing admitted ASCII/Latin-1/62-table source failure categories.
+  Latin-1 and fully defined tables cannot invent a decoding fault.
+
+The consolidated ignored oracle in **existing** `ruff_codec_batch.rs` is
+`trusted_byte_source_initialization_policy_is_complete`, with one ordinary closed
+inventory guard. Independent Python receives codec names, enumerates **16,128
+positions** (62 tables + ASCII), and compares the **complete missing-pair set before**
+actual-helper/`ast.parse` checks for every source case. Observed **U = 292** canonical
+undefined points across **21/62** tables give **876** three-variant cases; ASCII's
+128 bad points give **384**, totaling **1,260 decoder source cases**. Add non-text
+**18**, undefined **1**, NUL **72**, BOM **60**, retained codec negatives **84** and
+eager UTF-8 **8**: **C = 1,503 = 3 × U + 627**. The definition's prior **+727 was
+an arithmetic error**, not a historical validation receipt. Main has now pinned
+`canonical_undefined == 292` and `cases.len() == 1503`; **final pinned oracle PASS**.
+Retained negatives keep bytes/order; separate **168-case E1** and all D1–D7 gates remain.
+
+Native checks run in **128-source chunks with unique synthetic paths/modules**,
+not per-row identity recomputation. They still check per-source metadata/hash,
+original-byte actual-helper SyntaxError@0 records, zero AST callbacks/replay and
+complete batch module baselines. Requests are bounded to **128** per invocation.
+These are **1,503 comparisons**, including 84 retained cases/overlap, not 1,503
+unique-input or independent-proof claims.
+
+##### Edge Cases
+
+Known oracle promotions are **ten existing outside occurrences**, not ten new
+matrix cases: D3 `[13]` ASCII; D4 `[8]` ASCII; D7 `[6]` ASCII / `[8]` NUL;
+E1 `[0,1]` BOM / `[2,3]` NUL / `[6,7]` ASCII/cp1252. Original outside arrays,
+bytes/order and underlying outcome categories stay unchanged. New explicit flags
+assert **SyntaxError@0 initialization**, not old payload UDE authority. D1/D2
+matrices are unchanged. Outside partitions become:
+
+| Group | Globally uncertified | Existing legacy | Initialization |
+| --- | ---: | ---: | ---: |
+| D3 | 12 | 1 own | 1 |
+| D4 | 13 | 0 | 1 |
+| D7 | 14 | 0 | 2 |
+| E1 | 10 | 0 | 6 |
+
+Across all **88 outside occurrences**: **72 globally uncertified + 3 same-legacy +
+3 prior cross-legacy + 10 initialization**; not 88 uncertified. Unit-fixture review
+found **60 = 35 initially reviewed + 25 D5/D6 NUL occurrences**, then **two F3a NUL
+occurrences** in the full run: **62 existing fixture occurrences promoted**, not
+unique byte strings. Baseline helpers are not weakened: generic
+`assert_source_initialization_failure` requires strong certificate/root/NoPreParse/
+baseline/hash assertions; default/canonical `failure: None` controls stay intact.
+
+**Excluded:** new codecs, unknown registry membership, unsupported text codecs,
+default/canonical physical UTF-8 faults, general grammar/payload precedence,
+version/resource equality, public G5/G6 integration and cutover. Completion means
+**finite initialization failure-policy closure**, not full initialization success,
+source or grammar compatibility, full F3/G4, parser/vendor expansion or narrowing
+the production Python >=3.12/version contract.
+
+##### Example usage
+
+Private `b"# coding: ascii\n# ordinary \xff\n"` and
+`b"# coding: u8\ndef broken(:\n# \xff\n"` require SyntaxError@0 / NotParsed before
+grammar. Adding NUL wins over either codec and over a BOM conflict. Canonical
+UTF-8 comment controls retain their separate admission/failure-None behavior.
+
+##### Validation and related files
+
+**Main-reported first executions:** focus **39 ordinary PASS = 20 byte initialization
+(8 new / 12 old) + 5 private byte_facts (3 new / 2 old) + 14 byte-codec controls**;
+format check and all-target Clippy **PASS first execution**. Consolidated independent
+oracle **PASS FIRST, 6.84 s**, covering all 16,128 positions and 1,503 comparisons above.
+- Initial integrated library: **1,156 PASS / 1 FAIL / 209 ignored, 946.60 s**.
+  Sole failure: old `f3a_nul_syntax_and_version_failures_never_lower_recovery_ast`
+  still used strictly globally uncertified `assert_rejected` for **two NUL fixtures**.
+  Main changed only those expectations to the strong generic source-initialization
+  helper + exact `NotParsed(NULL_BYTE)`; strict helper and grammar/version None
+  controls unchanged. **Runtime unchanged since first focused compile**.
+- Final affected **byte_fact_tests: 21 PASS / 6 ignored, 24.12 s**, executing the
+  entire corrected function including all version controls. Full library **not
+  repeated** after this test-only fix: **1,157 unique ordinary library tests PASS
+  across broad + focused coverage**, not a single full 1,157-PASS run or first-try
+  all-green broad gate. This proportional rerun satisfies preservation acceptance.
+- After fix: **18 adapter_api PASS, 16.15 s + 8 engine_api PASS, 1.05 s**;
+  **203 explicit PASS = 165 reference (225.43 s) + 3 native (1.13 s) + 35 Ruff
+  (464.66 s)**, known limits included, not all parity. Final fmt/all-target Clippy
+  **PASS, 13.03 s** (pre-fix integrated Clippy **PASS, 12.92 s**).
+- Final pinned **292/1,503** oracle and independent **16,128-position** inventory,
+  all old D1–D7/E1 matrices, ten initialization promotions/membership pins **PASS**.
+  Keep old **784 matrix** and new **1,503 corpus comparisons** separate, not a unique
+  proof aggregate; SyntaxError@0 initialization is distinct from payload UDE@0.
+  **364 normal / 639 byte positives PASS**, complete facts/IDs/diagnostics/raw
+  unsorted replay; old groups **117/71/44/112/20**, codec/resource membership **[]**.
+- Deduplicated Rust output: **598 unique Ruff successes = 563 ordinary + 35 opt-ins**
+  across broad/focused/explicit runs, not 598 new cases. Source **301 PASS**, no new
+  closure paths; vendor **99 files / 67 Rust / 2,392,196 bytes PASS** (65 pristine,
+  14 modified / 51 unchanged upstream / 2 authored), schema **13**, no patch **14**.
+  Priority actual-closure versus inherited-D7/E1 and pinned-CPython review: **no
+  P0–P3**, reviewer ran no tests. Git diff check **PASS**; unchanged source.rs,
+  resolver/tables/vendor/parser/limits/scripts/helper/manifests, no fresh **501/249**
+   script/vendor-script results.
+- **Fresh consumer PASS:** **105 fresh-lock packages**, one
+  **`native_typescript_public_api_offline` PASS**, five contained Ruff crates,
+  `tree_sitter_language` **0.1.5**, source-hash recheck PASS. Tested **SOURCE snapshot
+  `619c787dab8ab185b7aef400977d08b2c2d23c4a1de5f949fbe6b9a9ae7915c3`**,
+  **301 paths / 13,622,720 bytes**: **not a Git commit or later receipt-prose
+  attestation**. Helper child cleaned; owned parent
+  `~/.cache/agent-test-runs/init-batch-consumer-parent.XxBREm` removed by successful
+  `rmdir` trap; no owned artifacts retained.
+- **Guarded cleanup PASS:** preflight clear, **zero blockers / protected count 0 /
+  no samples**, normal `debug`/`tmp` top-level only, no user deliverables; shared
+  scratch parent empty at inspection. Actual apply **`cleaned`**, Cargo return code
+  **0**, target **absent**; **1,491,353,600 estimated allocated bytes (~1.39 GiB)**
+  removed, not an exact APFS delta. Follow-up helper **`already_clean`** / Git diff
+  check **PASS**, **NO Cargo after cleanup**. Protected JS `.ideomancer/`, global
+  caches/toolchains/other projects untouched; no owned artifacts retained.
+- **All five exit items PASS; finite batch COMPLETE. STOP initialization substages.**
+  HEAD `d33a541`, dirty D7 + E1 baseline/closure remain unstaged/uncommitted, not
+  clean or committed. No historical receipts rebased. Docs frozen for final
+  **read-only source/vendor/Git/helper checks without rebuilding**. This editor
+  runs no commands/tests/builds/Cargo/cleanup/Git writes; no broader approval.
+
+Related: `python_ruff/{byte_facts,source,codecs312,byte_utf8_initialization_tests}.rs`,
+`python_parity/ruff_codec_batch.rs`, retained E1/D1–D7 batches, and the
+[obligation map](python-native-replacement-feasibility.md#central-obligation-map).
+
+#### F3e1 initialization provenance and eager UTF8
+
+**Historical completed, uncommitted E1 checkpoint:** all receipts, policy and
+cache/authority statements below describe E1 only, not current F3e closure.
+
+##### Overview
+
+F3e1 closes one finite tokenizer-initialization category: **bounded private
+IMPLEMENTATION + DELIVERY PASS**, including final revised matrix/pins and fresh
+consumer/guarded cleanup with snapshot limits below, not full initialization/source
+domain or F3/G4 closure. **Docs frozen for main's final read-only source/vendor/Git/
+helper checks, without rebuilding.**
+Actual HEAD is still **`d33a541` (`f3 d6`)**. The baseline was **dirty completed,
+uncommitted D7**; new E1 builds on it **unstaged/uncommitted**. D7 source, history,
+receipts, hashes and WORKTREE inputs remain preserved, **not rebased**. Its former
+clean-tree/absent-target statements describe that historical checkpoint only.
+
+There are **two logical checkpoints**: provenance preservation, then the behavior
+fix. These are **not separate commits**, nor a claimed standalone intermediate
+build. Private policy becomes **`python-ruff-private-byte-facts-20`**. Normal
+facts-7/frontend-5, production static-8 / selected Python >=3.12 helper, public
+API/schema, defaults, versions and saved evidence remain unchanged. The **private
+source API and pre-parser flow intentionally change**. Vendor/scripts/data/helper/
+manifests/limits stay unchanged: schema **13**, no patch **14**. Three new test/oracle
+paths give **301 source paths verified PASS (298 D7 + 3 E1)**; existing runtime
+`source.rs`/`byte_facts.rs` are already fingerprint inputs.
+
+##### API / Interfaces
+
+- Fixed-size private `SourceSelection { encoding: Encoding, origin: SelectionOrigin }`
+  has private fields and `encoding()`, `origin()`, `requires_eager_utf8_decode()`
+  getters. Origins are `Default`, `TokenizerCanonicalCookie`, `FiniteRegistryCookie`.
+  Eager validation requires **Utf8 AND FiniteRegistryCookie**; the category does
+  not assert CPython actually used registry lookup rather than a Unicode fast path.
+- `PreparedByteSource::Original { bytes, selection }` / `Decoded { source, selection }`
+  preserve `bytes()`, `domain()`, `allocation_bytes()` and original-byte hashing.
+  Select once; BOM conflict precedes lookup. Provenance alone adds no polls/copies
+  or reservation; source preparation **still does not strictly validate UTF-8 aliases**.
+- `decode` and `raw_utf8_domain` project the selection into their old semantics and
+  poll counts. Strict text alias errors keep line **0**; canonical/default errors
+  keep physical lines. `OriginalBytes` means coordinates/backing, **not no cookie
+  or no initialization**.
+
+```rust,ignore
+// In source.rs (private API):
+pub(super) fn validate_eager_utf8(
+    prepared: &PreparedByteSource<'_>,
+    budget: &mut impl FnMut(usize) -> Result<(), Error>,
+    cancel: &mut impl FnMut() -> bool,
+) -> Result<(), Error>
+```
+
+This private validator is a no-op with **no extra poll or charge** for default,
+tokenizer-canonical and non-UTF-8 selections. On the eager category it checkpoints,
+precharges `bytes.len()`, strictly validates windows of **at most 256 bytes**,
+carries an incomplete scalar into the next window, and polls finally. No source
+copy, decoded buffer or whole-source `str` is constructed. Invalid input returns
+exactly `Error::Syntax { line: 0, reason: INVALID_UTF8 }`, after a final validator
+poll; the root performs a final **Decode** poll before publishing the certificate.
+
+##### Data Flow
+
+1. Hash original bytes; existing NUL rejection, source-preparation errors and BOM
+   conflicts run earlier. Those other preparation errors remain **uncertified** on
+   this byte path; E1 does not upgrade them via the broader text-path whitelist.
+2. Prepare once and reserve source bytes once: **2 MiB/file, 32 MiB cumulative/run**.
+   Successful reservations remain cumulative even for later negative outcomes.
+3. Start the existing compatibility ledger at `bytes.len()`. Only eager UTF-8
+   adds the strict scan's `bytes.len()` charge. Valid aliases carry this ledger
+   into `parse_prepared`, guard allocations and later admission, **without reset**.
+4. Invalid eager input yields root **InvalidSource / SourceSyntax / NotParsed**,
+   reason `"invalid UTF-8 source"`, `Failure(SyntaxError, 0)`; candidate
+   **SyntaxError / Some(0)** with the same certificate and reason. Preserve only
+   the module baseline and original-byte hash: zero validated-AST callbacks,
+   nodes/edges, reported compatibility nodes/work, diagnostics or raw replay. No
+   **PreParse / Token / PostParse** checkpoints, and no invented parser statistics.
+5. Valid aliases reach **one OriginalBytes parse**, with the retained cumulative
+   ledger. Some valid and invalid alias timing/resource outcomes intentionally
+   change; there is no hard-deadline or live-RSS guarantee.
+
+The proof is pinned to **CPython 3.12.11 bytes / ONLY_AST**:
+`_Py_SourceAsString` rejects NUL first; `_PyTokenizer_FromString` calls `decode_str`
+(newline/BOM handling, effective first-two-line cookie and historical normalization).
+A noncanonical finite UTF-8 selection calls strict **all-source `PyUnicode_Decode`**,
+through its fast path or registry. Failure is wrapped by
+`_PyPegen_raise_tokenizer_init_error` as **SyntaxError at helper line 0 before
+`Parser_New`**. This is **not payload UnicodeDecodeError**; grammar or payload
+errors cannot win after this initialization failure. No D1–D7 predicate expands;
+their no-cookie proofs remain necessary for their later grammar/deferred authorities.
+
+##### Edge Cases
+
+- An eligible cookie inside a TYPE_IGNORE spelling can select the codec. Effective
+  first/second-line history matters, not simply the presence of `coding` bytes.
+- Representative spellings for the **eight actual resolution keys** are `cp65001`,
+  `u8`, `utf`, `utf8`, `utf8_ucs2`, `utf8_ucs4`, `utf__8`, `utf__8_sig`. The last two
+  resolve as keys **`utf_8` / `utf_8_sig`**. Literal **`utf_8`** is tokenizer-canonical,
+  as are `utf-8` and historical `utf-8-…` suffix forms: **no eager validation**.
+- BOM/alias conflicts remain earlier **uncertified** outcomes, not E1 promotions.
+  Other codecs, NUL, unknown names and arbitrary selected-interpreter behavior gain
+  no new authority. Default/canonical opaque ordinary-comment behavior is retained.
+- Metering and cancellation are sticky/cumulative on success and failure; zero
+  reported compatibility work on a pre-parser failure does not mean zero internal
+  charges. No refund, allocation, source repair or extra parse is introduced.
+
+##### Example usage
+
+Private captured bytes `b"# coding: u8\n# ordinary \xff\nvalue=call()\n"` fail at
+initialization with **SyntaxError@0 / NotParsed**, even if the body is instead bad
+grammar. Replacing `u8` with canonical `utf_8` does not trigger E1; an ordinary opaque
+comment can still reach one byte parse. Valid UTF-8 `u8` source parses once while
+retaining its extra scan charge. These are private candidate examples, not a public
+backend switch or a new production encoding policy.
+
+##### Validation ledger — main-reported, final bounded IMPLEMENTATION + DELIVERY PASS
+
+- Actual first initialization-filter focus: **24 PASS / 1 FAIL / 1 ignored**;
+  filter included **23 new + 2 unrelated old** ordinary tests. Failure was a test's
+  incorrect `guards < n` assumption: the existing D7 guard also precharges `n`.
+  Changed only that assertion to **`> 0`**; retained binary-search exact boundary
+  **±1** and default-source **n** difference. No runtime fix for this test failure.
+- Rerun **25 PASS / 1 ignored, 27.01 s** = **23 new + 2 unrelated old**.
+  Source filter **27 PASS / 1 ignored** = nested **11 new + 16 old**; selection-once,
+  reservation and poll contracts **PASS**. These are focused, not broad receipts.
+- First new oracle failed **after 168 certified cases**: an outside unsupported
+  codec has root reason `unsupported source codec` versus candidate normalized
+  `unsupported codec`. Corrected the test to assert the **existing explicit
+  mapping**, not a runtime fix or weakening of global helpers.
+- Second new oracle **PASS, 108.66 s**: **168 = 8 names × 7 bad spellings × 3
+  layouts** certified SyntaxError@0, **16 globally uncertified outside**, **32
+  positives = 24 alias + 8 canonical/default**. This PASS predates final revisions.
+- Main **then** pinned outside outcomes: **[0,1] NotParsedBomConflict**, **[2,3]
+  NotParsedNul**, **[4] Unresolved**, **[5] Unsupported**, **[6,7] Decoder**,
+  **[8..13] SourceFailed**, **[14,15] SyntaxRejected**. It also added valid-grammar
+  bodies in parts of matrix layouts **0/1** to cover malformed ordinary comments
+   alone. **Final explicit gate verifies all revised cases and exact outside pins PASS**:
+   168 certified / 16 outside / 32 positive, including bad ordinary comments with
+   otherwise valid grammar. D1–D7 matrices, legacy and cross-authority pins also PASS.
+- Existing effective-`u8` legacy D1 cookie-history, D2 cookie-hazard and D7
+  first/second-cookie controls retain their bytes and now explicitly assert E1
+  **NotParsed / SyntaxError@0**. Canonical counterparts remain
+  **ParsedUnsupported / failure None**. No global helper was weakened.
+- Combined negative matrix **verified PASS**: **784 = 616 post-parse D1–D7 UDE@0 +
+  168 pre-parse E1 SyntaxError@0**, **not the same exception**. **88 outside = 82 globally
+  uncertified + 3 same-authority promotions + 3 cross-authority**; old **72**
+  partitions unchanged, plus new **16**, all **PASS**. **364 normal / 639 byte positives
+  = 607 + 32 PASS**, complete facts/IDs/diagnostics/raw unsorted replay. All five old
+  groups **117 / 71 / 44 / 112 / 20** retain exact codec/resource membership **`[]`**.
+- Broad **full-project library ONCE** for shared source selection, not just Ruff:
+  **1,145 PASS / 208 ignored, 910.37 s**, after final valid-grammar matrix/outside pins.
+  **18 adapter_api PASS, 15.97 s / 8 engine_api PASS, 1.08 s**.
+  All **202 explicit PASS = 165 reference (225.15 s) + 3 native (1.15 s) +
+  34 Ruff (465.37 s)**, including known-limit assertions, **not all parity**.
+  Main's actual full-output count confirms **585 Ruff ok = 551 ordinary + 34 opt-ins**
+  across commands; do not confuse this with the full-project library count.
+- Product formatting check and final all-target Clippy **`--no-deps -- -D warnings`
+  PASS, 12.31 s**. Initial Clippy **PASS, 26.94 s**, before test-pin revisions;
+  **no lint failure**. Core initialization/provenance unchanged since first compile;
+  test-only budget-assumption/reason-normalization corrections above mean this is
+  **not a first-try-all-validation claim**.
+- Source checker **301 paths PASS = 298 D7 + 3 E1 test/oracle paths**; existing
+  runtime files already fingerprinted. Vendor checker **99 files / 67 Rust sources /
+  2,392,196 bytes PASS**, **65 pristine anchors / 14 modified / 51 unchanged upstream /
+  2 authored sources**; schema **13 unchanged**, no patch **14**.
+- Priority review of actual diff (**scoped E1 versus inherited D7**) and pinned
+  CPython source verification found **no P0–P3 findings**; review ran **no tests**.
+  All scratch owned runs removed. Unchanged **501 script / 249 vendor-script** suites
+  **not rerun**, no fresh claims.
+- **Fresh checkout consumer PASS**: **105 fresh-lock packages**, one
+  **`native_typescript_public_api_offline` PASS**, five contained Ruff crates,
+  `tree_sitter_language` **0.1.5**, source-hash recheck **PASS**. Tested **SOURCE snapshot
+  `85dd3040d95fce802d362e2167fd0ee5073dbeb2c87bf8c7beee7579a8854ae5`**,
+  **301 paths / 13,554,595 bytes**: **not a Git commit or later receipt-prose
+  attestation**. Helper child cleaned; owned parent
+  `~/.cache/agent-test-runs/f3e1-consumer-parent.wWxy9H` removed by successful
+  `rmdir` trap; no owned artifacts retained.
+- **Guarded cleanup PASS**: main's preflight clear, **zero blockers / protected
+  count 0 / no protected samples**; normal `debug`/`tmp` top-level only, no user
+  deliverables, shared scratch parent empty at inspection. Actual apply status
+  **`cleaned`**, Cargo return code **0**, target **absent**. Removed **1,475,084,288
+  estimated allocated bytes (~1.37 GiB)**, not an exact APFS free-space delta.
+  Follow-up helper **`already_clean`** and Git diff whitespace check **PASS**;
+  **no Cargo after cleanup**. Protected JS `.ideomancer/` artifacts, global caches,
+  toolchains and other projects untouched; no owned artifacts retained.
+- **All bounded IMPLEMENTATION + DELIVERY gates PASS**; no historical D7 consumer/
+  cache PASS inherited. **Docs frozen for main's final read-only source/vendor/Git/
+  helper checks, without rebuilding.** Actual HEAD still `d33a541`; current D7 + E1
+  remain unstaged/uncommitted on the dirty D7 baseline, not clean or committed.
+  Historical D7 receipts remain unchanged, not rebased. No broader public/default/
+  production approval. This eight-file
+  docs-only editor runs **no commands/scripts/tests/builds/Cargo/cleanup/Git writes**.
+
+##### Related files
+
+- `src/analysis/python_ruff/{source,codecs312,byte_facts,facts}.rs`
+- `src/analysis/python_ruff/{source_initialization_tests,byte_utf8_initialization_tests}.rs`
+- `src/analysis/python_parity/ruff_byte_utf8_initialization_batch.rs`
+- D1/D2/D7 controls in `byte_type_{comment,ignore}_failure_tests.rs` and their
+  original-byte parity batches; [central obligation map](python-native-replacement-feasibility.md#central-obligation-map)
+
+#### F3d7 comment-sequence type-ignore certificate
+
+**Historical completed, uncommitted D7 checkpoint:** the following clean-tree,
+policy, cache and delivery receipts describe D7 only. E1 starts from dirty D7 at
+the same actual HEAD `d33a541`, not a D7 commit. Preserve source/history/receipts,
+hashes and WORKTREE inputs without rebasing; D7 PASS does not validate E1.
+
+##### Overview
+
+A meaningful compositional proof over a closed whole-module comment sequence,
+not a generic precedence scheduler or a succession of isolated bad-tag cases.
+Git-observed HEAD **`d33a541`** (`f3 d6`) contains complete D6; initial tree clean,
+new D7 **unstaged/uncommitted**. Private policy is **`python-ruff-private-byte-facts-19`**.
+Normal facts-7/frontend-5, production static-8 / selected Python >=3.12 helper,
+public API/schema, evidence, default and versions remain unchanged. No vendor,
+parser, limits, source-API, scripts, data, helper or manifest changes; schema **13**,
+no patch 14. The only new source path is the sequence oracle: main registered
+**298 (+1)** paths, source checker **PASS**. Final bounded **IMPLEMENTATION + DELIVERY
+PASS**, including fresh consumer/guarded cleanup with snapshot limits below.
+Docs frozen for main's final read-only source/vendor/Git/helper checks, without rebuilding.
+
+##### API / Interfaces
+
+Separate existing-style entry point in `byte_type_ignore_failure.rs`:
+
+```rust,ignore
+pub(super) fn inspect_comment_sequence(
+    owner: &AcceptedByteModule<'_, '_>,
+    domain: ByteSourceDomain,
+    budget: &mut impl FnMut(usize) -> Result<(), failures::Error>,
+    check: &mut dyn FnMut() -> bool,
+) -> Result<Option<failures::Failure>, failures::Error>
+```
+
+`MALFORMED_COMMENT_SEQUENCE_IGNORE` is exactly
+`"malformed UTF-8 comment-sequence type-ignore tag"`. The existing owner-only
+`Proof` converts to `UnicodeDecodeError` at helper line **0**; no source/tag escapes.
+`None` means this inspector declines, not a global admission/failure guarantee.
+Singleton/D3/D4 runtime predicates and authorities remain unchanged. The new
+`byte_facts` hook runs **after singleton and before D3**, using existing sticky
+error mapping and a final cancellation check before publishing the certificate.
+
+##### Data Flow
+
+1. Require **OriginalBytes**, **3..=128 retained tokens**, first token `Comment`
+   (ENDMARKER is not retained), and **2..=64 comment-only physical lines**.
+   Each line is `SP/TAB* Comment` followed by a real `NonLogicalNewline` with
+   exact **LF/CR/CRLF** bytes; only the last comment may end directly at **EOF**.
+2. Check ordered ranges and full original-byte coverage independently of token
+   ownership. No blank lines, whitespace-only tail, NUL, BOM, code or joins.
+   Prefix formfeed is excluded; formfeed inside an ignore tag is allowed.
+3. Classify **every comment** with shared `raw_comment_payload`. Ordinary comments
+   must be ASCII with neither `:` nor `=` anywhere after `#`. Otherwise require
+   TYPE_IGNORE: tag empty or strict-valid UTF-8 is allowed, but a nonempty tag's
+   first byte must be ASCII non-alphanumeric. Ban **both `:` and `=` anywhere in
+   every tag**, not merely before/after a selected malformed segment.
+4. Require at least one strict-invalid UTF-8 tag. Validate the **whole module**,
+   including every later tag/comment, before certifying. A later actual
+   TYPE_COMMENT or cookie-capable comment invalidates the proof even after a bad tag.
+5. CPython **3.12.11** source proof: comment-only lines set `blankline` before
+   indentation/alternate-column checks, even with mixed SP/TAB. Restrictions on
+   **all comments**, not OriginalBytes alone, exclude eligible first-two-line cookies:
+   the fixed ASCII type prefix's colon precedes any possible `coding`, and tags
+   and ordinary comments cannot supply a subsequent cookie delimiter.
+6. `_PyPegen_fill_token` buffers/filters TYPE_IGNOREs in source order. Ordinary
+   comments and valid tags cause no competing grammar failure; empty-body file
+   grammar reaches ENDMARKER. `_PyPegen_make_module` strictly decodes stored tags
+   in order through `_PyPegen_new_type_comment`, failing at the **first bad tag**.
+   Normalized/appended ASCII newlines cannot repair malformed UTF-8. The
+   non-SyntaxError survives the second-pass gate; UDE has no `lineno`, hence **0**,
+   and the helper runs **no visitor**.
+7. Native result retains the same original-byte hash and module baseline only:
+   zero semantic callbacks, nodes, edges, compatibility work, ignores, diagnostics
+   and raw replay. Parser statistics remain **one parse**, `Parsed` in
+   `OriginalBytes`, Ruff accepted; parser acceptance is not compatibility admission.
+
+##### Edge Cases
+
+- **64 lines is a private proof-domain cap**, not Python semantics or a parser limit.
+  No source repair, AST walk, reparse, payload copy/allocation, cache or refund.
+- Precharge `bytes.len() + size_of::<Proof>()` before linear byte scans. Poll per
+  token and each **256-byte** chunk, and finally before conversion/publication.
+  Validate all tags, never short-circuit after finding the required malformed one.
+- Safe strict UTF-8 validation is precharged but linear and uninterruptible, bounded
+  by **2 MiB**, not a hard deadline or live-RSS guarantee. Cancellation and resource
+  failures remain sticky and cumulative across inspectors.
+- Some small comment-prefixed files now pay this charge **before declining**.
+  Private resource/callback timing is therefore not identical to D6, although old
+  singleton/D3/D4 predicates and runtime behavior are unchanged.
+- Outside vectors are regression witnesses, **not a requirements inventory** or
+  proof of arbitrary mixed grammar, cookies or exception precedence. See the
+  [obligation map](python-native-replacement-feasibility.md#central-obligation-map).
+
+##### Example usage
+
+Private bytes `b" \t# ordinary\r\n\t# type: ignore_\xff\n# end"` certify UDE@0
+after whole-module validation, not when the bad tag is first encountered.
+Appending `b"\n# type: int"` or a cookie-capable comment makes this proof decline;
+that alone does not determine the global parser/admission result.
+
+##### Validation ledger — final bounded IMPLEMENTATION + DELIVERY PASS, main-reported
+
+- **Actual first focused run: 39 PASS / 2 FAIL**. Negative controls unwrapped an
+  accepted owner despite correct parser rejection of malformed grammar/interior
+  BOM. Fixed only the negative helper: accept **only** nonempty SyntaxRejected
+  diagnostics with parse count 1, or accepted owner with inspector `None`; always
+  assert globally uncertified. Positive helper remains strict; **no runtime fix**.
+- **Second focus: all 41 PASS = 29 old + 12 new, 91.64 s**.
+- New sequence oracle initial **PASS, 57.99 s**: **84 matrix = 7 bad spellings ×
+  4 tails × 3 positions**, plus **16 outside / 16 positive**. Main **then** pinned
+  outside categories: local **6 NotParsedDecoder**, **8 NotParsedNul**, other
+  **14 ParsedUnsupported**, and changed **12 of 84** matrix inputs at bad-index
+  **6** to include **64 lines**. The initial PASS predates those revisions;
+  **final explicit gate now verifies all 84 revised cases and exact outside pins,
+  plus 16 positives PASS**, including all 12 at 64 lines.
+- Existing standalone oracle initial **PASS, 108.74 s**, and final gate **PASS**:
+  **168 matrix + 1 D5 legacy +
+  2 D7 cross-legacy [3,13] + 11 globally uncertified (9 parsed / 2 syntax,
+  local [10,11]) + 34 positive**. Old vector bytes/order retained; singleton
+  inspector directly returns `None` for [3,13], with strong UDE@0/new-reason and
+  static-helper `certified=true` assertions. New 84-case matrix avoids exact
+  legacy [3,13] bytes; old 168-case matrix was **not expanded**.
+- All five matrices/pins/cross-controls **verified PASS**:
+  **616 = 140 D1 + 168 D2/D5 + 140 D3 + 84 D4 + 84 D7**, **not 618**.
+  All **72 outside = 66 globally uncertified + 3 own-authority
+  promoted legacy (D1[5], D3[1], D5[1]) + 3 cross-authority (D1[7] D3 overlap,
+  D2[3]/[13] new D7) PASS**, not 72 uncertified. All old bytes/order retained;
+  strong assertions preserved, not weakened.
+- **364 normal / 607 byte = 591 + 16 positives PASS**, complete facts/IDs/
+  diagnostics/raw unsorted replay. All five old byte groups **117 / 71 / 44 / 112 /
+  20** retain exact resource/codec membership **`[]`**.
+- Relevant Ruff **528 ordinary PASS / 33 ignored, 723.32 s**, run once;
+  **18 adapter_api PASS (15.84 s) / 8 engine_api PASS (1.05 s)**.
+  All **201 explicit PASS = 165 reference (220.63 s) + 3 native (1.14 s) +
+  33 Ruff (409.50 s)**, including known-limit assertions, not all parity.
+  **561 unique Ruff tests = 528 ordinary + 33 opt-ins** across commands.
+- Product formatting check and all-target Clippy **`--no-deps -- -D warnings`
+  PASS on first execution (26.36 s)**; not a first-try-all-validation claim.
+  Source checker **298 paths PASS**, new sequence oracle only. Unchanged schema-13
+  vendor checker **99 files / 67 Rust sources / 2,392,196 bytes PASS**: 65 pristine
+  anchors, 14 modified / 51 unchanged upstream, two authored sources; no patch 14.
+- Priority review of actual diff and pinned CPython source found **no P0–P3
+  findings**; review executed no tests. All owned TMP scratch removed.
+- **Fresh checkout consumer PASS**: **105 fresh-lock packages**, one
+  **`native_typescript_public_api_offline` PASS**, five contained Ruff crates,
+  `tree_sitter_language` **0.1.5**, source-hash recheck **PASS**. Tested **SOURCE snapshot
+  `5e14b4a441c48a6191fbe13deab659d8a8163afa696a6f0910feae43ae31530d`**,
+  **298 paths / 13,454,512 bytes**: **not a Git commit or later receipt-prose
+  attestation**. Helper child cleaned; owned parent
+  `~/.cache/agent-test-runs/f3d7-consumer-parent.WV07ww` removed by successful `rmdir`
+  trap; no owned artifacts retained.
+- **Guarded cleanup PASS**: preflight clear, **zero blockers / protected count 0 /
+  no protected samples**; normal `debug`/`tmp` top-level only, no user deliverables,
+  shared scratch parent empty at inspection. Apply status **`cleaned`**, Cargo return
+  code **0**, target **absent**. Removed **1,473,134,592 estimated allocated bytes
+  (~1.37 GiB)**, not an exact APFS free-space delta. Follow-up helper **`already_clean`**
+  and Git diff whitespace check **PASS**; **no Cargo after cleanup**. Protected JS
+  `.ideomancer/` artifacts, global caches/toolchains/other projects untouched;
+  no owned artifacts retained.
+- **All bounded IMPLEMENTATION + DELIVERY gates PASS**; no historical consumer/cache
+  PASS inherited. D7 remains **unstaged/uncommitted** at Git-observed HEAD **`d33a541`**.
+  **Docs frozen for main's final read-only source/vendor/Git/helper checks, without
+  rebuilding**. No broader public/default/production approval.
+- No full-project **1,122 library** claim. Unchanged historical **501 script /
+  249 vendor-script** tests not rerun; no inherited fresh claims. This eight-file
+  docs-only editor runs no commands/scripts/tests/builds/Cargo/cleanup/Git writes.
+  No further family, scheduler/profile, public/version/production or cutover approval.
+
+##### Related files
+
+`src/analysis/python_ruff/{byte_type_ignore_failure,byte_type_ignore_failure_tests,
+byte_facts,type_comments,source,failures}.rs`;
+`src/analysis/python_parity/{ruff_byte_comment_sequence_batch,ruff_byte_type_ignore_batch}.rs`.
+
 #### F3d6 single-sign assignment-comment witness
+
+**Historical D6, now committed at Git-observed HEAD `d33a541` (`f3 d6`).**
+Following receipts, HEAD/cache/authorization statements describe D6 only, not
+current D7 validation. Preserve exact hashes and WORKTREE inputs without rebasing.
 
 ##### Overview
 

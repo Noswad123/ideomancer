@@ -69,7 +69,7 @@ fn assert_certificate(bytes: &[u8]) {
     let sources = [source(bytes)];
     let (report, outcomes, trace) = bytes_with_trace(&sources);
     let file = &report.files[0];
-    assert_eq!(report.identity.policy, "python-ruff-private-byte-facts-18");
+    assert_eq!(report.identity.policy, "python-ruff-private-byte-facts-21");
     assert_eq!(file.status, FactStatus::ParseFailure, "{report:?}");
     assert_eq!(
         file.failure,
@@ -324,15 +324,19 @@ fn f3d4_nul_keeps_existing_source_preparation_failure() {
         b"pass\0 #type:ignore[\xff]",
         b"pass #type:ignore[\xff]\n\0",
     ] {
-        let sources = [source(bytes)];
-        let (report, outcomes, trace) = bytes_with_trace(&sources);
-        assert_eq!(report.files[0].status, FactStatus::SyntaxError);
-        assert_eq!(report.files[0].failure, None);
-        assert!(matches!(
-            outcomes[0],
-            ByteOutcome::NotParsed(source::NULL_BYTE)
-        ));
-        assert_baselines(&report, &trace);
+        let mut check = || false;
+        if let Ok(owner) =
+            parse_module_checked(bytes, options(), ByteParseLimits::default(), &mut check)
+        {
+            assert_eq!(
+                inspect(&owner, OriginalBytes, &mut |_| Ok(()), &mut || false).unwrap(),
+                None
+            );
+        }
+        super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+            bytes,
+            source::NULL_BYTE,
+        );
     }
 }
 

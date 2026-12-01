@@ -74,7 +74,114 @@ Never use `cargo fmt --all`, which recursively touches local path dependencies.
 Scope Clippy to product code with `--all-targets --no-deps -- -D warnings`.
 The preserved Ruff sources are verified by hash and patch provenance instead of
 product formatting/Clippy policy; upstream compiler warnings remain visible.
-Current **F3d6** is the root-only single-sign shared assignment witness;
+Current **F3e initialization failure-policy batch closure** follows the
+[frozen five-item contract](python-analysis.md#f3e-initialization-failure-policy-batch-closure):
+**ALL FIVE EXIT ITEMS PASS; FINITE F3e INITIALIZATION FAILURE-POLICY BATCH COMPLETE**.
+**STOP INITIALIZATION SUBSTAGES**; no new features authorized by this closeout.
+Initial library **1,156 PASS / 1 FAIL / 209 ignored, 946.60 s**: one old F3a test
+still expected two NUL fixtures to be globally uncertified. Main changed only those
+expectations to the strong initialization helper + exact NotParsed(NULL_BYTE), not
+the strict rejection helper or grammar/version None controls. Runtime unchanged
+since first focused compile. Final affected **byte_fact_tests 21 PASS / 6 ignored,
+24.12 s** includes the whole corrected function and version controls; full library
+was **not repeated**. **1,157 unique ordinary library PASS across broad + focused**
+is coverage, not a single full green run. One broad run plus this proportional
+test-only rerun satisfies preservation; do not demand another 14-minute full run.
+After fix: **18 adapter_api (16.15 s) + 8 engine_api (1.05 s) PASS**; **203 explicit
+PASS = 165 reference (225.43 s) + 3 native (1.13 s) + 35 Ruff (464.66 s)**, known
+limits not all parity. Final fmt/all-target Clippy **PASS, 13.03 s**; pre-fix
+integrated Clippy **PASS, 12.92 s**. Exact complete receipt centrally.
+Main reports **39 ordinary focus PASS = 20 byte initialization (8 new / 12 old) +
+5 private byte_facts (3 new / 2 old) + 14 byte-codec controls**. First format check/
+all-target Clippy PASS. Independent oracle **PASS FIRST, 6.84 s**: all **16,128
+positions**, **U=292**, **1,503 comparisons = 3 × U + 627**; prior +727 was an
+arithmetic error. Final **U=292/C=1503** pins/all legacy oracles PASS; fixture inventory
+**62 = 60 reviewed + 2 F3a NUL occurrences**, not unique bytes. Deduplicated output
+**598 Ruff successes = 563 ordinary + 35 opt-ins**, not new cases. Source **301 PASS**;
+vendor **99/67/2,392,196 bytes PASS**, schema 13/no patch 14. Priority review no
+P0–P3 (reviewer ran no tests), Git diff check PASS. **Fresh consumer PASS**:
+105 fresh-lock packages, one native TypeScript public-API test, five contained Ruff
+crates, ABI 0.1.5/source-hash recheck. Exact SOURCE snapshot/limits centrally; not a
+Git commit or later-prose attestation. Helper child/owned parent cleaned, none retained.
+**Guarded cleanup PASS**: zero blockers/protected outputs; `cleaned`, Cargo code 0,
+**1,491,353,600 estimated allocated bytes (~1.39 GiB)** removed, not exact APFS delta.
+HEAD remains `d33a541` (`f3 d6`), dirty completed uncommitted D7 + E1 baseline;
+closure unstaged/uncommitted, not clean/committed. Target **absent**, follow-up
+`already_clean` / Git diff check PASS; **no Cargo after cleanup**, no owned artifacts.
+no inherited consumer/cache PASS or fresh 501 script / 249 vendor-script claim.
+Protected JS `.ideomancer/`, global caches/toolchains/other projects untouched.
+Docs frozen for final **read-only source/vendor/Git/helper checks without rebuilding**.
+Byte-facts-21 only; schema 13/no patch 14, vendor/parser/
+codec data/resolver/scripts/helper/manifests/limits unchanged. No G4/public/default/
+production/version narrowing. Docs-only editor runs no commands/gates/cleanup/Git writes.
+
+**Historical completed, uncommitted E1 receipt follows**, not current closure validation.
+At **F3e1**, changes private source-selection provenance and pre-parser eager
+UTF-8 validation, not the public API or vendor. The
+[E1 ledger](python-analysis.md#f3e1-initialization-provenance-and-eager-utf8)
+records two logical checkpoints (not separate commits/intermediate-build claims),
+strict bounded-window validation and retained cumulative compatibility charges.
+Actual initial focus **24 PASS / 1 FAIL / 1 ignored** was corrected only for a
+wrong guard-charge assertion; rerun **25 PASS / 1 ignored, 27.01 s** includes
+23 new + 2 unrelated old tests. Source **27 PASS / 1 ignored** includes 11 new +
+16 old. Initial oracle failed after 168 certificates on an existing reason mapping;
+test-only correction then **PASS, 108.66 s**. Final matrix/pin revisions came later.
+Final bounded **IMPLEMENTATION + DELIVERY PASS** after final valid-grammar matrix/outside pins:
+full-project library **1,145 PASS / 208 ignored, 910.37 s ONCE** for shared selection,
+not just Ruff; **18 adapter_api PASS, 15.97 s / 8 engine_api PASS, 1.08 s**.
+All **202 explicit PASS = 165 reference (225.15 s) + 3 native (1.15 s) +
+34 Ruff (465.37 s)**, known limits not all parity. Actual full-output count:
+**585 Ruff ok = 551 ordinary + 34 opt-ins** across commands. All **784 negative
+matrix / 88 outside / 364 normal / 639 byte positives PASS**, including exact old
+codec/resource membership `[]`. Formatting/final all-target Clippy
+**`--no-deps -- -D warnings` PASS, 12.31 s**; initial Clippy **PASS, 26.94 s** before
+test pins, no lint failure. Core initialization/provenance unchanged since first
+compile; test-only corrections above are not a first-try-all-validation claim.
+Source **301 PASS (298 D7 + 3 E1 test/oracle paths)**, runtime files already
+fingerprinted; unchanged vendor **99 files / 67 Rust / 2,392,196 bytes PASS**,
+65 pristine / 14 modified / 51 unchanged upstream / 2 authored. Priority scoped-diff
+and pinned-CPython review found no P0–P3, ran no tests. All scratch owned runs removed;
+unchanged 501 script / 249 vendor-script suites not rerun, no fresh claims.
+**Fresh consumer and guarded cleanup PASS** with exact snapshot/cleanup receipts
+in the E1 ledger: 105 fresh-lock packages, one native TypeScript API test, five
+contained Ruff crates, ABI 0.1.5 and source-hash recheck. SOURCE snapshot is not a
+Git commit or later-prose attestation. Cleanup removed **1,475,084,288 estimated
+allocated bytes (~1.37 GiB)**, not an exact APFS delta; helper child/owned parent
+cleaned, no owned artifacts retained. **Docs frozen for main's final read-only
+source/vendor/Git/helper checks, without rebuilding.** Byte-facts-20,
+schema 13/no patch 14, vendor/scripts/data/helper/manifests/limits unchanged.
+Actual HEAD **`d33a541` (`f3 d6`)** still; baseline **dirty completed uncommitted
+D7**, current D7 + E1 unstaged/uncommitted, not clean or committed. Target absent,
+follow-up `already_clean`, Git diff whitespace check PASS, no Cargo after cleanup;
+protected JS `.ideomancer/`, global caches/toolchains/other projects untouched.
+No inherited D7 consumer/cache PASS. This eight-file docs-only editor runs no
+commands/gates/cleanup/Git writes.
+
+**Historical completed, uncommitted D7 checkpoint follows**, not rebased; its
+clean-tree/cache/receipt statements are not E1 validation.
+At **F3d7**, a separate whole-module comment-sequence inspector in the
+existing ignore module, after singleton/before D3. The
+[D7 ledger](python-analysis.md#f3d7-comment-sequence-type-ignore-certificate)
+owns exact proof, cumulative precharge/decline-timing caveat and receipts.
+Actual focus **39 PASS / 2 harness FAIL**, corrected negative helper only, then
+**41 PASS**; initial new/standalone oracles passed before the 64-line revision.
+Final bounded **IMPLEMENTATION + DELIVERY PASS**: **528 ordinary Ruff / 33 ignored**, **26 API**,
+all **201 explicit gates**, first fmt/Clippy, source/vendor; revised pins/64-line
+cases and **616 matrices / 364 normal / 607 byte positives** verified. **561 unique
+Ruff tests** across commands; known limits are not all parity. No full-project 1,122-library
+claim; unchanged 501 script / 249 vendor-script tests not rerun.
+Git-observed HEAD `d33a541` (`f3 d6`) contains complete D6; initially clean, new D7
+unstaged/uncommitted. Byte-facts-19; source **298 (+1) PASS**,
+schema 13/no patch 14. Fresh consumer/guarded cleanup **PASS** with snapshot limits
+centrally; target absent, follow-up `already_clean`, no Cargo after cleanup.
+No historical delivery/cache PASS inherited or owned artifacts retained.
+This eight-file docs-only editor runs no commands/gates/cleanup/Git writes;
+**docs frozen for main's final read-only source/vendor/Git/helper checks, without
+rebuilding**. All owned TMP scratch removed. See the [obligation map](python-native-replacement-feasibility.md#central-obligation-map).
+
+**Historical D6, now committed at `d33a541` (`f3 d6`):** following receipts/status
+are D6 only, not D7. Preserve hashes/WORKTREE inputs.
+At **F3d6**, the root-only single-sign shared assignment witness;
 [D6 ledger](python-analysis.md#f3d6-single-sign-assignment-comment-witness) owns
 independent D1/D3 proof/accounting and final bounded **implementation/delivery PASS** receipts:
 **516 Ruff ordinary PASS / 32 ignored**, **26 API**, all **200 explicit gates**,

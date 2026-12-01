@@ -182,10 +182,14 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
             return ByteOutcome::NotParsed("deadline");
         }
         if chunk.contains(&0) {
-            file.admission = Admission::InvalidSource;
-            file.diagnostic = Some(Diagnostic::SourceSyntax);
-            file.failure_reason = Some(source::NULL_BYTE);
-            return ByteOutcome::NotParsed(source::NULL_BYTE);
+            return publish_source_failure(
+                source::Error::Syntax {
+                    line: 0,
+                    reason: source::NULL_BYTE,
+                },
+                file,
+                cancel,
+            );
         }
     }
     // A committed source reservation is cumulative, even if preparation or any
@@ -210,11 +214,8 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
             file.failure_reason = Some("unresolved codec membership");
             return ByteOutcome::NotParsed("unresolved codec membership");
         }
-        Err(source::Error::Syntax { reason, .. }) => {
-            file.admission = Admission::InvalidSource;
-            file.diagnostic = Some(Diagnostic::SourceSyntax);
-            file.failure_reason = Some(reason);
-            return ByteOutcome::NotParsed(reason);
+        Err(error @ source::Error::Syntax { .. }) => {
+            return publish_source_failure(error, file, cancel);
         }
         Err(source::Error::ResourceLimit) => {
             file.admission = Admission::ResourceLimit;
@@ -234,10 +235,61 @@ fn classify<F: FnMut(Checkpoint) -> bool>(
         file.failure_reason = Some("byte compatibility resource limit");
         return ByteOutcome::NotParsed("byte compatibility resource limit");
     }
+    // Raw/borrowed backing is charged too. Initialization and later guards share
+    // one cumulative ledger; neither a decline nor a source failure refunds it.
+    let mut working = prepared.bytes().len();
+    if prepared.selection().requires_eager_utf8_decode() {
+        match source::validate_eager_utf8(
+            &prepared,
+            &mut |bytes| {
+                working = working
+                    .checked_add(bytes)
+                    .filter(|&total| total <= limits.compatibility_working)
+                    .ok_or(source::Error::ResourceLimit)?;
+                Ok(())
+            },
+            &mut || cancel.at(Checkpoint::Decode),
+        ) {
+            Ok(()) => {}
+            Err(error @ source::Error::Syntax { .. }) => {
+                return publish_source_failure(error, file, cancel);
+            }
+            Err(source::Error::ResourceLimit) => {
+                file.admission = Admission::ResourceLimit;
+                file.diagnostic = Some(Diagnostic::CompatibilityLimit);
+                file.failure_reason = Some("byte compatibility resource limit");
+                return ByteOutcome::NotParsed("byte compatibility resource limit");
+            }
+            Err(source::Error::Cancelled) => return ByteOutcome::NotParsed("deadline"),
+            Err(_) => unreachable!("eager UTF-8 validation has closed error categories"),
+        }
+    }
     if cancel.at(Checkpoint::PreParse) {
         return ByteOutcome::NotParsed("deadline");
     }
-    parse_prepared(&prepared, index, file, limits, cancel, consumer)
+    parse_prepared(&prepared, index, file, limits, cancel, consumer, working)
+}
+
+fn publish_source_failure<F: FnMut(Checkpoint) -> bool>(
+    error: source::Error,
+    file: &mut FileReport<'_>,
+    cancel: &mut Cancellation<F>,
+) -> ByteOutcome {
+    if cancel.at(Checkpoint::Decode) {
+        return ByteOutcome::NotParsed("deadline");
+    }
+    let source::Error::Syntax { line, reason } = error else {
+        unreachable!("source failure publication requires a typed syntax error");
+    };
+    file.admission = Admission::InvalidSource;
+    file.diagnostic = Some(Diagnostic::SourceSyntax);
+    file.failure_reason = Some(reason);
+    file.syntax_error_line = Some(LogicalLine(line));
+    file.failure = source::certified_syntax(error).then_some(failures::Failure {
+        exception: failures::Exception::SyntaxError,
+        line,
+    });
+    ByteOutcome::NotParsed(reason)
 }
 
 fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
@@ -247,6 +299,7 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
     limits: Limits,
     cancel: &mut Cancellation<F>,
     consumer: &mut ByteFactConsumer<'_>,
+    mut working: usize,
 ) -> ByteOutcome {
     let bytes = prepared.bytes();
     let domain = prepared.domain();
@@ -348,9 +401,8 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
     file.syntax = RuffSyntax::AcceptedByRuff;
     file.diagnostic = None;
     let mut check = || cancel.borrow_mut().at(Checkpoint::Compatibility);
-    // Charge borrowed/raw source too, including a UTF-8 BOM. Guard allocations
-    // and the staged spelling table share the remainder of this per-file ledger.
-    let mut working = bytes.len();
+    // Continue the source/initialization ledger through guard allocations and
+    // the staged spelling table, without resetting cumulative charges.
     let mut budget = |bytes: usize| {
         working = working
             .checked_add(bytes)
@@ -410,6 +462,28 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
                     Admission::InvalidSource,
                     Diagnostic::SourceSyntax,
                     byte_type_ignore_failure::MALFORMED_STANDALONE_IGNORE,
+                ));
+            }
+            Ok(None) => {}
+            Err(failures::Error::InvalidSource) => return Err(invalid),
+            Err(failures::Error::Cancelled) => return Err(deadline),
+            Err(failures::Error::ResourceLimit) => return Err(resource),
+        }
+        match byte_type_ignore_failure::inspect_comment_sequence(
+            &accepted,
+            domain,
+            &mut budget,
+            &mut check,
+        ) {
+            Ok(Some(failure)) => {
+                if check() {
+                    return Err(deadline);
+                }
+                file.failure = Some(failure);
+                return Err((
+                    Admission::InvalidSource,
+                    Diagnostic::SourceSyntax,
+                    byte_type_ignore_failure::MALFORMED_COMMENT_SEQUENCE_IGNORE,
                 ));
             }
             Ok(None) => {}
@@ -550,6 +624,153 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_failure_publication_certifies_every_closed_zero_line_reason() {
+        let source = Source {
+            path: "unit.py".into(),
+            module: "unit".into(),
+            bytes: Vec::new(),
+            hex: String::new(),
+        };
+        for reason in [
+            source::NULL_BYTE,
+            source::BOM_CONFLICT,
+            source::CODEC_DECODE,
+            source::NON_TEXT_CODEC,
+            source::UNDEFINED_CODEC,
+            source::INVALID_UTF8,
+        ] {
+            let mut file = file_report(&source);
+            let outcome = publish_source_failure(
+                source::Error::Syntax { line: 0, reason },
+                &mut file,
+                &mut Cancellation {
+                    expired: false,
+                    check: |checkpoint| {
+                        assert_eq!(checkpoint, Checkpoint::Decode);
+                        false
+                    },
+                },
+            );
+            assert!(matches!(outcome, ByteOutcome::NotParsed(actual) if actual == reason));
+            assert_eq!(file.admission, Admission::InvalidSource);
+            assert_eq!(file.diagnostic, Some(Diagnostic::SourceSyntax));
+            assert_eq!(file.failure_reason, Some(reason));
+            assert_eq!(file.syntax_error_line, Some(LogicalLine(0)));
+            let failure = file.failure.unwrap();
+            assert_eq!(failure.exception, failures::Exception::SyntaxError);
+            assert_eq!(failure.line, 0);
+            assert_eq!(file.syntax, RuffSyntax::NotParsed);
+            assert_eq!(file.syntax_errors, 0);
+            assert_eq!(file.unsupported_version_errors, 0);
+            assert!(!file.error_counts_capped);
+            assert_eq!(file.unsupported_version_line, None);
+            assert_eq!(file.tokens_checked, 0);
+            assert_eq!(file.max_lexical_depth, 0);
+            assert!(!file.lexical_gate_finished);
+        }
+    }
+
+    #[test]
+    fn source_failure_publication_preserves_typed_lines_without_guessing_certificates() {
+        let source = Source {
+            path: "unit.py".into(),
+            module: "unit".into(),
+            bytes: Vec::new(),
+            hex: String::new(),
+        };
+        for (line, reason) in [
+            (7, source::NULL_BYTE),
+            (7, source::BOM_CONFLICT),
+            (7, source::CODEC_DECODE),
+            (7, source::NON_TEXT_CODEC),
+            (7, source::UNDEFINED_CODEC),
+            (7, source::INVALID_UTF8),
+            (0, "unrecognized source syntax"),
+        ] {
+            let mut file = file_report(&source);
+            let outcome = publish_source_failure(
+                source::Error::Syntax { line, reason },
+                &mut file,
+                &mut Cancellation {
+                    expired: false,
+                    check: |_| false,
+                },
+            );
+            assert!(matches!(outcome, ByteOutcome::NotParsed(actual) if actual == reason));
+            assert_eq!(file.admission, Admission::InvalidSource);
+            assert_eq!(file.diagnostic, Some(Diagnostic::SourceSyntax));
+            assert_eq!(file.failure_reason, Some(reason));
+            assert_eq!(file.syntax_error_line, Some(LogicalLine(line)));
+            assert!(file.failure.is_none());
+            assert_eq!(file.syntax, RuffSyntax::NotParsed);
+            assert_eq!(file.syntax_errors, 0);
+            assert_eq!(file.unsupported_version_errors, 0);
+            assert_eq!(file.tokens_checked, 0);
+        }
+    }
+
+    #[test]
+    fn source_failure_final_decode_cancellation_publishes_nothing_and_never_consumes() {
+        let source = Source {
+            path: "unit.py".into(),
+            module: "unit".into(),
+            bytes: vec![0],
+            hex: "00".into(),
+        };
+        for reason in [
+            source::NULL_BYTE,
+            source::BOM_CONFLICT,
+            source::CODEC_DECODE,
+            source::NON_TEXT_CODEC,
+            source::UNDEFINED_CODEC,
+            source::INVALID_UTF8,
+        ] {
+            let mut file = file_report(&source);
+            let before = serde_json::to_value(&file).unwrap();
+            let outcome = publish_source_failure(
+                source::Error::Syntax { line: 0, reason },
+                &mut file,
+                &mut Cancellation {
+                    expired: false,
+                    check: |checkpoint| {
+                        assert_eq!(checkpoint, Checkpoint::Decode);
+                        true
+                    },
+                },
+            );
+            assert!(matches!(outcome, ByteOutcome::NotParsed("deadline")));
+            assert_eq!(serde_json::to_value(&file).unwrap(), before);
+        }
+        let mut file = file_report(&source);
+        let before = serde_json::to_value(&file).unwrap();
+        let mut decode_checks = 0;
+        let mut callbacks = 0;
+        let outcome = classify(
+            &source,
+            0,
+            &mut file,
+            Limits::default(),
+            &mut Cancellation {
+                expired: false,
+                check: |checkpoint| {
+                    assert_eq!(checkpoint, Checkpoint::Decode);
+                    decode_checks += 1;
+                    decode_checks == 3
+                },
+            },
+            &mut |_, _, _, _, _| callbacks += 1,
+            &mut SourceBudget {
+                limits: ByteSourceLimits::default(),
+                total: 0,
+            },
+        );
+        assert!(matches!(outcome, ByteOutcome::NotParsed("deadline")));
+        assert_eq!(decode_checks, 3);
+        assert_eq!(callbacks, 0);
+        assert_eq!(serde_json::to_value(&file).unwrap(), before);
+    }
 
     #[test]
     fn source_reservations_reject_transactionally_including_overflow() {

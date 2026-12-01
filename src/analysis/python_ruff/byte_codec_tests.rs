@@ -1,4 +1,5 @@
 //! F3b prepared-byte integration controls; no production dispatch or new codecs.
+use super::byte_utf8_initialization_tests::assert_source_initialization_failure;
 use super::*;
 use ruff_python_parser::lexer::byte::ByteLexFailure;
 use source::ByteSourceDomain::{self, DecodedUtf8, OriginalBytes};
@@ -38,6 +39,14 @@ fn parsed_once(outcome: &ByteOutcome, expected: ByteSourceDomain) {
 }
 
 fn assert_baseline(report: &CandidateReport<'_>, trace: &[Observation]) {
+    assert_output_baseline(report, trace);
+    for file in &report.files {
+        assert_eq!(file.failure, None);
+        assert_eq!(file.failure_line, None);
+    }
+}
+
+fn assert_output_baseline(report: &CandidateReport<'_>, trace: &[Observation]) {
     let mut expected: Vec<_> = report
         .files
         .iter()
@@ -55,10 +64,6 @@ fn assert_baseline(report: &CandidateReport<'_>, trace: &[Observation]) {
     assert_eq!(report.facts, expected);
     assert!(report.diagnostics.is_empty());
     assert!(trace.is_empty());
-    for file in &report.files {
-        assert_eq!(file.failure, None);
-        assert_eq!(file.failure_line, None);
-    }
 }
 
 // Supplemental shared-implementation differential, not an independent oracle.
@@ -294,7 +299,7 @@ fn f3b_mixed_encoded_and_opaque_raw_siblings_preserve_output_in_both_orders() {
 }
 
 #[test]
-fn f3b_decoder_failures_are_static_preparse_rejections_without_certificates() {
+fn f3b_decoder_failures_certify_only_closed_source_initialization_categories() {
     for (bytes, status, reason) in [
         (
             b"# coding: ascii\n#\xff\ncall()\n".as_slice(),
@@ -337,6 +342,10 @@ fn f3b_decoder_failures_are_static_preparse_rejections_without_certificates() {
             source::NULL_BYTE,
         ),
     ] {
+        if status == FactStatus::SyntaxError {
+            assert_source_initialization_failure(bytes, reason);
+            continue;
+        }
         let sources = [source(bytes)];
         let (report, outcomes, trace) = bytes_with_trace(&sources);
         assert!(
@@ -381,6 +390,7 @@ fn f3b_undefined_encoded_type_payload_precedes_parse_but_raw_payload_is_unsuppor
         let sources = [source(bytes)];
         let (report, outcomes, trace) = bytes_with_trace(&sources);
         if preparse {
+            assert_source_initialization_failure(bytes, source::CODEC_DECODE);
             assert!(matches!(
                 outcomes[0],
                 ByteOutcome::NotParsed(source::CODEC_DECODE)
@@ -395,7 +405,11 @@ fn f3b_undefined_encoded_type_payload_precedes_parse_but_raw_payload_is_unsuppor
         assert_eq!(report.files[0].status, status);
         assert_eq!(report.files[0].nodes, 0);
         assert_eq!(report.files[0].edges, 0);
-        assert_baseline(&report, &trace);
+        if preparse {
+            assert_output_baseline(&report, &trace);
+        } else {
+            assert_baseline(&report, &trace);
+        }
     }
 }
 

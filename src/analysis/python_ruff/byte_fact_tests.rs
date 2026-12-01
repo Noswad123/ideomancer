@@ -158,7 +158,7 @@ fn f3a_identity_is_separate_from_unchanged_text_policy() {
     let text = extract_fact_candidates(&sources).unwrap();
     assert_eq!(
         byte.report.identity.policy,
-        "python-ruff-private-byte-facts-18"
+        "python-ruff-private-byte-facts-21"
     );
     assert_eq!(text.identity.policy, "python-ruff-private-facts-7");
     assert_ne!(byte.report.identity.sha256, text.identity.sha256);
@@ -380,10 +380,16 @@ fn f3a_invalid_noncomment_source_retains_typed_source_fault() {
 #[test]
 fn f3a_nul_syntax_and_version_failures_never_lower_recovery_ast() {
     for bytes in [b"#\0\ncall()\n".as_slice(), b"sink('\0')\n".as_slice()] {
-        assert_rejected(bytes, FactStatus::SyntaxError);
+        super::byte_utf8_initialization_tests::assert_source_initialization_failure(
+            bytes,
+            source::NULL_BYTE,
+        );
         let sources = [source(bytes)];
         let report = extract_byte_fact_candidates(&sources).unwrap();
-        assert!(matches!(report.outcomes[0], ByteOutcome::NotParsed(_)));
+        assert!(matches!(
+            report.outcomes[0],
+            ByteOutcome::NotParsed(source::NULL_BYTE)
+        ));
     }
     for (bytes, status) in [
         (b"before()\ndef f(:\n".as_slice(), FactStatus::SyntaxError),

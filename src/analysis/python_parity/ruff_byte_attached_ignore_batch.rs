@@ -248,7 +248,7 @@ for entry in requests:
     request = entry['request']
     item = request['sources'][0]
     raw = bytes.fromhex(item['hex'])
-    if entry['certified']:
+    if entry['certified'] and not entry['initialization']:
         try:
             raw.decode('utf-8', errors='strict')
         except UnicodeDecodeError:
@@ -262,7 +262,8 @@ for entry in requests:
     else:
         raise AssertionError('rejection control unexpectedly parsed')
     if entry['certified']:
-        assert class_line == ['UnicodeDecodeError', 0], (class_line, entry)
+        expected_class = 'SyntaxError' if entry['initialization'] else 'UnicodeDecodeError'
+        assert class_line == [expected_class, 0], (class_line, entry)
     capture = io.StringIO()
     sys.stdin = io.StringIO(json.dumps(request))
     with contextlib.redirect_stdout(capture):
@@ -285,7 +286,9 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         .enumerate()
         .map(|(index, input)| {
             json!({
-                "certified": index < certified.len() || index == certified.len() + 1,
+                "certified": index < certified.len()
+                    || index == certified.len() + 1 || index == certified.len() + 13,
+                "initialization": index == certified.len() + 13,
                 "request": {"sources": [{
                     "path": input.path, "module": input.module, "hex": input.hex
                 }]}
@@ -308,7 +311,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
     .unwrap();
     let observed: Vec<Value> = serde_json::from_slice(&output).unwrap();
     assert_eq!(observed.len(), inputs.len());
-    let mut counts = [0; 3];
+    let mut counts = [0; 4];
     let mut outside_categories = Vec::new();
     for (index, (input, observed)) in inputs.iter().zip(observed).enumerate() {
         let captured = std::slice::from_ref(*input);
@@ -348,7 +351,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
         assert!(trace.is_empty(), "no raw semantic replay case {index}");
         assert!(native.diagnostics.is_empty(), "no public parse_failure");
         assert_eq!(outcomes.len(), 1);
-        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-18");
+        assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-21");
         let mut callbacks = 0;
         let mut callback_outcomes = Vec::new();
         let root = byte_facts::run_context(
@@ -407,7 +410,6 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
                 file.failure.unwrap().message()
             );
         } else {
-            counts[2] += 1;
             let why = outside[index - certified.len()].0;
             assert_ne!(file.status, FactStatus::AcceptedFacts, "outside {why}");
             assert_ne!(file.status, FactStatus::ResourceLimit, "outside {why}");
@@ -446,12 +448,40 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
             outside_categories.push((why, category));
             assert!(file.reason.is_some(), "outside {why}");
             assert_ne!(file.reason, Some(MALFORMED_ATTACHED_ASSIGNMENT_IGNORE));
-            assert_eq!(file.failure, None, "globally uncertified outside {why}");
-            assert_eq!(root.files[0].failure, None, "outside {why}");
-            eprintln!("F3d6 outside/non-parity {why}: helper={class}@{line}; native={category}");
+            if index == certified.len() + 13 {
+                counts[3] += 1;
+                let expected = failures::Failure {
+                    exception: failures::Exception::SyntaxError,
+                    line: 0,
+                };
+                for outcome in [&outcomes[0], &callback_outcomes[0]] {
+                    assert!(matches!(outcome, ByteOutcome::NotParsed(reason)
+                        if *reason == source::CODEC_DECODE));
+                }
+                assert_eq!(observed["classLine"], json!(["SyntaxError", 0]));
+                assert_eq!(actual["diagnostics"][0]["message"], expected.message());
+                assert_eq!(file.status, FactStatus::SyntaxError);
+                assert_eq!(file.failure, Some(expected));
+                assert_eq!(file.failure_line, Some(0));
+                assert_eq!(file.reason, Some(source::CODEC_DECODE));
+                assert_eq!(root.files[0].failure, Some(expected));
+                assert_eq!(root.files[0].failure_reason, file.reason);
+                assert_eq!(root.files[0].syntax, RuffSyntax::NotParsed);
+                assert_eq!(root.files[0].admission, Admission::InvalidSource);
+                assert_eq!(root.files[0].diagnostic, Some(Diagnostic::SourceSyntax));
+                assert_eq!(root.files[0].syntax_error_line, Some(LogicalLine(0)));
+                assert_eq!(root.files[0].tokens_checked, 0);
+                assert_eq!(root.files[0].syntax_errors, 0);
+                assert_eq!(root.files[0].unsupported_version_errors, 0);
+            } else {
+                counts[2] += 1;
+                assert_eq!(file.failure, None, "globally uncertified outside {why}");
+                assert_eq!(root.files[0].failure, None, "outside {why}");
+            }
+            eprintln!("F3d6 outside/control {why}: helper={class}@{line}; native={category}");
         }
     }
-    assert_eq!(counts, [140, 1, 13]);
+    assert_eq!(counts, [140, 1, 12, 1]);
     let mut expected_outside = ["ParsedUnsupported"; 14];
     expected_outside[1] = "D3AttachedCertified";
     expected_outside[11] = "SyntaxRejected";
@@ -502,7 +532,7 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
     let positive_count = positives.len();
     assert_byte_oracle_sources(positives);
     eprintln!(
-        "F3d6: matrix-certified={}; legacy same-authority certified={}; outside/uncertified non-parity={}; accepted complete-facts/IDs/diagnostics/RAW-replay={positive_count}",
-        counts[0], counts[1], counts[2]
+        "F3d6: matrix-certified={}; legacy same-authority certified={}; outside/uncertified non-parity={}; outside/source-initialization-certified={}; accepted complete-facts/IDs/diagnostics/RAW-replay={positive_count}",
+        counts[0], counts[1], counts[2], counts[3]
     );
 }

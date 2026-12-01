@@ -947,3 +947,414 @@ json.dump(outputs, sys.stdout, ensure_ascii=True)
     }
     eprintln!("10 unsupported/unresolved helper controls, explicitly not certified parity matches (8 helper failures, 2 helper admissions)");
 }
+
+#[test]
+fn source_initialization_certificates_have_a_closed_zero_line_inventory() {
+    for reason in [
+        source::NULL_BYTE,
+        source::BOM_CONFLICT,
+        source::CODEC_DECODE,
+        source::NON_TEXT_CODEC,
+        source::UNDEFINED_CODEC,
+        source::INVALID_UTF8,
+    ] {
+        assert!(source::certified_syntax(source::Error::Syntax {
+            line: 0,
+            reason,
+        }));
+        for line in [1, 2, usize::MAX] {
+            assert!(!source::certified_syntax(source::Error::Syntax {
+                line,
+                reason,
+            }));
+        }
+    }
+    for error in [
+        source::Error::UnsupportedCodec,
+        source::Error::UnresolvedCodec,
+        source::Error::ResourceLimit,
+        source::Error::Cancelled,
+        source::Error::Syntax {
+            line: 0,
+            reason: "parser error is not a source initialization certificate",
+        },
+    ] {
+        assert!(!source::certified_syntax(error));
+    }
+}
+
+#[cfg(unix)]
+fn assert_byte_initialization_certificates(
+    inputs: &[Source],
+    reasons: &[&'static str],
+    actual: &[Value],
+) {
+    assert_eq!(inputs.len(), reasons.len());
+    assert_eq!(inputs.len(), actual.len());
+    let failure = Failure {
+        exception: Exception::SyntaxError,
+        line: 0,
+    };
+    let mut outcomes = Vec::new();
+    let mut trace = Vec::new();
+    let native = extract_lane(
+        inputs,
+        |_| false,
+        SemanticLimits::default(),
+        FactLane::Bytes,
+        &mut outcomes,
+        Some(&mut trace),
+    )
+    .unwrap();
+    assert_eq!(native.identity.policy, "python-ruff-private-byte-facts-21");
+    assert!(trace.is_empty() && native.diagnostics.is_empty());
+    let mut baseline: Vec<_> = inputs
+        .iter()
+        .map(|case| {
+            json!({
+                "id": format!("module_{}", crate::analysis::hash(case.path.as_bytes())),
+                "kind": "module", "path": case.path, "line": 1, "endLine": 1,
+                "symbol": case.module, "value": case.module
+            })
+        })
+        .collect();
+    baseline.sort_by(|a, b| a["path"].as_str().unwrap().cmp(b["path"].as_str().unwrap()));
+    assert_eq!(
+        serde_json::to_value(&native.facts).unwrap(),
+        json!(baseline)
+    );
+    let mut root_outcomes = Vec::new();
+    let root = byte_facts::run_context(
+        inputs,
+        Limits::default(),
+        &mut Cancellation {
+            expired: false,
+            check: |_| false,
+        },
+        &mut |_, _, _, _, _| panic!("source initialization reached AST callback"),
+        &mut root_outcomes,
+    )
+    .unwrap();
+    assert_eq!(native.files.len(), inputs.len());
+    assert_eq!(root.files.len(), inputs.len());
+    assert_eq!(outcomes.len(), inputs.len());
+    assert_eq!(root_outcomes.len(), inputs.len());
+    for (index, ((case, &reason), actual)) in inputs.iter().zip(reasons).zip(actual).enumerate() {
+        assert!(source::certified_syntax(source::Error::Syntax {
+            line: 0,
+            reason,
+        }));
+        assert_eq!(actual["classLine"], json!(["SyntaxError", 0]));
+        let file = &native.files[index];
+        assert_eq!(file.path, case.path);
+        assert_eq!(file.module, case.module);
+        assert_eq!(file.status, FactStatus::SyntaxError, "{:?}", case.bytes);
+        assert_eq!(file.failure, Some(failure));
+        assert_eq!(file.failure_line, Some(0));
+        assert_eq!(file.reason, Some(reason));
+        assert_eq!(file.sha256, crate::analysis::hash(&case.bytes));
+        assert_eq!(
+            (
+                file.nodes,
+                file.edges,
+                file.compatibility_nodes,
+                file.compatibility_work,
+                file.compatibility_depth,
+                file.type_ignores
+            ),
+            (0, 0, 0, 0, 0, 0)
+        );
+        let module = baseline
+            .iter()
+            .find(|module| module["path"].as_str() == Some(case.path.as_str()))
+            .unwrap();
+        assert_eq!(actual["helper"]["facts"], json!([module]));
+        assert_eq!(actual["helper"]["complete"], false);
+        assert_eq!(
+            actual["helper"]["diagnostics"],
+            json!([{"code": "parse_failure", "path": case.path, "message": failure.message()}])
+        );
+        for observed in [&outcomes[index], &root_outcomes[index]] {
+            assert!(matches!(observed, ByteOutcome::NotParsed(why) if *why == reason));
+        }
+        let root = &root.files[index];
+        assert_eq!(root.path, case.path);
+        assert_eq!(root.module, case.module);
+        assert_eq!(root.admission, Admission::InvalidSource);
+        assert_eq!(root.diagnostic, Some(Diagnostic::SourceSyntax));
+        assert_eq!(root.syntax, RuffSyntax::NotParsed);
+        assert_eq!(root.syntax_error_line, Some(LogicalLine(0)));
+        assert_eq!(root.failure, Some(failure));
+        assert_eq!(root.failure_reason, Some(reason));
+        assert_eq!(root.sha256, file.sha256);
+        assert_eq!(
+            (
+                root.syntax_errors,
+                root.unsupported_version_errors,
+                root.tokens_checked,
+                root.max_lexical_depth
+            ),
+            (0, 0, 0, 0)
+        );
+        assert!(!root.error_counts_capped);
+        assert_eq!(root.unsupported_version_line, None);
+        assert!(!root.lexical_gate_finished);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires explicit trusted exact CPython 3.12.11; exhaustive source initialization policy and actual helper records"]
+fn trusted_byte_source_initialization_policy_is_complete() {
+    const NON_TEXT: [&str; 18] = [
+        "base64",
+        "base64_codec",
+        "base_64",
+        "bz2",
+        "bz2_codec",
+        "hex",
+        "hex_codec",
+        "quopri",
+        "quopri_codec",
+        "quoted_printable",
+        "quotedprintable",
+        "rot13",
+        "rot_13",
+        "uu",
+        "uu_codec",
+        "zip",
+        "zlib",
+        "zlib_codec",
+    ];
+    const EAGER: [&str; 8] = [
+        "cp65001",
+        "u8",
+        "utf",
+        "utf8",
+        "utf8_ucs2",
+        "utf8_ucs4",
+        "utf__8",
+        "utf__8_sig",
+    ];
+    let mut non_text = NON_TEXT.to_vec();
+    non_text.sort_unstable();
+    let mut registry_non_text: Vec<_> = include_str!("../python_ruff/codecs312/aliases.tsv")
+        .lines()
+        .map(|row| row.split('\t').next().unwrap().trim())
+        .filter(|key| resolve(key) == Resolution::NonText)
+        .collect();
+    registry_non_text.sort_unstable();
+    assert_eq!(registry_non_text, non_text);
+    assert_eq!(resolve("undefined"), Resolution::AlwaysFails);
+    let always_fails: Vec<_> = include_str!("../python_ruff/codecs312/aliases.tsv")
+        .lines()
+        .map(|row| row.split('\t').next().unwrap().trim())
+        .filter(|key| resolve(key) == Resolution::AlwaysFails)
+        .collect();
+    assert_eq!(always_fails, ["undefined"]);
+
+    let names = admitted();
+    let mut missing = Vec::new();
+    let mut hole_tables = 0;
+    for &(id, name) in &names {
+        for byte in 0..128 {
+            assert_eq!(codecs312::decode_point(id, byte), Some(char::from(byte)));
+        }
+        let before = missing.len();
+        for byte in 0..=255 {
+            if codecs312::decode_point(id, byte).is_none() {
+                missing.push((id, name, byte));
+            }
+        }
+        hole_tables += usize::from(missing.len() != before);
+    }
+    assert_eq!(hole_tables, 21);
+    let canonical_undefined = missing.len();
+    assert_eq!(
+        canonical_undefined, 292,
+        "frozen admitted undefined-point inventory"
+    );
+    missing.extend((128..=255).map(|byte| (70, "ascii", byte)));
+    let inventory: Vec<_> = names
+        .iter()
+        .copied()
+        .chain(std::iter::once((70, "ascii")))
+        .collect();
+    // The oracle receives names, not Rust's missing-byte list, and visits ALL positions.
+    let observed = trusted(
+        r#"
+import json
+names = json.loads(sys.stdin.buffer.read(524289))
+assert len(names) == 63
+missing = []
+for ident, name in names:
+    for byte in range(256):
+        try:
+            bytes([byte]).decode(name, 'strict')
+        except UnicodeDecodeError:
+            missing.append([ident, name, byte])
+json.dump(missing, sys.stdout)
+"#,
+        &json!(inventory),
+    );
+    assert_eq!(observed, json!(missing));
+    eprintln!("initialization inventory: canonical tables=62; tables with holes=21; canonical undefined points={canonical_undefined}; ASCII undefined points=128; independently checked positions=16128");
+
+    let mut cases = Vec::new();
+    for &(_, name, byte) in &missing {
+        for (newline, prefix, suffix) in [
+            ("\n", "eval()\nvalue='", "'\n"),
+            ("\r", "def broken(:\r# ordinary ", "\r"),
+            ("\r\n", "eval()\r\n# ordinary ", "\r\n"),
+        ] {
+            let mut bytes = format!("# coding: {name}{newline}{prefix}").into_bytes();
+            bytes.push(byte);
+            bytes.extend_from_slice(suffix.as_bytes());
+            cases.push((input(bytes), source::CODEC_DECODE));
+        }
+    }
+    let decode_cases = cases.len();
+    for name in NON_TEXT {
+        assert_eq!(resolve(name), Resolution::NonText);
+        cases.push((
+            input(encoded(name, b"def broken(:\n")),
+            source::NON_TEXT_CODEC,
+        ));
+    }
+    cases.push((
+        input(encoded("undefined", b"def broken(:\n")),
+        source::UNDEFINED_CODEC,
+    ));
+    let before = cases.len();
+    for name in [
+        "ascii",
+        "cp1252",
+        "latin1",
+        "undefined",
+        "base64",
+        "hex_codec",
+        "not_a_codec",
+        "cp037",
+        "utf-8",
+        "utf8",
+        "u8",
+        "utf__8_sig",
+    ] {
+        for newline in ["\n", "\r", "\r\n"] {
+            for bytes in [
+                format!("# coding: {name}{newline}def broken(:{newline}\0").into_bytes(),
+                format!("#\0 coding: {name}{newline}def broken(:{newline}").into_bytes(),
+            ] {
+                cases.push((input(bytes), source::NULL_BYTE));
+            }
+        }
+    }
+    let nul_cases = cases.len() - before;
+    assert_eq!(nul_cases, 72);
+    let before = cases.len();
+    for name in [
+        "cp1252",
+        "ascii",
+        "latin1",
+        "utf8",
+        "utf__8_sig",
+        "undefined",
+        "base64",
+        "not_a_codec",
+        "cp037",
+        "hex_codec",
+    ] {
+        for newline in ["\n", "\r", "\r\n"] {
+            for body in ["eval()", "def broken(:"] {
+                let bytes = format!("\u{feff}# coding: {name}{newline}{body}{newline}");
+                cases.push((input(bytes.as_bytes()), source::BOM_CONFLICT));
+            }
+        }
+    }
+    let bom_cases = cases.len() - before;
+    assert_eq!(bom_cases, 60);
+    for name in EAGER {
+        assert_eq!(resolve(name), Resolution::Supported(Codec::Utf8));
+        cases.push((
+            input(encoded(name, b"def broken(:\n# ordinary \xff\n")),
+            source::INVALID_UTF8,
+        ));
+    }
+    // Preserve the historical bytes and order, including its text-path acceptance gate.
+    for case in negatives() {
+        let reason = if case.bytes.contains(&0) {
+            source::NULL_BYTE
+        } else {
+            let source::Error::Syntax { line: 0, reason } = decode(&case.bytes).unwrap_err() else {
+                panic!("historical source failure lost its zero-line decoder category");
+            };
+            reason
+        };
+        cases.push((case, reason));
+    }
+    assert_eq!(
+        cases.len(),
+        1503,
+        "complete finite initialization acceptance corpus"
+    );
+
+    let helper = include_str!("../../python_extract.py");
+    let (helper, autocall) = helper
+        .rsplit_once("\nif __name__ == \"__main__\":")
+        .unwrap();
+    assert_eq!(autocall.trim(), "main()");
+    let script = format!(
+        "{helper}\n{}",
+        r#"
+import ast, contextlib, io, warnings
+warnings.simplefilter('ignore')
+requests = json.loads(sys.stdin.buffer.read(524289))
+assert len(requests) <= 128
+outputs = []
+original_stdin = sys.stdin
+for request in requests:
+    item = request['sources'][0]
+    raw = bytes.fromhex(item['hex'])
+    assert len(raw) <= 4096
+    try:
+        ast.parse(raw, filename=item['path'], type_comments=True)
+    except Exception as error:
+        pair = [type(error).__name__, getattr(error, 'lineno', 0) or 0]
+    else:
+        raise AssertionError('initialization failure unexpectedly parsed')
+    assert pair == ['SyntaxError', 0], (pair, item)
+    capture = io.StringIO()
+    sys.stdin = io.StringIO(json.dumps(request))
+    with contextlib.redirect_stdout(capture):
+        main()
+    outputs.append({'classLine': pair, 'helper': json.loads(capture.getvalue())})
+sys.stdin = original_stdin
+json.dump(outputs, sys.stdout, ensure_ascii=True)
+"#
+    );
+    for (chunk_index, chunk) in cases.chunks(128).enumerate() {
+        let inputs: Vec<_> = chunk
+            .iter()
+            .enumerate()
+            .map(|(index, (case, _))| {
+                let module = format!("initialization_{:06}", chunk_index * 128 + index);
+                Source {
+                    path: format!("{module}.py"),
+                    module,
+                    bytes: case.bytes.clone(),
+                    hex: case.hex.clone(),
+                }
+            })
+            .collect();
+        let reasons: Vec<_> = chunk.iter().map(|(_, reason)| *reason).collect();
+        let requests: Vec<_> = inputs
+            .iter()
+            .map(|s| json!({"sources": [{"path": s.path, "module": s.module, "hex": s.hex}]}))
+            .collect();
+        let observed = trusted(&script, &json!(requests));
+        let observed = observed.as_array().unwrap();
+        assert_eq!(observed.len(), chunk.len());
+        assert_byte_initialization_certificates(&inputs, &reasons, observed);
+    }
+    eprintln!("initialization source groups: canonical undefined={} pairs / {} cases; ASCII=128 pairs / 384 cases; non-text=18; undefined-codec=1; NUL={nul_cases}; BOM={bom_cases}; retained=84; eager UTF-8=8 (separate retained E1 oracle=168); decoder cases={decode_cases}", canonical_undefined, canonical_undefined * 3);
+}
