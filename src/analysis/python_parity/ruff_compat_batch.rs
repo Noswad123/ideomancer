@@ -583,6 +583,20 @@ for text in ast.sys.argv[1:]:
         arg, = (node for node in ast.walk(tree) if isinstance(node, ast.arg))
         print('Accepted:' + str(arg.lineno) + ':' + str(arg.end_lineno))
 "#;
+    let output = parameter_comment_ast_oracle(
+        &cases,
+        script,
+        "root conditional parameter comment AST oracle",
+    );
+    assert_parameter_comment_ast_results(&cases, &output);
+}
+
+#[cfg(unix)]
+fn parameter_comment_ast_oracle(
+    cases: &[(Source, Option<usize>)],
+    script: &str,
+    label: &'static str,
+) -> String {
     let python = std::env::var_os("IDEOMANCER_TEST_PYTHON")
         .map(std::path::PathBuf::from)
         .expect("explicit trusted CPython 3.12.11 is required");
@@ -599,13 +613,98 @@ for text in ast.sys.argv[1:]:
     if let Some(tmpdir) = std::env::var_os("TMPDIR") {
         command.env("TMPDIR", tmpdir);
     }
-    let output = crate::analysis::run_bounded(
-        command,
-        Vec::new(),
-        "root conditional parameter comment AST oracle",
-    )
-    .unwrap();
-    let output = std::str::from_utf8(&output).unwrap();
+    let output = crate::analysis::run_bounded(command, Vec::new(), label).unwrap();
+    String::from_utf8(output).unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires explicit trusted CPython 3.12.11 / Unicode 15; bounded root lambda parameter comments"]
+fn root_lambda_parameter_comment_class_lines_and_arg_spans_match_trusted_ast() {
+    // Keep this inventory distinct from the 71 positive groups and 114
+    // conditional cases. The fixture bodies are parsed, never executed.
+    let slots = [
+        "a: EXPR",
+        "a=EXPR",
+        "*, a=EXPR",
+        "*args: EXPR",
+        "**kw: EXPR",
+        "a: T=EXPR",
+    ];
+    let mut cases = Vec::new();
+    for slot in slots {
+        for leader in ["def f(", "async def f("] {
+            for newline in ["\n", "\r\n", "\r"] {
+                for expression in [
+                    "lambda x\n # type:CONDITIONAL_PAYLOAD_SECRET\n : x",
+                    "lambda x: A # type:CONDITIONAL_PAYLOAD_SECRET\n + B",
+                ] {
+                    let text = format!("{leader}{}):pass\n", slot.replace("EXPR", expression));
+                    cases.push((source(text.replace('\n', newline)), Some(2)));
+                }
+            }
+        }
+    }
+    assert_eq!(cases.len(), 72);
+    for newline in ["\n", "\r\n", "\r"] {
+        for (expression, line) in [
+            ("lambda\n # type:X\n : A", 2),
+            (
+                "lambda first, second, /, *args, keyword, **kwargs\n # type:X\n : first",
+                2,
+            ),
+            (
+                "lambda first, second, /, *args, keyword, **kwargs: A # type:X\n .attr",
+                2,
+            ),
+            ("lambda: A # type:X\n [index]", 2),
+            ("\n lambda x\n\n # type:X\n : x", 4),
+            ("lambda x:\n A\n # type:X\n\n +B", 5),
+        ] {
+            let text = format!("def f(a={expression}):pass\n");
+            cases.push((source(text.replace('\n', newline)), Some(line)));
+        }
+    }
+    assert_eq!(cases.len(), 90);
+    for slot in slots {
+        for leader in ["def f(", "async def f("] {
+            for newline in ["\n", "\r\n", "\r"] {
+                let text = format!(
+                    "{leader}{}, # type:CONDITIONAL_PAYLOAD_SECRET\n):pass\n",
+                    slot.replace(
+                        "EXPR",
+                        "lambda first, second, /, *args, keyword, **kwargs: first"
+                    )
+                );
+                cases.push((source(text.replace('\n', newline)), None));
+            }
+        }
+    }
+    assert_eq!(cases.len(), 126);
+    let script = r#"
+import ast, unicodedata
+assert ast.sys.implementation.name == 'cpython'
+assert ast.sys.version_info[:3] == (3, 12, 11)
+assert unicodedata.unidata_version == '15.0.0'
+for text in ast.sys.argv[1:]:
+    try:
+        tree = ast.parse(bytes.fromhex(text), type_comments=True)
+    except Exception as error:
+        print(type(error).__name__ + ':' + str(getattr(error, 'lineno', None)))
+    else:
+        args = tree.body[-1].args
+        outer = args.posonlyargs + args.args + args.kwonlyargs
+        outer += [arg for arg in (args.vararg, args.kwarg) if arg is not None]
+        arg, = outer
+        print('Accepted:' + str(arg.lineno) + ':' + str(arg.end_lineno))
+"#;
+    let output =
+        parameter_comment_ast_oracle(&cases, script, "root lambda parameter comment AST oracle");
+    assert_parameter_comment_ast_results(&cases, &output);
+}
+
+#[cfg(unix)]
+fn assert_parameter_comment_ast_results(cases: &[(Source, Option<usize>)], output: &str) {
     let results: Vec<_> = output.lines().collect();
     assert_eq!(results.len(), cases.len());
     for (index, ((input, expected), actual)) in cases.iter().zip(results).enumerate() {

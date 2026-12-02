@@ -17,17 +17,20 @@ supports local syntax-only discovery and saved views; Rust remains future work.
 
 ## Overview
 
-**Current compatibility correction: interrupted conditional parameter expressions.**
-The shared type-comment pass recognizes a direct ASCII `NAME if NAME` prefix
-interrupted before `else`, reporting CPython's body-start line while ordering
-failures by their trigger. Deferred f-string exclusions no longer hide earlier
-known errors. This changes private contextual classifications, not certificate
-authority, malformed-byte handling, production defaults or vendor code.
-The original 787-case matrix now compares 748 outcomes with 39 unresolved
-exclusions (six promoted); 147 additional cases and a 114-case integration oracle
-pass. Validation: 659 Ruff tests, 26 API tests, all 205 explicit reference gates,
-formatting, Clippy and source/vendor checks pass. G4 remains OPEN. Guarded cleanup
-removed about 1.22 GiB of disposable cache; `target/` is absent, no scratch retained.
+**Current compatibility correction: root-lambda parameter comments.**
+Proved cuts in default-free lambda headers reject a type comment at that comment; a
+completed ASCII NAME body prefix can consume it in the outer parameter grammar,
+then fail at the following token. Earlier comments and f-string barriers retain
+precedence. Defaults, grouped/nested and non-ASCII unproved prefixes still decline;
+certificate authority, malformed-byte handling, production and vendor are unchanged.
+The original 787-case matrix now compares 760 outcomes with 27 unresolved
+exclusions (twelve more promoted); the expanded matrix and 126-case integration
+oracle pass. Validation covers all 668 ordinary Ruff tests across the timed-out
+run (420 completed) and resumed run (248 passed), not one uninterrupted run;
+26 API tests, all 206 explicit reference gates, formatting and Clippy pass.
+Initial test assumptions about index headroom and older line-only controls were
+corrected without changing runtime code. G4 remains OPEN. Guarded cleanup removed
+about 1.21 GiB; `target/` is absent, no scratch retained and no Cargo afterward.
 
 **Historical controls-3 resource-origin checkpoint:**
 Observed lexer/parser/source-view and context origins survive legacy error lowering;

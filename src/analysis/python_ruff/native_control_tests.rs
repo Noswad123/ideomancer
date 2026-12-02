@@ -195,8 +195,6 @@ fn conditional_context_does_not_override_malformed_byte_payload_gate() {
 fn remaining_complex_parameter_and_fstring_families_stay_excluded() {
     let mut count = 0;
     for expression in [
-        "lambda x\n # type:X\n : x",
-        "lambda x: A # type:X\n + B",
         "[x for x # type:X\n in xs]",
         "[x for x in xs # type:X\n if x]",
         "(yield A # type:X\n)",
@@ -223,7 +221,283 @@ fn remaining_complex_parameter_and_fstring_families_stay_excluded() {
         conditional_rejection(text.as_bytes(), FactStatus::UnsupportedSyntax, None);
         count += 1;
     }
-    assert_eq!(count, 39);
+    assert_eq!(count, 27);
+}
+
+#[test]
+fn root_lambda_parameter_comments_report_header_or_following_lines_in_all_six_slots() {
+    let mut count = 0;
+    for slot in [
+        "a: EXPR",
+        "a=EXPR",
+        "*, a=EXPR",
+        "*args: EXPR",
+        "**kw: EXPR",
+        "a: T=EXPR",
+    ] {
+        for leader in ["def f(", "async def f("] {
+            for newline in ["\n", "\r\n", "\r"] {
+                for expression in [
+                    "lambda x\n # type:CONDITIONAL_PAYLOAD_SECRET\n : x",
+                    "lambda x: A # type:CONDITIONAL_PAYLOAD_SECRET\n + B",
+                ] {
+                    let text = format!("{leader}{}):pass\n", slot.replace("EXPR", expression));
+                    conditional_rejection(
+                        text.replace('\n', newline).as_bytes(),
+                        FactStatus::SyntaxError,
+                        Some(2),
+                    );
+                    count += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(count, 72);
+}
+
+#[test]
+fn root_lambda_parameter_relocations_and_default_free_ascii_headers() {
+    let mut count = 0;
+    for newline in ["\n", "\r\n", "\r"] {
+        for (expression, line) in [
+            ("lambda\n # type:X\n : A", 2),
+            (
+                "lambda first, second, /, *args, keyword, **kwargs\n # type:X\n : first",
+                2,
+            ),
+            (
+                "lambda first, second, /, *args, keyword, **kwargs: A # type:X\n .attr",
+                2,
+            ),
+            ("lambda: A # type:X\n [index]", 2),
+            ("\n lambda x\n\n # type:X\n : x", 4),
+            ("lambda x:\n A\n # type:X\n\n +B", 5),
+        ] {
+            let text = format!("def f(a={expression}):pass\n");
+            conditional_rejection(
+                text.replace('\n', newline).as_bytes(),
+                FactStatus::SyntaxError,
+                Some(line),
+            );
+            count += 1;
+        }
+    }
+    assert_eq!(count, 18);
+}
+
+#[test]
+fn lambda_parameter_proof_keeps_defaults_nested_grouped_and_non_ascii_prefixes_excluded() {
+    for expression in [
+        "lambda x=seed\n # type:X\n : x",
+        "lambda x=seed: A # type:X\n + B",
+        "lambda x: lambda y: A # type:X\n + B",
+        "(lambda x: A # type:X\n + B)",
+        "lambda x: (A) # type:X\n + B",
+        "lambda \u{03b1}\n # type:X\n : A",
+        "lambda x: \u{03b1} # type:X\n + B",
+        "lambda x: A if B\n # type:X\n else C",
+        "A if (lambda: B)()\n # type:X\n else C",
+    ] {
+        let text = format!("def f(a={expression}):pass\n");
+        conditional_rejection(text.as_bytes(), FactStatus::UnsupportedSyntax, None);
+    }
+}
+
+#[test]
+fn lambda_context_precedence_keeps_fstring_barriers_and_unconsumed_actual_comments() {
+    let lambda = "def f(a=lambda x:\n A\n # type:X\n\n + B):pass\n";
+    let fstring = "value=f'{call() # type:X\n}'\n";
+    for newline in ["\n", "\r\n", "\r"] {
+        for (text, status, line) in [
+            (
+                format!("{lambda}{fstring}"),
+                FactStatus::SyntaxError,
+                Some(5),
+            ),
+            (
+                format!("{fstring}{lambda}"),
+                FactStatus::UnsupportedSyntax,
+                None,
+            ),
+            (
+                format!("# type:earlier\n{lambda}"),
+                FactStatus::SyntaxError,
+                Some(1),
+            ),
+            (
+                format!("# type:earlier\n{fstring}{lambda}"),
+                FactStatus::SyntaxError,
+                Some(1),
+            ),
+            // The first comment may be tentatively consumed as a parameter
+            // comment; the second actual comment is still the next token.
+            (
+                "def f(a=lambda x: A # type:first\n # type:second\n + B):pass\n".to_owned(),
+                FactStatus::SyntaxError,
+                Some(2),
+            ),
+        ] {
+            conditional_rejection(text.replace('\n', newline).as_bytes(), status, line);
+        }
+    }
+}
+
+#[test]
+fn lambda_context_does_not_override_malformed_byte_payload_gate() {
+    for lambda in [
+        b"def f(a=lambda x\n # type:X\n : x):pass\n".as_slice(),
+        b"def f(a=lambda x: A # type:X\n + B):pass\n",
+    ] {
+        for payload in [b"# type: \xff\n".as_slice(), b"# type: ignore[\xff]\n"] {
+            for before in [true, false] {
+                let bytes = if before {
+                    [payload, lambda].concat()
+                } else {
+                    [lambda, payload].concat()
+                };
+                conditional_rejection(&bytes, FactStatus::UnsupportedSyntax, None);
+            }
+        }
+    }
+}
+
+#[test]
+fn closed_lambda_parameter_comments_preserve_legacy_and_outer_arg_spans() {
+    let mut count = 0;
+    for slot in [
+        "a: EXPR",
+        "a=EXPR",
+        "*, a=EXPR",
+        "*args: EXPR",
+        "**kw: EXPR",
+        "a: T=EXPR",
+    ] {
+        for leader in ["def f(", "async def f("] {
+            for newline in ["\n", "\r\n", "\r"] {
+                let text = format!(
+                    "{leader}{}, # type:CONDITIONAL_PAYLOAD_SECRET\n):pass\n",
+                    slot.replace(
+                        "EXPR",
+                        "lambda first, second, /, *args, keyword, **kwargs: first"
+                    )
+                );
+                let text = text.replace('\n', newline);
+                let inputs = sources(&[text.as_bytes()]);
+                preserves_legacy(&inputs, NativeLimits::default());
+                let result = native(&inputs, NativeLimits::default());
+                let parameters: Vec<_> = result
+                    .candidate
+                    .report
+                    .facts
+                    .iter()
+                    .filter(|fact| fact.kind == "parameter")
+                    .collect();
+                assert_eq!(parameters.len(), 1);
+                assert_eq!((parameters[0].line, parameters[0].end_line), (1, 1));
+                assert!(!serde_json::to_string(&result.candidate.report)
+                    .unwrap()
+                    .contains("CONDITIONAL_PAYLOAD_SECRET"));
+                count += 1;
+            }
+        }
+    }
+    assert_eq!(count, 36);
+}
+
+#[test]
+fn lambda_context_tiny_limits_keep_actual_local_debits_and_terminal_cancellation() {
+    // Leave enough index headroom for the small siblings' semantic storage.
+    let text = format!(
+        "def f(a=lambda x: A # type:X\n + B):pass\n{}# {}\n",
+        "# type: extra\n".repeat(8),
+        "x".repeat(16 * 1024)
+    );
+    let index_live = (text.len() + 1) * std::mem::size_of::<usize>()
+        + 4 * std::mem::size_of::<(TokenKind, TextRange)>()
+        + 4 * std::mem::size_of::<super::Paren>();
+    let temporary = 4 * std::mem::size_of::<(TokenKind, Option<usize>)>();
+    // Admit the one-Def/one-Lpar index peak. Context reserves nine comment
+    // events and overrides after the temporary delimiter stack is released.
+    let index_peak = index_live + temporary;
+    let inputs = sources(&[b"before()\n", text.as_bytes(), b"after()\n"]);
+    for (limits, counter, phase) in [
+        (
+            NativeLimits {
+                context_nodes: 0,
+                ..NativeLimits::default()
+            },
+            NativeCounter::ContextNodes,
+            NativePhase::Context,
+        ),
+        (
+            semantic_limits(index_peak),
+            NativeCounter::SemanticWorking,
+            NativePhase::Context,
+        ),
+    ] {
+        let debit = isolated(&inputs, limits, counter, phase);
+        assert!(debit.requested > 0);
+        if counter == NativeCounter::SemanticWorking {
+            assert_eq!(debit.used, index_live);
+            assert_eq!(debit.limit, index_peak);
+            assert!(debit.requested > temporary);
+        }
+    }
+    let single = sources(&[text.as_bytes()]);
+    for limits in [
+        NativeLimits {
+            semantic_nodes: 0,
+            ..NativeLimits::default()
+        },
+        NativeLimits::default(),
+    ] {
+        let result = native(&single, limits);
+        assert_eq!(result.controls, vec![None]);
+        assert_eq!(
+            result.candidate.report.files[0].status,
+            FactStatus::SyntaxError
+        );
+        assert_eq!(result.candidate.report.files[0].failure_line, Some(2));
+        assert_eq!(result.candidate.report.files[0].failure, None);
+    }
+    let denied = native(&single, semantic_limits(0));
+    let failure = denied.controls[0].unwrap();
+    assert_eq!(failure.scope, NativeScope::File { index: 0 });
+    assert_eq!(failure.phase, NativePhase::Semantic);
+    assert_eq!(quota(failure, NativeCounter::SemanticWorking).limit, 0);
+    for checkpoint in [
+        Checkpoint::Semantic,
+        Checkpoint::PostConsume,
+        Checkpoint::PostDrop,
+    ] {
+        let mut fired = false;
+        let mut trace = Vec::new();
+        let error = extract_native_v1_with(
+            &single,
+            |at| {
+                if at == checkpoint && !fired {
+                    fired = true;
+                    true
+                } else {
+                    false
+                }
+            },
+            NativeLimits::default(),
+            Some(&mut trace),
+        )
+        .unwrap_err();
+        assert!(fired);
+        assert_eq!(error.primary.cause, NativeCause::Cancelled);
+        assert_eq!(
+            error.primary.phase,
+            NativePhase::from_checkpoint(checkpoint)
+        );
+        assert!(matches!(
+            error.primary.scope,
+            NativeScope::Invocation { .. }
+        ));
+        assert!(trace.is_empty());
+    }
 }
 
 #[test]

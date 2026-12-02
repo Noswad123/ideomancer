@@ -11,7 +11,7 @@
 //! Actual comments inside f-string replacement fields have a finite exclusion
 //! until CPython's context-dependent PEG error locations are established.
 //! Parameter-internal comments with a lexically active complex-expression prefix
-//! are also excluded, except for a concrete NAME-if-NAME invalid-expression rule.
+//! are also excluded, except for concrete conditional and root-lambda prefixes.
 use ruff_python_ast::{ExceptHandler, Expr, Mod, ModModule, Parameter, Stmt};
 use ruff_python_parser::{Parsed, Token, TokenKind, Tokens};
 use ruff_text_size::{Ranged, TextRange, TextSize};
@@ -590,6 +590,9 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
         if let Some(at) = self.conditional_comment(expression, start, self.events[event].token)? {
             return Err(self.syntax_at(comment.start(), at)?);
         }
+        if let Some(at) = self.lambda_comment(expression, start, self.events[event].token)? {
+            return Err(self.syntax_at(at, at)?);
+        }
         let mut nesting = 0usize;
         // A lambda/if/else/for/async/yield token remains active until its
         // containing delimiter closes (or this whole expression ends). Keeping
@@ -791,6 +794,166 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
         Ok(Some(expr.body.start()))
     }
 
+    // lambdef has no TYPE_COMMENT production. A completed NAME body prefix can
+    // instead finish the outer function parameter, whose comment requires ')'.
+    // Ruff's full body can be A+B (or A.attr/A[B]); it is not that prefix proof.
+    fn lambda_comment(
+        &mut self,
+        expression: Option<&Expr>,
+        start: TextSize,
+        comment: usize,
+    ) -> Result<Option<TextSize>, Error> {
+        let Some(Expr::Lambda(expr)) = expression else {
+            return Ok(None);
+        };
+        if let Some(parameters) = &expr.parameters {
+            for parameter in parameters.iter() {
+                self.tick()?;
+                if parameter.default().is_some() {
+                    return Ok(None);
+                }
+            }
+        }
+        #[derive(Clone, Copy)]
+        enum Header {
+            Parameter,
+            AfterParameter,
+            AfterSlash,
+            Star,
+            BareStar,
+            DoubleStar,
+            AfterKwarg,
+            End,
+        }
+        let mut header = Header::Parameter;
+        let mut positional = false;
+        let mut slash = false;
+        let mut keyword = false;
+        let mut stage = 0;
+        let mut end = start;
+        for index in self.after(start)..comment {
+            self.tick()?;
+            let token = self.tokens[index];
+            if !self.lambda_gap(end, token.start())? {
+                return Ok(None);
+            }
+            end = token.end();
+            if matches!(
+                token.kind(),
+                TokenKind::Comment | TokenKind::NonLogicalNewline
+            ) {
+                continue;
+            }
+            match stage {
+                0 => {
+                    if !matches!(token.kind(), TokenKind::Colon | TokenKind::Equal) {
+                        return Ok(None);
+                    }
+                    stage = 1;
+                }
+                1 => {
+                    if token.kind() != TokenKind::Lambda || token.start() != expr.start() {
+                        return Ok(None);
+                    }
+                    stage = 2;
+                }
+                2 => {
+                    if token.kind() == TokenKind::Colon {
+                        if matches!(header, Header::Star | Header::BareStar | Header::DoubleStar) {
+                            return Ok(None);
+                        }
+                        stage = 3;
+                        continue;
+                    }
+                    header = match (header, token.kind()) {
+                        (Header::Parameter | Header::BareStar, _) if self.lambda_name(token)? => {
+                            positional |= !keyword;
+                            Header::AfterParameter
+                        }
+                        (Header::Star, _) if self.lambda_name(token)? => Header::AfterParameter,
+                        (Header::DoubleStar, _) if self.lambda_name(token)? => Header::AfterKwarg,
+                        (Header::Parameter, TokenKind::Slash)
+                            if positional && !slash && !keyword =>
+                        {
+                            slash = true;
+                            Header::AfterSlash
+                        }
+                        (Header::Parameter, TokenKind::Star) if !keyword => {
+                            keyword = true;
+                            Header::Star
+                        }
+                        (Header::Parameter, TokenKind::DoubleStar) => {
+                            keyword = true;
+                            Header::DoubleStar
+                        }
+                        (Header::Star, TokenKind::Comma) => Header::BareStar,
+                        (Header::AfterParameter | Header::AfterSlash, TokenKind::Comma) => {
+                            Header::Parameter
+                        }
+                        (Header::AfterKwarg, TokenKind::Comma) => Header::End,
+                        _ => return Ok(None),
+                    };
+                }
+                3 => {
+                    if token.start() != expr.body.start() || !self.lambda_name(token)? {
+                        return Ok(None);
+                    }
+                    stage = 4;
+                }
+                _ => return Ok(None),
+            }
+        }
+        if !self.lambda_gap(end, self.tokens[comment].start())? {
+            return Ok(None);
+        }
+        if stage == 2 && !matches!(header, Header::Star | Header::BareStar | Header::DoubleStar) {
+            return Ok(Some(self.tokens[comment].start()));
+        }
+        if stage != 4 {
+            return Ok(None);
+        }
+        let Some(event) = self.event_at(comment) else {
+            return Ok(None);
+        };
+        self.attach(event);
+        let following = self.next(comment + 1, true)?;
+        Ok(Some(
+            self.tokens
+                .get(following)
+                .map_or(self.tokens[comment].end(), Ranged::start),
+        ))
+    }
+
+    fn lambda_gap(&mut self, start: TextSize, end: TextSize) -> Result<bool, Error> {
+        for byte in &self.bytes[start.to_usize()..end.to_usize()] {
+            self.tick()?;
+            if !matches!(byte, b' ' | b'\t' | b'\x0c' | b'\r' | b'\n') {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn lambda_name(&mut self, token: Token) -> Result<bool, Error> {
+        if !matches!(
+            token.kind(),
+            TokenKind::Name | TokenKind::Match | TokenKind::Case | TokenKind::Type
+        ) {
+            return Ok(false);
+        }
+        let raw = &self.bytes[token.start().to_usize()..token.end().to_usize()];
+        for (offset, byte) in raw.iter().enumerate() {
+            self.tick()?;
+            if !(*byte == b'_'
+                || byte.is_ascii_alphabetic()
+                || (offset != 0 && byte.is_ascii_digit()))
+            {
+                return Ok(false);
+            }
+        }
+        Ok(!raw.is_empty())
+    }
+
     fn header(&mut self, body: &[Stmt], function: bool) -> Result<(), Error> {
         let Some(first) = body.first() else {
             return Ok(());
@@ -958,6 +1121,11 @@ mod tests {
             "def f(a=A if B\n # type:X\n else C):pass\n",
             "def f(a=\n A\n if B\n # type:X\n else C):pass\n",
             "def f(a=A if B\n # type:ignore\n else C):pass\n",
+            "def f(a=lambda first,second,/,*args,keyword,**kwargs\n # type:X\n : first):pass\n",
+            "def f(a=lambda first,:\n _Value12\n # ordinary\n # type:ignore\n # type:X\n\n + B):pass\n",
+            "def f(a=lambda first,second=1\n # type:X\n : first):pass\n",
+            "def f(a=lambda x: A # type:X\n # type:Y\n + B):pass\n",
+            "def f(a=lambda x: A # type:X\n + f'{1 # type:Y\n}'):pass\n",
             "def f(a=A if B else C, # type:X\n):pass\n",
             "def f(a=_Alpha12 if _Beta34\n # type:X\n # ordinary\n # type:ignore\n else C):pass\n",
             "x=f'{1 # type:Y\n}'\ndef f(a=A if B\n # type:X\n else C):pass\n",
@@ -1087,29 +1255,34 @@ mod tests {
 
     #[test]
     fn observed_caller_budget_failures_do_not_invent_context_origins() {
-        let text = "x=1 # type: A\n";
-        let parsed = parse(text);
-        let Mod::Module(module) = parsed.syntax() else {
-            panic!()
-        };
-        for error in [Error::WorkingLimit, Error::Cancelled] {
-            let mut observed = Vec::new();
-            let mut charges = Vec::new();
-            let result = analyze_module_with_limits_observed(
-                text.as_bytes(),
-                module,
-                parsed.tokens(),
-                &mut |bytes| {
-                    charges.push(bytes);
-                    Err(error)
-                },
-                &mut || false,
-                Limits::default(),
-                &mut |resource| observed.push(resource),
-            );
-            assert_eq!(result.unwrap_err(), error);
-            assert_eq!(charges, [size_of::<Event>() + size_of::<Override>()]);
-            assert!(observed.is_empty());
+        for text in [
+            "x=1 # type: A\n",
+            "def f(a=lambda first,/,*args,keyword,**kwargs\n # type:X\n : first):pass\n",
+            "def f(a=lambda x: A # type:X\n + B):pass\n",
+        ] {
+            let parsed = parse(text);
+            let Mod::Module(module) = parsed.syntax() else {
+                panic!()
+            };
+            for error in [Error::WorkingLimit, Error::Cancelled] {
+                let mut observed = Vec::new();
+                let mut charges = Vec::new();
+                let result = analyze_module_with_limits_observed(
+                    text.as_bytes(),
+                    module,
+                    parsed.tokens(),
+                    &mut |bytes| {
+                        charges.push(bytes);
+                        Err(error)
+                    },
+                    &mut || false,
+                    Limits::default(),
+                    &mut |resource| observed.push(resource),
+                );
+                assert_eq!(result.unwrap_err(), error);
+                assert_eq!(charges, [size_of::<Event>() + size_of::<Override>()]);
+                assert!(observed.is_empty());
+            }
         }
     }
 
@@ -1586,6 +1759,8 @@ mod tests {
                 plan(&text).unwrap_err(),
                 if index < 6 {
                     Error::Syntax { line: 1 }
+                } else if index < 18 {
+                    Error::Syntax { line: 2 }
                 } else {
                     Error::UnsupportedCategory(COMPLEX_PARAMETER_COMMENT)
                 },
@@ -1640,6 +1815,225 @@ mod tests {
             ),
         ]);
         cases
+    }
+
+    fn lambda_comment_cases() -> Vec<(String, usize)> {
+        let mut cases = Vec::new();
+        for (expression, line) in [
+            ("lambda\n # type:X\n : A", 2),
+            ("lambda renamed\n # type:X\n : renamed", 2),
+            ("lambda first,second,/,*args,keyword,**kwargs\n # type:X\n : first", 2),
+            ("lambda first, # type:X\n second: A", 1),
+            ("lambda first,/, # type:X\n *tail,flag,**opts: A", 1),
+            ("lambda *,flag, # type:X\n **opts: A", 1),
+            ("lambda **opts, # type:X\n : A", 1),
+            ("lambda head,: A # type:X\n + B", 2),
+            ("lambda head: A # type:X\n .field", 2),
+            ("lambda head: A # type:X\n [B]", 2),
+            ("lambda: A # type:X\n + B", 2),
+            ("lambda first,second,/,*args,keyword,**kwargs: _Value12 # type:X\n + B", 2),
+            ("lambda match,case,type: match # type:X\n + case", 2),
+            ("lambda x:\n A\n # type:X\n\n + B", 5),
+            ("\n lambda first,\n # ordinary\n # type:ignore\n second:\n # ordinary\n A\n # type:X\n # ordinary\n # type:ignore\n + B", 11),
+            ("lambda x: A # type:X\n # type:Y\n + B", 2),
+            ("lambda x # type:X\n # type:Y\n : A", 1),
+        ] {
+            for slot in [
+                "a: EXPR",
+                "a=EXPR",
+                "*, a=EXPR",
+                "*args: EXPR",
+                "**kw: EXPR",
+                "a: T=EXPR",
+            ] {
+                for leader in ["def f(", "async def f("] {
+                    for newline in ["\n", "\r\n", "\r"] {
+                        cases.push((
+                            format!("{leader}{}):pass\n", slot.replace("EXPR", expression))
+                                .replace('\n', newline),
+                            line,
+                        ));
+                    }
+                }
+            }
+        }
+        cases.extend([
+            ("# type:earlier\ndef f(a=lambda x\n # type:X\n : A):pass\n".to_owned(), 1),
+            ("# type:earlier\ndef f(a=lambda x: A # type:X\n + B):pass\n".to_owned(), 1),
+            ("x=1 # type:attached\ndef f(a=lambda x\n # type:X\n : A):pass\n".to_owned(), 3),
+            ("x=1 # type:attached\ndef f(a=lambda x: A # type:X\n + B):pass\n".to_owned(), 3),
+            ("def f(a=lambda x\n # type:X\n : f'{1 # type:Y\n}'):pass\n".to_owned(), 2),
+            ("def f(a=lambda x: A # type:X\n + f'{1 # type:Y\n}'):pass\n".to_owned(), 2),
+            ("def f(a=lambda x: A # type:X\n # ordinary\n # type:ignore\n + f'{1 # type:Y\n}'):pass\n".to_owned(), 4),
+            ("def f(a=lambda x: A # type:X\n if f'{1 # type:Y\n}' else B):pass\n".to_owned(), 2),
+        ]);
+        cases
+    }
+
+    fn lambda_decline_cases() -> Vec<String> {
+        [
+            "def f(a=lambda x=1\n # type:X\n : A):pass\n",
+            "def f(a=lambda first, # type:X\n second=1: A):pass\n",
+            "def f(a=lambda *,flag=1: A # type:X\n + B):pass\n",
+            "def f(a=lambda x: (A # type:X\n + B)):pass\n",
+            "def f(a=(lambda x: A # type:X\n + B)):pass\n",
+            "def f(a=lambda x: lambda y: A # type:X\n + B):pass\n",
+            "def f(a=lambda x: [A # type:X\n for A in B]):pass\n",
+            "def f(a=lambda x: \u{e9} # type:X\n + B):pass\n",
+            "def f(a=lambda \u{e9}\n # type:X\n : A):pass\n",
+            "def f(a=lambda * # type:X\n args: A):pass\n",
+            "def f(a=lambda ** # type:X\n kwargs: A):pass\n",
+            "def f(a=lambda *, # type:X\n keyword: A):pass\n",
+            "def f(a=lambda x: # type:X\n A):pass\n",
+            "def f(a=\\\n lambda x: A # type:X\n + B):pass\n",
+            "def f(a=lambda x: A \\\n # type:X\n + B):pass\n",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+    }
+
+    fn lambda_fstring_barrier_cases() -> Vec<String> {
+        [
+            "x=f'{1 # type:Y\n}'\ndef f(a=lambda x\n # type:X\n : A):pass\n",
+            "x=f'{1 # type:Y\n}'\ndef f(a=lambda x: A # type:X\n + B):pass\n",
+            "def f(a: f'{1 # type:Y\n}'=lambda x\n # type:X\n : A):pass\n",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+    }
+
+    fn lambda_success_cases() -> Vec<String> {
+        let mut cases = Vec::new();
+        for expression in [
+            "lambda first,second,/,*args,keyword,**kwargs\n # type:ignore[unit]\n : first",
+            "lambda first,: A # type:ignore\n + B",
+            "lambda first,/,*,keyword,**kwargs: A + B",
+        ] {
+            for slot in [
+                "a: EXPR",
+                "a=EXPR",
+                "*, a=EXPR",
+                "*args: EXPR",
+                "**kw: EXPR",
+                "a: T=EXPR",
+            ] {
+                for leader in ["def f(", "async def f("] {
+                    cases.push(format!(
+                        "{leader}{}, # type:outer\n):pass\n",
+                        slot.replace("EXPR", expression)
+                    ));
+                }
+            }
+        }
+        cases
+    }
+
+    #[test]
+    fn lambda_comments_prove_headers_and_completed_body_prefixes() {
+        let cases = lambda_comment_cases();
+        assert_eq!(cases.len(), 620);
+        for (text, line) in cases {
+            assert_eq!(plan(&text).unwrap_err(), Error::Syntax { line }, "{text:?}");
+        }
+        for text in lambda_decline_cases() {
+            assert_eq!(
+                plan(&text).unwrap_err(),
+                Error::UnsupportedCategory(COMPLEX_PARAMETER_COMMENT),
+                "{text:?}"
+            );
+        }
+        for text in lambda_fstring_barrier_cases() {
+            assert_eq!(
+                plan(&text).unwrap_err(),
+                Error::UnsupportedCategory("actual type comment in f-string replacement field"),
+                "{text:?}"
+            );
+        }
+        for text in lambda_success_cases() {
+            let parsed = parse(&text);
+            let plan = analyze(&text, &parsed, &mut |_| Ok(()), &mut || false).unwrap();
+            let Mod::Module(module) = parsed.syntax() else {
+                panic!()
+            };
+            let Stmt::FunctionDef(function) = &module.body[0] else {
+                panic!()
+            };
+            for parameter in function.parameters.iter() {
+                let parameter = parameter.as_parameter();
+                assert_eq!(
+                    plan.corrected_range(NodeKind::Parameter, parameter.range()),
+                    TextRange::new(parameter.name.start(), parameter.end()),
+                    "{text:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn lambda_header_stays_unclaimed_and_body_consumption_keeps_later_barriers() {
+        for (text, body, line) in [
+            ("def f(a=lambda x\n # type:X\n : A):pass\n", false, 2),
+            ("def f(a=lambda x: A # type:X\n + B):pass\n", true, 2),
+        ] {
+            let parsed = parse(text);
+            let Mod::Module(module) = parsed.syntax() else {
+                panic!()
+            };
+            let Stmt::FunctionDef(function) = &module.body[0] else {
+                panic!()
+            };
+            let arg = &function.parameters.args[0];
+            let tokens: &[Token] = parsed.tokens();
+            let comment = tokens
+                .iter()
+                .position(|token| token.kind() == TokenKind::Comment)
+                .unwrap();
+            for barrier in [None, Some(tokens[comment].end())] {
+                let mut budget = |_| Ok(());
+                let mut check = || false;
+                let mut observe = |_| panic!("no context resource failure expected");
+                let mut pass = Pass {
+                    bytes: text.as_bytes(),
+                    tokens,
+                    events: vec![Event {
+                        token: comment,
+                        attached: false,
+                    }],
+                    // Inject the ordering boundary just after TYPE_COMMENT,
+                    // before next() reaches the failing continuation token.
+                    excluded_fstring: barrier,
+                    budget: &mut budget,
+                    check: &mut check,
+                    observe: &mut observe,
+                    limits: Limits::default(),
+                    plan: CommentPlan {
+                        overrides: Vec::new(),
+                        working_charge: 0,
+                        normalization_work: 0,
+                        compatibility_nodes: 0,
+                        max_depth: 0,
+                        ignore_count: 0,
+                    },
+                };
+                let error = pass
+                    .parameter_internal(&arg.parameter, arg.default(), arg.end())
+                    .unwrap_err();
+                assert_eq!(pass.events[0].attached, body);
+                assert_eq!(
+                    error,
+                    if body && barrier.is_some() {
+                        Error::UnsupportedCategory(
+                            "actual type comment in f-string replacement field",
+                        )
+                    } else {
+                        Error::Syntax { line }
+                    }
+                );
+                assert!(pass.plan.overrides.is_empty());
+            }
+        }
     }
 
     #[test]
@@ -1819,6 +2213,9 @@ mod tests {
         for text in [
             "def f(a: (lambda x: x)(A) # type:X\n + B):pass\n",
             "def f(a=A if B\n # type:X\n else C):pass\n",
+            "def f(a=lambda first,second,/,*args,keyword,**kwargs\n # type:X\n : first):pass\n",
+            "def f(a=lambda first,:\n _Value12\n # ordinary\n # type:ignore\n # type:X\n\n + B):pass\n",
+            "def f(a=lambda first,second=1\n # type:X\n : first):pass\n",
         ] {
             let parsed = parse(text);
             let mut checkpoints = 0;
@@ -2184,12 +2581,28 @@ mod tests {
         ]);
         let original_cases = cases.len();
         assert_eq!(original_cases, 787, "preserve every original input");
-        let promotions = supported_cases..supported_cases + 6;
-        assert_eq!(supported_cases + promotions.len(), 748);
-        assert_eq!(original_cases - supported_cases - promotions.len(), 39);
+        let promotions = supported_cases..supported_cases + 18;
+        assert_eq!(supported_cases + promotions.len(), 760);
+        assert_eq!(original_cases - supported_cases - promotions.len(), 27);
         let synthetic = conditional_comment_cases();
         assert_eq!(synthetic.len(), 147);
         cases.extend(synthetic.into_iter().map(|(text, _)| text));
+        let lambda = lambda_comment_cases();
+        assert_eq!(lambda.len(), 620);
+        cases.extend(lambda.into_iter().map(|(text, _)| text));
+        let syntax_cases = cases.len();
+        let success = lambda_success_cases();
+        assert_eq!(success.len(), 36);
+        cases.extend(success);
+        let lambda_complex_start = cases.len();
+        let declines = lambda_decline_cases();
+        assert_eq!(declines.len(), 15);
+        cases.extend(declines);
+        let lambda_fstring_start = cases.len();
+        let barriers = lambda_fstring_barrier_cases();
+        assert_eq!(barriers.len(), 3);
+        cases.extend(barriers);
+        assert_eq!(cases.len(), 1608);
         // This script only parses independently synthetic strings. It neither
         // evaluates nor compiles/imports their contents. No comment payloads are
         // returned: only acceptance, exception classes/lines, ignores and positions.
@@ -2241,7 +2654,8 @@ json.dump(result, sys.stdout)
         for (index, (text, expected)) in cases.iter().zip(observations).enumerate() {
             let parsed = parse(text);
             let actual = analyze(text, &parsed, &mut |_| Ok(()), &mut || false);
-            let promoted = promotions.contains(&index) || index >= original_cases;
+            let promoted =
+                promotions.contains(&index) || (original_cases..syntax_cases).contains(&index);
             if promoted {
                 assert_eq!(
                     expected.exception.as_deref(),
@@ -2250,9 +2664,16 @@ json.dump(result, sys.stdout)
                 );
                 assert!(expected.line > 0, "case {index}: Python must reject");
             }
-            let retained_complex = (supported_cases + 6..complex_cases).contains(&index);
-            let retained_fstring = (complex_cases..original_cases).contains(&index);
+            let retained_complex = (promotions.end..complex_cases).contains(&index)
+                || (lambda_complex_start..lambda_fstring_start).contains(&index);
+            let retained_fstring =
+                (complex_cases..original_cases).contains(&index) || index >= lambda_fstring_start;
             if retained_complex || retained_fstring {
+                assert_eq!(
+                    expected.exception.as_deref(),
+                    Some("SyntaxError"),
+                    "case {index}: excluded exception class"
+                );
                 assert!(
                     expected.line > 0,
                     "case {index}: Python must reject this finite exclusion"
@@ -2280,6 +2701,8 @@ json.dump(result, sys.stdout)
                     );
                 }
                 Err(Error::Syntax { line }) => {
+                    // New proved families check the exact class above. Older
+                    // controls retain their contextual-line-only contract.
                     assert_eq!(line, expected.line, "case {index}: syntax line")
                 }
                 Err(error) => panic!("case {index}: unexpected compatibility failure {error:?}"),
