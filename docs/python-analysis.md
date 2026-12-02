@@ -17,7 +17,29 @@ supports local syntax-only discovery and saved views; Rust remains future work.
 
 ## Overview
 
-**Current: [explicitly approved finite private Native v1 target](#approved-finite-native-v1-target).**
+**Current: [independent Native v1 semantic-working budget](#native-v1-independent-semantic-working-budget),
+implemented within the explicitly approved finite private target.** Private policy
+is `python-native-target-312-v1-private-controls-2`; legacy byte-facts-22 / text
+facts-7 / frontend-5 / production static-8 and selected Python >=3.12 are unchanged.
+Only the bounded semantic-working adapter gap is implemented, not the full resource
+audit. G4 remains six OPEN / resources IN_PROGRESS / initialization CLOSED
+(`openObligations=7`), with target ADOPTED/PRIVATE, implementation Pending / G4 OPEN
+and `nativeTargetPending` unchanged. Initialization COMPLETE/STOPS; generic witness
+NO-GO. Main reports **bounded semantic-working IMPLEMENTATION + DELIVERY PASS**: Ruff ordinary
+**639 PASS / 36 ignored**, 26 API, all 204 explicit gates, 526 unique Python tests
+across discovery/isolation lanes, final fmt/Clippy/source/vendor/target checks PASS.
+This is not a full-project library run or inherited historical validation.
+Fresh consumer and guarded cleanup **PASS**, with exact SOURCE snapshot and limits
+in the delivery receipt below. Target ABSENT, follow-up already_clean/Git diff check
+PASS; no Cargo after cleanup. Docs **FROZEN for final read-only source/vendor/target/
+helper/Git checks without rebuilding**; no new-feature authorization.
+Initial tree was clean at user-committed `88551e5` (`Native v1 typed resource/control
+slice`); current semantic-working changes are unstaged/uncommitted, not a new commit.
+This docs-only delegate runs no commands or cleanup.
+
+**HISTORICAL typed-boundary overview at `88551e5` follows, not current validation.**
+Its original HEAD/WORKTREE statements and receipts remain historical inputs.
+At that checkpoint: [explicitly approved finite private Native v1 target](#approved-finite-native-v1-target).
 The [Native v1 typed resource/control boundary](#native-v1-typed-resourcecontrol-boundary)
 has **bounded IMPLEMENTATION + DELIVERY PASS**, not G4/resources closure.
 Its separate private policy is `python-native-target-312-v1-private-controls-1`;
@@ -105,7 +127,210 @@ calls, and runtime effects must not be conflated. A module/import graph is evide
 not the architecture itself. Agent grouping is a proposal, not exact reproduction
 of a manually curated responsibility-level diagram.
 
+## Native v1 independent semantic-working budget
+
+### Overview
+
+The private Native lane now has an independent per-file **live reservation** budget
+for semantic lowering and contextual-comment storage. This implements the bounded
+adapter gap left by the [historical typed boundary](#native-v1-typed-resourcecontrol-boundary)
+at user-committed `88551e5`, not G4-RESOURCES completion. Current policy:
+`python-native-target-312-v1-private-controls-2`.
+
+### Design Decision
+
+Separate semantic reservations from shared sink capacity while preserving the
+existing conservative charge formulas and ownership boundaries. Legitimate owner
+release enables reuse: this is **not a new cumulative work quota**. Lexer/parser/
+compatibility cumulative accounting and its no-refund policy are unchanged.
+Reservations are not exact allocator bytes, measured heap usage or RSS.
+
+### Architecture
+
+Each accepted AST callback creates `NativeWorking` in `facts.rs`, borrowing the
+controller and holding a file index, `Cell<usize>` live usage and a limit. The ledger
+adds no `Rc`, heap owner or `Drop` implementation; cleanup is explicit. Driver
+precharges, projection/header `work` closures, contextual budgets and direct-copy
+paths route through this ledger for Native. Driver releases, region accounting and
+comment-plan checks use the same ledger, independently of shared `FactSink` storage.
+Legacy text/byte candidates retain their existing sink-backed path.
+
+### API / Interfaces
+
+- Private `extract_native_v1_fact_candidates(&[Source]) ->
+  NativeResult<NativeCandidateReport>` is unchanged; its policy advances to controls-2.
+  `extract_native_v1_with` remains the private deterministic limit/checkpoint seam.
+- `NativeLimits.semantic_working` defaults to **33,554,432 bytes (32 MiB)**,
+  independently of `NativeLimits.sink.working`. It feeds `SemanticLimits.working`.
+- `charge_semantic` checks terminal state, polls cancellation, rechecks terminal
+  state, then checks live `used + requested` before allocation. Overflow or a value
+  above the limit records actual `CheckedDebit { used, requested, limit }` as
+  `Quota { counter: SemanticWorking, .. }`, with file scope and `Semantic` or
+  `Context` phase. Rejected debits do not increase live usage.
+- `NativeWorking::release` checks subtraction; underflow records an invocation
+  `InternalInvariant(AccountingUnderflow)` cleanup cause at `PostConsume`.
+  Existing fixed-size primary/cleanup reporting and sticky cancellation remain.
+
+### Data Flow
+
+1. Capture, original-byte hashing, preparation, one accepted byte parse and
+   compatibility admission retain their existing owners and budgets.
+2. Start a fresh zero-used ledger for that file's accepted AST callback. Charge
+   source indexes, context plans, normalized arenas, scopes/aliases, header
+   schedules, rendering, signatures and metadata through the semantic route.
+3. Release at existing owner boundaries (including alias replacement, arena and
+   retained-literal cleanup). Keep persistent storage charged while its owner lives;
+   region calculations must not refund outer headers or other still-live data.
+4. Record sink/error detail before cleanup, copy file statistics, then **drop the
+   Driver before explicitly settling residual reservations**. On success Native
+   settles the semantic ledger, no longer releasing a semantic delta from the sink.
+   On failure, checked sink rollback precedes ledger reset after owners unwind;
+   this reset never permits more work in that failed callback.
+5. A known semantic-working quota leaves that file's original-hash module baseline
+   only, discards its facts/warnings/replay, marks it incomplete and continues
+   siblings. Genuine sink capacity remains independent and invocation-terminal:
+   no successful partial output, replay or Evidence on terminal failure.
+
+### Edge Cases
+
+- Exact live capacity accepts; one byte below the required reservation rejects.
+  Sequential statements may reuse released capacity even when summed debits exceed
+  the limit. Every accepted callback starts fresh, including after local denial.
+- A known contextual semantic-working debit remains a local `Context` quota through
+  generic `WorkingLimit` lowering. Opaque context/node/depth, projection and vendor
+  parser limits still terminate as `UnclassifiedNativeBound`; do not guess quotas.
+- Zero-byte charges still poll; an existing terminal cause prevents further polls
+  and debits. Cancellation precedes quota rejection and remains terminal at semantic,
+  post-consume and post-drop checkpoints, including after local denial.
+- Release underflow preserves an existing terminal primary or associated earlier
+  local quota and adds cleanup detail. Sink failures are captured before semantic
+  releases so capacity is never relabeled as a local quota.
+- This does not change source certificates, initialization, parser admission,
+  normative JSON, vendor/parser code, default limits, public schema, G5 or G6.
+
+### Example usage
+
+Private in-module test usage, not a public profile API:
+
+```rust,ignore
+let limits = NativeLimits {
+    semantic_working: 64 * 1024,
+    ..NativeLimits::default()
+};
+let result = extract_native_v1_with(&sources, |_| false, limits, None)?;
+// Inspect result.complete and aligned result.controls before using candidates.
+// A local SemanticWorking quota retains only that file's module baseline.
+// A terminal Err must not publish any partial candidates or replay.
+```
+
+### Tests
+
+**Main-supplied technical receipts; this delegate ran no commands/tests.** First
+compile PASS; initial semantic-working filter **15 tests: 12 PASS / 3 FAIL**.
+The 8,192-element list / 4,096-line fixtures exceeded an existing parser limit,
+and the warning fixture's whole parse was not admitted. Main corrected only test
+fixtures, with no parser/quota-limit increase; runtime is unchanged from that first
+compile. The follow-up command timed out at **120 s during compilation**: no test
+or lint PASS is claimed for it. Main verified no process remained before retry.
+
+Current focused Native controls: **31 PASS, 71.23 s (11 new + 20 existing)**;
+semantic ledger: **6 PASS, 0.00 s**: **17 new ordinary tests** since controls-1.
+First all-target Clippy (`--no-deps -- -D warnings`): **PASS, 27.23 s**.
+Coverage includes zero/exact/one-byte-
+below limits, actual context debit, sibling isolation after emitted facts/warnings,
+live reuse, alias/header ownership, metadata/render/signature/literal paths,
+independent fatal sink capacity, overflow/underflow and post-consume cancellation.
+Initial source-only review: **no P0–P3**; suggested same-named-scope alias/header and
+post-consume-cancel coverage was added. Re-review: **no P0–P2, one P3** for the stale
+scripts-unchanged/no-fresh-Python-claim text, corrected here. The Python checker
+changed after the draft; fresh Python results follow. Reviewers ran no commands/tests.
+
+**Final bounded technical gates PASS (main-observed):**
+
+- Ruff ordinary **639 PASS / 36 ignored, 867.58 s, ONCE**. This is **not** a
+  full-project **1,239-library** run, nor inherited validation from the historical
+  **1,222** run. Runtime remains unchanged from first compile; Rust corrections
+  were test-fixture-only, with no parser/quota-limit increase.
+- **18 adapter PASS, 15.71 s; 8 engine PASS, 1.07 s**.
+- All **204 explicit gates PASS**: **165 reference, 226.43 s + 3 native, 1.23 s +
+  36 Ruff, 491.77 s**. Includes known non-parity assertions, not all parity matches.
+- Five original groups **117/71/44/112/20** retain exact resource/codec `[]`;
+  **364 normal / 677 byte-positive** comparisons preserved. Initialization **1,503**,
+  old **784** matrices / **88** outside controls, and long-spelling **38 positives /
+  16 certificates / 4 unresolved controls** preserved. These are overlapping
+  inventories, not a summed unique-case count.
+- Target checker tests **25 PASS, 0.061 s (+2)**. Python **526 discovered:
+  513 PASS / 13 isolation-required skips, 5.174 s**; isolated byte **23**, visitor
+  **43**, codec **24**, all PASS without skips. Across lanes this covers **526 unique
+  tests**, not 526 discovery-lane passes or a sum with isolated reruns.
+- Final fmt and all-target Clippy **PASS, 12.43 s** (first Clippy also PASS above).
+  Source **308 PASS**; unchanged vendor **99 files / 67 Rust / 2,392,196 bytes PASS**.
+  Static target checks retain G4 OPEN / implementation Pending, six OPEN / one
+  IN_PROGRESS / one CLOSED; resources full audit **NOT_ENUMERATED** and
+  `closureEvidence=[]`.
+
+### Delivery receipt — bounded IMPLEMENTATION + DELIVERY PASS
+
+**Bounded semantic-working IMPLEMENTATION + DELIVERY PASS**, not G4/resources
+closure. Technical results above and delivery results here are fresh main-supplied
+receipts, not inherited controls-1 validation. This delegate ran no commands/tests.
+
+**Fresh consumer PASS (main-observed):** **105 fresh-lock packages**;
+`native_typescript_public_api_offline` **1 PASS, 0.42 s** (build **20.62 s**),
+five contained local Ruff crates, ABI **0.1.5**, offline/source-hash recheck PASS.
+Tested SOURCE snapshot
+`9ebaf9513b737f1beae21e462805991a9f6c53f45a4ea990c6c3f6a7212d4c29`:
+**308 paths / 13,984,165 bytes**. This is **not a Git commit or an attestation of
+later receipt prose**. Helper verified child shutdown and copy cleanup; empty owned
+parent `rmdir` PASS. Scratch parent verified EMPTY; no owned run retained, and
+nonowned fixtures were never deleted.
+
+**Guarded cleanup PASS (main-observed):** dry-run clear, zero blockers/protected
+outputs. Main reviewed `target/debug` as ordinary Cargo outputs and `target/tmp`
+as empty, with no requested retained deliverables. Apply **cleaned, Cargo return 0**;
+removed **1,576,148,992 estimated allocated bytes (~1.47 GiB)**, not exact APFS delta.
+Target **ABSENT**, follow-up **already_clean / Git diff check PASS**; **no Cargo
+after cleanup**. No owned run retained; this run did not inspect or remove nonowned scratch.
+
+Docs **FROZEN for main's final read-only source/vendor/target/helper/Git checks,
+without rebuilding**, after these receipt-only edits. No new-feature authorization.
+
+### Limits
+
+The full G4 counter/debit/poll audit remains **NOT_ENUMERATED**. Only this bounded
+semantic-working adapter gap is implemented. G4 stays **six OPEN / resources
+IN_PROGRESS / initialization CLOSED**, `openObligations=7`; target ADOPTED/PRIVATE,
+implementation Pending / G4 OPEN and `nativeTargetPending` unchanged. Initialization
+is COMPLETE/STOPS. No allocator-abort/OS recovery, forced real OOM coverage,
+CPython time/RSS/MemoryError equivalence or hard deadline is promised.
+
+Initial tree was clean at user-committed **`88551e5` (`Native v1 typed resource/control
+slice`)**; current controls-2 work is unstaged/uncommitted, with no commit made.
+Delivery PASS does not attest a Git revision. Pre-existing nonowned user
+fixtures are neither inspected nor touched by this delegate. This six-file docs-only edit
+uses reads/search/`apply_patch` only: no commands/builds/tests/Cargo/Git/cleanup.
+
+### Related files
+
+- [`python_ruff.rs`](../src/analysis/python_ruff.rs): private entrypoint.
+- [`facts.rs`](../src/analysis/python_ruff/facts.rs): limits, ledger, Driver,
+  context/projection adapters and transaction settlement; six ledger unit tests.
+- [`expressions.rs`](../src/analysis/python_ruff/expressions.rs) and
+  [`metadata.rs`](../src/analysis/python_ruff/metadata.rs): arena/render/literal/metadata owners.
+- [`native_target.rs`](../src/analysis/python_ruff/native_target.rs): typed controls;
+  [`native_control_tests.rs`](../src/analysis/python_ruff/native_control_tests.rs): integration coverage.
+- [`projection.rs`](../src/analysis/python_native/projection.rs),
+  [`type_comments.rs`](../src/analysis/python_ruff/type_comments.rs),
+  [`python_facts.rs`](../src/analysis/python_facts.rs): related storage and sink interfaces.
+
 ## Native v1 typed resource/control boundary
+
+**HISTORICAL at user-committed `88551e5` (`Native v1 typed resource/control slice`).**
+The controls-1 design, original HEAD/WORKTREE inputs, hashes and receipts below are
+preserved history, not current controls-2 validation or cache status. The bounded
+semantic file-working adapter gap is now implemented by the
+[independent semantic-working budget](#native-v1-independent-semantic-working-budget);
+the full G4 audit remains open.
 
 ### Overview
 

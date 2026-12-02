@@ -298,7 +298,79 @@ limits instead of executing the implementation/closeout commands below.
 
 ## Python frontend boundary
 
-**Current: bounded typed Native resource/control IMPLEMENTATION + DELIVERY PASS,
+**Current: independent Native v1 semantic-working bounded IMPLEMENTATION + DELIVERY
+PASS, not resource-audit closure.** Read the
+[current contract](../../../docs/python-analysis.md#native-v1-independent-semantic-working-budget)
+for Design Decision/Architecture/API/Data Flow/Edge Cases/Example/Tests/Limits.
+Private `extract_native_v1_fact_candidates` still returns
+`NativeResult<NativeCandidateReport>`; policy is now
+`python-native-target-312-v1-private-controls-2`. Legacy byte-facts-22 / text facts-7 /
+frontend-5 / production static-8 remain unchanged. `NativeLimits.semantic_working`
+defaults to 32 MiB; each accepted AST callback owns an independent `NativeWorking`
+Cell live ledger (no added Rc/heap owner/Drop). Route Driver precharges, projection/
+header work closures, context and direct-copy paths through it; releases, regions
+and plan checks must not use shared sink accounting for Native. Preserve existing
+conservative formulas and ownership: legitimate owner release enables reuse, not
+exact allocator/RSS measurement or a new cumulative work quota. Cumulative lexer/
+parser/compatibility no-refund accounting is unchanged. Drop Driver before explicit
+residual settlement; Native success no longer releases semantic delta from sink.
+Known Semantic/Context `SemanticWorking` debits are typed/local, baseline-only with
+sibling continuation; actual sink capacity/invariant/sticky cancel stay terminal.
+Preserve primary+cleanup and context origins across generic WorkingLimit lowering;
+opaque bounds stay terminal UnclassifiedNativeBound. Full audit NOT_ENUMERATED;
+only this bounded adapter gap implemented. G4: six OPEN / resources IN_PROGRESS /
+initialization CLOSED (`openObligations=7`); target ADOPTED/PRIVATE, implementation
+Pending / G4 OPEN and nativeTargetPending unchanged. Initialization COMPLETE/STOPS.
+No normative JSON/vendor/parser/default limits/public schema/G5/G6 changes.
+Main-reported current controls 31 PASS (71.23s; 11 new + 20 old), ledger 6 PASS
+(0.00s), all-target no-deps -D warnings Clippy PASS (27.23s). First compile PASS,
+initial filter 12 PASS/3 FAIL of 15: oversized list/line fixtures hit existing parser
+limits and whole warning parse was not admitted; tests-only correction, no quota/
+parser-limit raise or runtime change since first compile. Follow-up 120s timeout
+during compile supplies NO test/lint PASS; main verified no process before retry.
+Initial source-only review no P0–P3; suggested same-scope alias/header and
+post-consume-cancel coverage added. Re-review no P0–P2/one P3 stale script claim,
+corrected: Python checker changed after draft, fresh Python receipts apply.
+Reviewers ran no commands/tests. Final Ruff ordinary 639 PASS/36 ignored (867.58s)
+ONCE, not full-project 1239 library or inherited previous 1222 validation.
+18 adapter PASS (15.71s), 8 engine PASS (1.07s); all 204 explicit PASS:
+165 reference (226.43s) + 3 native (1.23s) + 36 Ruff (491.77s), including known
+nonparity, not all parity. Five 117/71/44/112/20 resource/codec [] and 364 normal/
+677 byte positives preserved; init1503/old784/88 outside/long38 positive16cert4
+unresolved preserved (overlapping inventories, not summed unique cases).
+Final fmt/all-target Clippy PASS (12.43s); first Clippy 27.23s PASS too.
+Runtime unchanged from first compile; Rust corrections only test fixtures, no
+parser/quota-limit raise. Focus31+ledger6 include17 new ordinary since baseline.
+Target tests25 PASS (0.061s; +2); Python526 discovered513 PASS/13 isolation-required
+skips (5.174s), isolated byte23/visitor43/codec24 PASS without skips:526 unique
+across lanes, not discovery-only passes or an added sum. Source308 PASS,
+vendor99/67/2392196 bytes unchanged PASS. Static target G4 OPEN/impl Pending,
+6 OPEN/1 IN_PROGRESS/1 CLOSED, resources audit NOT_ENUMERATED/closureEvidence=[].
+Fresh consumer/guarded cleanup PASS (main-observed):105 fresh-lock packages,
+native_typescript_public_api_offline 1 PASS (0.42s; build20.62s), five contained
+local Ruff crates, ABI0.1.5/offline/source-hash recheck. SOURCE snapshot
+9ebaf9513b737f1beae21e462805991a9f6c53f45a4ea990c6c3f6a7212d4c29,
+308 paths/13,984,165 bytes, NOT a Git commit or later receipt-prose attestation.
+Helper verified child shutdown/copy cleanup and empty owned parent rmdir PASS;
+scratch parent verified EMPTY, no owned run retained, nonowned fixtures never deleted.
+Guarded dry-run clear/zero blockers/protected outputs; main reviewed target/debug
+ordinary Cargo outputs/target/tmp empty, no requested retained deliverables.
+Apply PASS cleaned/Cargo return0, estimated allocated1,576,148,992 bytes (~1.47GiB),
+not exact APFS delta. Target ABSENT, follow-up already_clean/Git diff check PASS;
+NO Cargo after cleanup. Docs FROZEN for final READ-ONLY source/vendor/target/helper/
+Git checks WITHOUT REBUILDING; no new-feature authorization. G4/resource statuses
+unchanged; only bounded semantic-working IMPLEMENTATION + DELIVERY PASS.
+Initial clean user-committed HEAD 88551e5 ('Native v1 typed resource/control slice');
+current changes unstaged/uncommitted, not an initial dirty baseline. Historical hashes/full
+receipts/HEAD/WORKTREE inputs remain unaltered, not current validation/cache state.
+Nonowned pre-existing user fixtures stay untouched, with no inspection needed.
+This six-file docs-only delegate uses reads/search/apply_patch
+only, no commands/builds/tests/Cargo/Git/cleanup. Final actual receipts supplied by main.
+
+**HISTORICAL typed-boundary checkpoint at user-committed `88551e5` follows.**
+See the current contract above; old HEAD/WORKTREE/receipt/cache statements below are
+preserved history, not controls-2 validation.
+**At that checkpoint: bounded typed Native resource/control IMPLEMENTATION + DELIVERY PASS,
 not G4/resources closure.** Read the
 [central boundary](../../../docs/python-analysis.md#native-v1-typed-resourcecontrol-boundary)
 for Architecture/API/Data Flow/Edge Cases/Example/Tests/Limits and delivery receipt.

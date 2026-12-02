@@ -1,5 +1,5 @@
 //! Private Native control integration, not grammar parity or G4 closure.
-//! No allocation-injection or independent semantic-working hook; no forced OOM.
+//! Synthetic quota fixtures only; no allocation injection or forced OOM.
 use super::super::native_target::{NativeInput, NativeScope, NativeTerminal};
 use super::*;
 
@@ -188,7 +188,7 @@ fn success_preserves_legacy_records_replay_hashes_and_one_parse() {
     );
     assert_eq!(
         report.identity.policy,
-        "python-native-target-312-v1-private-controls-1"
+        "python-native-target-312-v1-private-controls-2"
     );
     assert_eq!(report.cpython_compatibility, CompatibilityStatus::Pending);
     let target = report.identity.native_target.as_ref().unwrap();
@@ -496,6 +496,361 @@ fn semantic_depth_uses_actual_nested_graph_not_raw_source_size() {
     assert_eq!(debit.used, 0);
     assert_eq!(debit.limit, 2);
     assert!(debit.requested > 2);
+}
+
+fn semantic_limits(working: usize) -> NativeLimits {
+    NativeLimits {
+        semantic_working: working,
+        ..NativeLimits::default()
+    }
+}
+
+fn preserves_legacy(sources: &[Source], limits: NativeLimits) {
+    let (old, old_trace) = legacy(sources);
+    let mut trace = Vec::new();
+    let result = extract_native_v1_with(sources, |_| false, limits, Some(&mut trace)).unwrap();
+    assert!(result.complete);
+    assert_eq!(result.controls, vec![None; sources.len()]);
+    assert_eq!(result.candidate.report.facts, old.report.facts);
+    assert_eq!(result.candidate.report.diagnostics, old.report.diagnostics);
+    assert_eq!(trace, old_trace);
+    for (index, file) in result.candidate.report.files.iter().enumerate() {
+        assert_eq!(file.status, FactStatus::AcceptedFacts);
+        assert_eq!(
+            serde_json::to_value(file).unwrap(),
+            serde_json::to_value(&old.report.files[index]).unwrap()
+        );
+        let ByteOutcome::Parsed { stats, .. } = &result.candidate.outcomes[index] else {
+            panic!("admitted file must retain its parse");
+        };
+        assert_eq!(stats.parse_invocations, 1);
+    }
+}
+
+fn semantic_boundary(sources: &[Source]) -> usize {
+    assert_eq!(sources.len(), 1);
+    let mut below = 0;
+    let mut exact = NativeLimits::default().semantic_working;
+    assert!(native(sources, semantic_limits(exact)).complete);
+    // Observe the real peak rather than assuming projection-node or Vec sizes.
+    while exact - below > 1 {
+        let limit = below + (exact - below) / 2;
+        let result = native(sources, semantic_limits(limit));
+        if result.complete {
+            exact = limit;
+        } else {
+            let failure = result.controls[0].unwrap();
+            assert_eq!(failure.scope, NativeScope::File { index: 0 });
+            assert!(matches!(
+                failure.phase,
+                NativePhase::Semantic | NativePhase::Context
+            ));
+            assert_eq!(quota(failure, NativeCounter::SemanticWorking).limit, limit);
+            below = limit;
+        }
+    }
+    exact
+}
+
+#[test]
+fn semantic_working_default_is_independent_thirty_two_mib() {
+    assert_eq!(NativeLimits::default().semantic_working, 33_554_432);
+}
+
+#[test]
+fn semantic_working_zero_starts_each_accepted_ast_with_a_fresh_local_ledger() {
+    let sources = sources(&[b"first()\n", b"middle('literal')\n", b"last=1\n"]);
+    let result = native(&sources, semantic_limits(0));
+    assert!(!result.complete);
+    assert_eq!(result.controls.len(), sources.len());
+    for (index, failure) in result.controls.iter().enumerate() {
+        let failure = failure.unwrap();
+        assert_eq!(failure.scope, NativeScope::File { index });
+        assert_eq!(failure.phase, NativePhase::Semantic);
+        assert!(failure.is_file_local_quota());
+        assert_eq!(
+            quota(failure, NativeCounter::SemanticWorking),
+            CheckedDebit {
+                used: 0,
+                requested: (sources[index].bytes.len() + 1) * std::mem::size_of::<usize>(),
+                limit: 0,
+            }
+        );
+        assert_eq!(
+            result.candidate.report.files[index].status,
+            FactStatus::ResourceLimit
+        );
+        let ByteOutcome::Parsed { stats, .. } = &result.candidate.outcomes[index] else {
+            panic!("semantic rejection must follow a real accepted parse");
+        };
+        assert_eq!(stats.parse_invocations, 1);
+    }
+    assert!(result
+        .candidate
+        .report
+        .facts
+        .iter()
+        .all(|fact| fact.kind == "module"));
+    assert!(result.candidate.report.diagnostics.is_empty());
+}
+
+#[test]
+fn semantic_working_low_with_ample_sink_is_local_and_preserves_siblings() {
+    let padding = 64 * 1024 / std::mem::size_of::<usize>() + 1024;
+    let middle = format!("value=1\n# {}\n", "x".repeat(padding));
+    let sources = sources(&[b"before()\n", middle.as_bytes(), b"after()\n"]);
+    let debit = isolated(
+        &sources,
+        semantic_limits(64 * 1024),
+        NativeCounter::SemanticWorking,
+        NativePhase::Semantic,
+    );
+    assert_eq!(debit.used, 0);
+    assert_eq!(
+        debit.requested,
+        (middle.len() + 1) * std::mem::size_of::<usize>()
+    );
+    assert_eq!(debit.limit, 64 * 1024);
+}
+
+#[test]
+fn context_semantic_working_rejection_retains_the_live_index_debit() {
+    // No delimiters or headers: the source-line index is the only index charge.
+    let middle = "value=1 # type: int\n".repeat(128);
+    let sources = sources(&[b"before=1\n", middle.as_bytes(), b"after=1\n"]);
+    let index_bytes = (middle.len() + 1) * std::mem::size_of::<usize>();
+    let debit = isolated(
+        &sources,
+        semantic_limits(index_bytes),
+        NativeCounter::SemanticWorking,
+        NativePhase::Context,
+    );
+    assert_eq!(debit.used, index_bytes);
+    assert!(debit.requested > 0);
+    assert_eq!(debit.limit, index_bytes);
+    preserves_legacy(&sources, NativeLimits::default());
+}
+
+#[test]
+fn semantic_working_exact_live_boundary_accepts_and_one_byte_below_denies() {
+    let sources = sources(&[b"value=1\n"]);
+    let exact = semantic_boundary(&sources);
+    preserves_legacy(&sources, semantic_limits(exact));
+    let result = native(&sources, semantic_limits(exact - 1));
+    let failure = result.controls[0].unwrap();
+    assert_eq!(failure.scope, NativeScope::File { index: 0 });
+    let debit = quota(failure, NativeCounter::SemanticWorking);
+    assert_eq!(debit.limit, exact - 1);
+    assert_eq!(debit.used.checked_add(debit.requested), Some(exact));
+    assert!(result
+        .candidate
+        .report
+        .facts
+        .iter()
+        .all(|fact| fact.kind == "module"));
+}
+
+#[test]
+fn sequential_statements_reuse_live_semantic_working_instead_of_cumulative_budget() {
+    let statements = 128;
+    let text = "x=1\n".repeat(statements);
+    let sources = sources(&[text.as_bytes()]);
+    let limit = (text.len() + 1) * std::mem::size_of::<usize>() + 64 * 1024;
+    assert!(limit < NativeLimits::default().semantic_working);
+    // Each assignment renders its target with a 15 * 512-byte precharge.
+    // Even that subset of the actual charges cannot fit cumulatively.
+    assert!(statements * (15 * 512) > limit);
+    preserves_legacy(&sources, semantic_limits(limit));
+}
+
+#[test]
+fn semantic_working_after_facts_and_warnings_rolls_back_without_poisoning_siblings() {
+    let terms = 192;
+    let prefix_text = "before()\n@api.get(unknown)\ndef route(): body()\n";
+    let tail = format!("value=[{}]\n", vec!["1"; terms].join(","));
+    let middle = format!("{prefix_text}{tail}");
+    // Keep the source-index debit identical while measuring a prefix that has
+    // already emitted both facts and the decorator warning, without the arena.
+    let padded_prefix = format!("{prefix_text}#{}\n", "x".repeat(tail.len() - 2));
+    assert_eq!(padded_prefix.len(), middle.len());
+    let prefix = sources(&[padded_prefix.as_bytes()]);
+    let limit = semantic_boundary(&prefix);
+    preserves_legacy(&prefix, semantic_limits(limit));
+    let index_bytes = (middle.len() + 1) * std::mem::size_of::<usize>();
+    assert!(index_bytes + terms * 4 * std::mem::size_of::<Node>() > limit);
+    let sources = sources(&[b"first()\n", middle.as_bytes(), b"last()\n"]);
+    let (old, _) = legacy(&sources);
+    assert!(old
+        .report
+        .diagnostics
+        .iter()
+        .any(|warning| warning.path == sources[1].path));
+    assert!(old
+        .report
+        .facts
+        .iter()
+        .any(|fact| fact.path == sources[1].path && fact.kind != "module"));
+    let debit = isolated(
+        &sources,
+        semantic_limits(limit),
+        NativeCounter::SemanticWorking,
+        NativePhase::Semantic,
+    );
+    assert!(debit.used > 0);
+    assert_eq!(debit.limit, limit);
+}
+
+#[test]
+fn same_named_scope_alias_replacement_preserves_live_outer_header_storage() {
+    let middle = b"def repeated():\n from package.deeply.nested.module import handler as probe\n@outer(factory('header'))\ndef repeated(arg=default()):\n from builtins import eval as probe\n probe('literal')\nafter()\n";
+    let single = sources(&[middle]);
+    let exact = semantic_boundary(&single);
+    preserves_legacy(&single, NativeLimits::default());
+    preserves_legacy(&single, semantic_limits(exact));
+    let sources = sources(&[b"before()\n", middle, b"last()\n"]);
+    let debit = isolated(
+        &sources,
+        semantic_limits(exact - 1),
+        NativeCounter::SemanticWorking,
+        NativePhase::Semantic,
+    );
+    assert!(debit.used > 0);
+    assert_eq!(debit.used.checked_add(debit.requested), Some(exact));
+}
+
+#[test]
+fn routed_semantic_storage_preserves_alias_headers_renderer_signatures_and_literals() {
+    let fixtures = [
+        "from package.deeply.nested.module import handler as probe\nfrom builtins import eval as probe\nprobe('literal')\n",
+        "@outer(factory('header'))\ndef first(a: annotation()=default(), /, *, b=other()):\n @inner(marker())\n def second(c=nested()): return use(c)\n return second(a)\n",
+        "value=target(left + right * child(), named={'key': [1, 2, 3]})\n",
+        "def signature(a, /, b=1, *args, c=2, **kwargs): return use(a, b, c)\n",
+        "value=('retained ' 'literal', b'bytes', f'prefix {name!r:>8}')\n",
+    ];
+    for middle in fixtures {
+        let single = sources(&[middle.as_bytes()]);
+        let exact = semantic_boundary(&single);
+        preserves_legacy(&single, semantic_limits(exact));
+        let sources = sources(&[b"before()\n", middle.as_bytes(), b"after()\n"]);
+        preserves_legacy(&sources, NativeLimits::default());
+        let limit = exact - 1;
+        let debit = isolated(
+            &sources,
+            semantic_limits(limit),
+            NativeCounter::SemanticWorking,
+            NativePhase::Semantic,
+        );
+        assert!(debit.used > 0, "must reach storage beyond the source index");
+        assert_eq!(debit.used.checked_add(debit.requested), Some(exact));
+    }
+}
+
+#[test]
+fn ample_semantic_working_does_not_turn_actual_sink_storage_capacity_into_local_quota() {
+    let sources = sources(&[b"first()\n", b"middle('literal')\n", b"last()\n"]);
+    // Measure the sink's baseline-only capacity with real extraction. Semantic
+    // denial must not itself consume sink capacity.
+    let mut below = 0;
+    let mut baseline_limit = NativeLimits::default().sink.working;
+    while baseline_limit - below > 1 {
+        let working = below + (baseline_limit - below) / 2;
+        let result = extract_native_v1_with(
+            &sources,
+            |_| false,
+            NativeLimits {
+                semantic_working: 0,
+                sink: shared::SinkLimits {
+                    working,
+                    ..shared::SinkLimits::default()
+                },
+                ..NativeLimits::default()
+            },
+            None,
+        );
+        match result {
+            Ok(result) => {
+                assert!(!result.complete);
+                assert!(result.controls.iter().all(|failure| {
+                    quota(failure.unwrap(), NativeCounter::SemanticWorking).limit == 0
+                }));
+                baseline_limit = working;
+            }
+            Err(error) => {
+                let phase = error.primary.phase;
+                assert!(matches!(
+                    phase,
+                    NativePhase::SinkBaseline | NativePhase::Finalize
+                ));
+                let debit = capacity(error, NativeCounter::SinkWorking, phase);
+                assert_eq!(debit.limit, working);
+                below = working;
+            }
+        }
+    }
+    let (error, _) = terminal(
+        &sources,
+        NativeLimits {
+            semantic_working: NativeLimits::default().semantic_working,
+            sink: shared::SinkLimits {
+                working: baseline_limit,
+                ..shared::SinkLimits::default()
+            },
+            ..NativeLimits::default()
+        },
+    );
+    let phase = error.primary.phase;
+    assert!(matches!(
+        phase,
+        NativePhase::SinkEmit | NativePhase::Finalize
+    ));
+    let debit = capacity(error, NativeCounter::SinkWorking, phase);
+    assert!(debit.requested > 0);
+    assert_eq!(debit.limit, baseline_limit);
+}
+
+#[test]
+fn cancellation_with_zero_semantic_capacity_and_after_local_denial_is_terminal() {
+    let sources = sources(&[b"first()\n", b"middle()\n", b"last()\n"]);
+    let denied = native(&sources, semantic_limits(0));
+    assert!(!denied.complete);
+    for failure in &denied.controls {
+        let failure = failure.unwrap();
+        assert_eq!(failure.phase, NativePhase::Semantic);
+        assert_eq!(quota(failure, NativeCounter::SemanticWorking).limit, 0);
+    }
+    for checkpoint in [
+        Checkpoint::Semantic,
+        Checkpoint::PostConsume,
+        Checkpoint::PostDrop,
+    ] {
+        let mut fired = false;
+        let mut trace = Vec::new();
+        let error = extract_native_v1_with(
+            &sources,
+            |at| {
+                if at == checkpoint && !fired {
+                    fired = true;
+                    true
+                } else {
+                    false
+                }
+            },
+            semantic_limits(0),
+            Some(&mut trace),
+        )
+        .unwrap_err();
+        assert!(fired);
+        assert_eq!(error.primary.cause, NativeCause::Cancelled);
+        assert_eq!(
+            error.primary.phase,
+            NativePhase::from_checkpoint(checkpoint)
+        );
+        assert!(matches!(
+            error.primary.scope,
+            NativeScope::Invocation { .. }
+        ));
+        assert!(trace.is_empty());
+    }
 }
 
 fn capacity(error: NativeTerminal, counter: NativeCounter, phase: NativePhase) -> CheckedDebit {

@@ -301,7 +301,14 @@ impl Driver<'_> {
         // terminal; the shared 80-node budget is independent for each render.
         self.charge(15 * 512)?;
         let result = render(&self.arena, id, 0, &mut 80, &mut || (self.check)());
-        self.sink.release(14 * 512);
+        if self.semantic_working.is_some() {
+            if let Err(error) = &result {
+                self.record_native_error(error);
+            }
+            self.release(14 * 512)?;
+        } else {
+            self.sink.release(14 * 512);
+        }
         result
     }
 }

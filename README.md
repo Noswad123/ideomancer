@@ -25,6 +25,32 @@ by the engine. See [adapter ownership and migration](docs/adapters.md).
 
 ## Development Roadmap
 
+**Current: [Native v1 independent semantic-working budget](docs/python-analysis.md#native-v1-independent-semantic-working-budget).**
+Private policy `python-native-target-312-v1-private-controls-2` adds a per-file
+32 MiB live reservation ledger separate from sink capacity. Known `SemanticWorking`
+quotas in Semantic/Context retain only that file's module baseline and continue
+siblings; actual sink capacity and sticky cancellation remain invocation-terminal.
+Existing conservative ownership formulas are preserved, not exact allocator/RSS
+measurement or a new cumulative work quota; legitimate releases enable reuse.
+Legacy byte-facts-22 / text facts-7 / frontend-5 / production static-8 are unchanged.
+Only this bounded adapter gap is implemented: full G4 audit NOT_ENUMERATED;
+six OPEN / resources IN_PROGRESS / initialization CLOSED (`openObligations=7`).
+Initialization COMPLETE/STOPS; no normative JSON/vendor/parser/default-limit/public
+schema/G5/G6 changes. **Bounded semantic-working IMPLEMENTATION + DELIVERY PASS**:
+main reports
+**639 Ruff ordinary PASS / 36 ignored**, 26 API, all 204 explicit gates (includes
+known non-parity), 526 unique Python across discovery/isolation lanes, final
+fmt/Clippy/source/vendor/target checks PASS. Not a full-project library run or
+inherited historical validation. Fresh consumer/guarded cleanup **PASS**, exact
+SOURCE snapshot/limits centrally; target ABSENT, already_clean/Git diff check PASS,
+no Cargo after cleanup, no owned run retained. Initially clean at user-committed `88551e5`
+(`Native v1 typed resource/control slice`); current work unstaged/uncommitted.
+Exact receipts centrally; snapshot is not a Git commit or later-prose attestation.
+Docs **FROZEN for final read-only source/vendor/target/helper/Git checks without
+rebuilding**; no new-feature authorization. This bounded PASS is not G4/resources closure.
+
+**HISTORICAL typed-boundary checkpoint at `88551e5` follows**, not current validation
+or cache state; original HEAD/WORKTREE statements and receipts are preserved.
 The user has explicitly approved the finite **private Native v1 target**, distinct
 from the unchanged selected Python >=3.12 legacy helper. Its normative
 [contract](docs/python-native-target-312-v1.json) targets full Python 3.12 file

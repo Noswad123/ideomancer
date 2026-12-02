@@ -10,6 +10,33 @@ quotas, first reference CPython 3.12.11 / UCD 15.0.0. No syntax/payload waivers;
 unproved in-target behavior blocks G4. This approval supersedes earlier current
 statements that no finite native target is approved, not their historical receipts.
 
+**Current: [independent Native v1 semantic-working budget](python-analysis.md#native-v1-independent-semantic-working-budget).**
+Private controls-2 adds per-file 32 MiB live reservations, separate from sink
+capacity. Known Semantic/Context `SemanticWorking` debits isolate the affected file
+to its module baseline and continue siblings; sink capacity/invariants/sticky cancel
+remain terminal. Existing conservative formulas and ownership releases permit live
+reuse, not exact allocator/RSS measurement or a new cumulative work quota.
+Lexer/parser/compatibility cumulative no-refund accounting is unchanged.
+Only the bounded adapter gap is implemented: full audit NOT_ENUMERATED; six OPEN /
+resources IN_PROGRESS / initialization CLOSED (`openObligations=7`). Initialization
+COMPLETE/STOPS; target ADOPTED/PRIVATE, implementation Pending / G4 OPEN and
+nativeTargetPending unchanged. Legacy byte-facts-22 / facts-7 / frontend-5 /
+production static-8 unchanged; no normative JSON/vendor/parser/default limits/public
+schema/G5/G6 changes. **Bounded semantic-working IMPLEMENTATION + DELIVERY PASS**:
+main reports
+**639 Ruff ordinary PASS / 36 ignored**, 26 API, all 204 explicit gates (including
+known non-parity), 526 unique Python across discovery/isolation lanes and final
+fmt/Clippy/source/vendor/target checks PASS. Not a full-project library run or
+inherited historical validation. Fresh consumer/guarded cleanup **PASS**, exact
+SOURCE snapshot/limits centrally (not a Git commit or later-prose attestation).
+Target ABSENT, already_clean/Git diff check PASS, no Cargo after cleanup; no owned
+run retained, nonowned fixtures preserved. Initial clean user-committed HEAD `88551e5`
+(`Native v1 typed resource/control slice`); current work unstaged/uncommitted.
+Exact receipts centrally. Docs **FROZEN for final read-only source/vendor/target/
+helper/Git checks without rebuilding**; no new-feature authorization or G4/resources closure.
+
+**HISTORICAL typed-boundary checkpoint at `88551e5` follows**, not current validation
+or cache state. Original HEAD/WORKTREE statements, hashes and receipts are preserved.
 The [Native v1 typed resource/control boundary](python-analysis.md#native-v1-typed-resourcecontrol-boundary)
 has **bounded IMPLEMENTATION + DELIVERY PASS**, not G4/resources closure.
 The private controls-1 entrypoint returns typed baseline-only local controls or a
@@ -119,8 +146,10 @@ mean CPython RSS/time equality: the approved Native policy instead requires type
 file-local quotas, hard invocation failures and terminal cooperative cancellation,
 partly implemented by the [bounded typed batch](python-analysis.md#native-v1-typed-resourcecontrol-boundary),
 not yet fully audited or closed. G4-RESOURCES is IN_PROGRESS; the complete
-counter/debit/poll inventory is NOT_ENUMERATED and independent semantic file-working
-adapter remains OPEN. Version approval now applies to private Native v1 only;
+counter/debit/poll inventory is NOT_ENUMERATED. The independent semantic file-working
+adapter gap is now implemented by the [controls-2 live budget](python-analysis.md#native-v1-independent-semantic-working-budget),
+not full audit completion (`closureEvidence=[]`); bounded IMPLEMENTATION + DELIVERY
+PASS with fresh consumer/guarded cleanup and snapshot limits centrally. Version approval now applies to private Native v1 only;
 legacy arbitrary-interpreter behavior and public promotion remain separate.
 
 Closed means only the stated private bounded certificate family, **not** a
@@ -134,7 +163,7 @@ initialization, grammar actions and failure precedence, plus independent oracles
 | Grammar-action TYPE_COMMENT | D1 closed simple assignment, including D6 optional-sign structural witness, proves RHS construction before strict actual-comment decoding | General RHS, placements and competing grammar actions; establish which action is reached and its first observable failure, not merely presence of bad bytes. |
 | Deferred-module TYPE_IGNORE | D2/D5 singleton, D3 closed assignment, D4 pass-attached; D7 composes all-comment checks to ENDMARKER and ordered module-tag decoding (final revised oracle PASS) | Code-bearing/mixed modules, blank-line and broader layout domains; prove entire grammar succeeds before deferred decode and determine ordered first failure. D7's 64-line cap is private proof scope, not semantics/parser quota. |
 | Mixed grammar / failure precedence | Independent closed-family authorities and finite cross-authority regression pins | Arbitrary malformed grammar, actual comments, literals, codecs and ignores together; prove dominance/ordering or conservatively decline. Outside vectors are regression witnesses, **not the requirements inventory**. |
-| Cancellation / resources | Bounded typed Native IMPLEMENTATION + DELIVERY PASS, not G4/resources closure. Known preparation/compatibility/semantic node/edge/depth quotas isolate files to baselines; capture/raw/aggregates/report/sink/output/allocation/invariant/cancel are terminal. Origin-typed source/sink detail, actual report debit, primary+cleanup retention; frozen E1 n+n and initialization proofs preserved. | G4-RESOURCES IN_PROGRESS; full counter/debit/poll inventory NOT_ENUMERATED, semantic file-working adapter OPEN. Opaque parser/context/projection bounds terminal UnclassifiedNativeBound, not guessed quotas. Broad technical gates and fresh consumer/guarded cleanup PASS with snapshot limits centrally; target absent, already_clean, no Cargo afterward; docs FROZEN for final read-only checks, no rebuild/new-feature authorization. No forced real OOM coverage, allocator-abort/OS recovery or CPython time/RSS/MemoryError equivalence. Historical E1 delivery/cache receipts do not validate this batch. |
+| Cancellation / resources | Historical controls-1 typed-boundary delivery PASS at `88551e5`; current controls-2 independently implements only the semantic-working adapter gap. Known preparation/compatibility/semantic node/edge/depth/working quotas isolate files to baselines; capture/raw/aggregates/report/sink/output/allocation/invariant/cancel remain terminal. Origin-typed detail, actual debits and primary+cleanup retention preserved; 32 MiB per-file live semantic reservations reuse legitimately released capacity, independent of sink storage. Frozen E1 n+n and initialization proofs preserved. | G4-RESOURCES IN_PROGRESS; full audit NOT_ENUMERATED, closureEvidence=[]. Opaque parser/context/projection bounds remain terminal UnclassifiedNativeBound, not guessed quotas. Bounded IMPLEMENTATION + DELIVERY PASS: 639 Ruff ordinary / 26 API / 204 explicit gates / 526 unique Python across lanes, final fmt/Clippy/source/vendor/target PASS; not full-project library validation. Fresh consumer/guarded cleanup PASS with snapshot limits centrally; target ABSENT, already_clean, no Cargo afterward, no owned run retained. Docs FROZEN for final read-only checks without rebuilding; no new-feature authorization. Conservative reservation formulas are not exact allocator bytes/RSS or cumulative work quotas. No forced real OOM coverage, allocator-abort/OS recovery or CPython time/RSS/MemoryError equivalence. Historical delivery/cache receipts do not validate controls-2. |
 | Version / public promotion | Private Native v1 explicitly approved, CPython 3.12.11 / UCD15 reference; production static-8 / selected Python >=3.12 helper, facts-7/frontend-5 and public/default unchanged | Full F3/G4 evidence and G5/G6/cutover remain open. Wider future profiles/support windows remain proposed. No generic scheduler or public profile approved. |
 
 The following accounting is **historical E1 only**, not current closure validation.

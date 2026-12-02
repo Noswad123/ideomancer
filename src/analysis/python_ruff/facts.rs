@@ -14,6 +14,7 @@ use projection::{
 };
 use ruff_python_ast::{self as ast, Expr, Mod, Stmt};
 use ruff_text_size::{Ranged, TextRange};
+use std::cell::Cell;
 
 const FACT_POLICY: &str = "python-ruff-private-facts-7";
 const OUTPUT: usize = 32 * 1024 * 1024;
@@ -182,10 +183,75 @@ impl From<projection::Error> for Error {
     }
 }
 
+// One accepted AST callback owns this live reservation ledger. Sink storage and
+// parser/preparation owners have independent budgets and never debit it.
+pub(super) struct NativeWorking<'a> {
+    control: &'a NativeControl,
+    index: usize,
+    used: Cell<usize>,
+    limit: usize,
+}
+
+impl NativeWorking<'_> {
+    fn release(&self, bytes: usize) -> Result<()> {
+        let Some(next) = self.used.get().checked_sub(bytes) else {
+            self.control.record_cleanup(NativeFailure::invocation(
+                NativeCause::InternalInvariant {
+                    site: InvariantSite::AccountingUnderflow,
+                },
+                NativePhase::PostConsume,
+                Some(self.index),
+            ));
+            return Err(Error::Resource);
+        };
+        self.used.set(next);
+        Ok(())
+    }
+}
+
+fn charge_semantic(
+    sink: &mut shared::FactSink,
+    check: &mut dyn FnMut() -> bool,
+    working: Option<&NativeWorking<'_>>,
+    bytes: usize,
+    phase: NativePhase,
+) -> Result<()> {
+    let Some(working) = working else {
+        return sink.charge(bytes, &mut || check()).map_err(Into::into);
+    };
+    if working.control.terminal().is_some() {
+        return Err(Error::Resource);
+    }
+    if check() {
+        working.control.record_cancelled(phase, Some(working.index));
+        return Err(Error::Cancelled);
+    }
+    // The callback may have latched a terminal cause while polling.
+    if working.control.terminal().is_some() {
+        return Err(Error::Resource);
+    }
+    let used = working.used.get();
+    let next = used.checked_add(bytes);
+    if next.is_none_or(|next| next > working.limit) {
+        working.control.record(NativeFailure::file_quota(
+            working.index,
+            phase,
+            NativeCounter::SemanticWorking,
+            used,
+            bytes,
+            working.limit,
+        ));
+        return Err(Error::Resource);
+    }
+    working.used.set(next.expect("checked semantic debit"));
+    Ok(())
+}
+
 fn work<'a>(
     sink: &'a mut shared::FactSink,
     check: &'a mut dyn FnMut() -> bool,
     mut persistent: Option<&'a mut usize>,
+    semantic_working: Option<&'a NativeWorking<'a>>,
 ) -> impl FnMut(usize) -> std::result::Result<(), projection::Error> + 'a {
     move |bytes| {
         let next = persistent
@@ -194,14 +260,252 @@ fn work<'a>(
             .unwrap_or(0)
             .checked_add(bytes)
             .ok_or(projection::Error::WorkingLimit)?;
-        sink.charge(bytes, &mut || check()).map_err(|e| match e {
-            shared::Failure::Cancelled => projection::Error::Cancelled,
-            _ => projection::Error::WorkingLimit,
-        })?;
+        charge_semantic(sink, check, semantic_working, bytes, NativePhase::Semantic).map_err(
+            |e| match e {
+                Error::Cancelled | Error::Sink(shared::Failure::Cancelled) => {
+                    projection::Error::Cancelled
+                }
+                _ => projection::Error::WorkingLimit,
+            },
+        )?;
         if let Some(persistent) = persistent.as_deref_mut() {
             *persistent = next;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod semantic_working_tests {
+    use super::*;
+
+    fn ledger(control: &NativeControl, limit: usize) -> NativeWorking<'_> {
+        NativeWorking {
+            control,
+            index: 0,
+            used: Cell::new(0),
+            limit,
+        }
+    }
+
+    #[test]
+    fn boundary_records_actual_context_debit_without_charging_sink() {
+        let control = NativeControl::new(1).unwrap();
+        let working = ledger(&control, 8);
+        let mut sink = shared::FactSink::new(shared::SinkLimits {
+            working: 0,
+            ..shared::SinkLimits::default()
+        });
+        charge_semantic(
+            &mut sink,
+            &mut || false,
+            Some(&working),
+            8,
+            NativePhase::Context,
+        )
+        .unwrap();
+        assert!(matches!(
+            charge_semantic(
+                &mut sink,
+                &mut || false,
+                Some(&working),
+                1,
+                NativePhase::Context,
+            ),
+            Err(Error::Resource)
+        ));
+        assert_eq!(working.used.get(), 8);
+        assert_eq!(sink.working(), 0);
+        assert_eq!(sink.failure_detail(), None);
+        assert_eq!(
+            control.local_failure(0),
+            Some(NativeFailure::file_quota(
+                0,
+                NativePhase::Context,
+                NativeCounter::SemanticWorking,
+                8,
+                1,
+                8,
+            ))
+        );
+        assert!(control.terminal().is_none());
+    }
+
+    #[test]
+    fn overflowing_debit_survives_projection_error_narrowing() {
+        let control = NativeControl::new(1).unwrap();
+        let working = ledger(&control, usize::MAX);
+        working.used.set(usize::MAX);
+        let mut sink = shared::FactSink::new(shared::SinkLimits::default());
+        assert!(matches!(
+            work(&mut sink, &mut || false, None, Some(&working))(1),
+            Err(projection::Error::WorkingLimit)
+        ));
+        assert_eq!(working.used.get(), usize::MAX);
+        assert_eq!(sink.working(), 0);
+        assert_eq!(
+            control.local_failure(0),
+            Some(NativeFailure::file_quota(
+                0,
+                NativePhase::Semantic,
+                NativeCounter::SemanticWorking,
+                usize::MAX,
+                1,
+                usize::MAX,
+            ))
+        );
+        assert!(control.terminal().is_none());
+    }
+
+    #[test]
+    fn normal_release_reuses_live_budget_and_settles_residual() {
+        let control = NativeControl::new(1).unwrap();
+        let working = ledger(&control, 8);
+        let mut sink = shared::FactSink::new(shared::SinkLimits::default());
+        sink.charge(3, &mut || false).unwrap();
+        for _ in 0..3 {
+            charge_semantic(
+                &mut sink,
+                &mut || false,
+                Some(&working),
+                8,
+                NativePhase::Semantic,
+            )
+            .unwrap();
+            working.release(8).unwrap();
+        }
+        charge_semantic(
+            &mut sink,
+            &mut || false,
+            Some(&working),
+            5,
+            NativePhase::Semantic,
+        )
+        .unwrap();
+        working.release(working.used.get()).unwrap();
+        working.release(0).unwrap();
+        assert_eq!(working.used.get(), 0);
+        assert_eq!(sink.working(), 3);
+        assert!(control.local_failure(0).is_none());
+        assert!(control.terminal().is_none());
+        sink.release(3);
+    }
+
+    #[test]
+    fn underflow_preserves_terminal_or_associated_local_primary() {
+        for terminal_first in [false, true] {
+            let control = NativeControl::new(1).unwrap();
+            let working = ledger(&control, 0);
+            let primary = if terminal_first {
+                NativeFailure::cancelled(NativePhase::Semantic, Some(0))
+            } else {
+                NativeFailure::file_quota(
+                    0,
+                    NativePhase::Context,
+                    NativeCounter::SemanticWorking,
+                    0,
+                    1,
+                    0,
+                )
+            };
+            control.record(primary);
+            assert!(matches!(working.release(1), Err(Error::Resource)));
+            assert_eq!(working.used.get(), 0);
+            let terminal = control.terminal().unwrap();
+            assert_eq!(terminal.primary, primary);
+            assert_eq!(
+                terminal.cleanup,
+                Some(NativeFailure::invocation(
+                    NativeCause::InternalInvariant {
+                        site: InvariantSite::AccountingUnderflow,
+                    },
+                    NativePhase::PostConsume,
+                    Some(0),
+                ))
+            );
+        }
+        let control = NativeControl::new(1).unwrap();
+        let working = ledger(&control, 0);
+        assert!(working.release(1).is_err());
+        assert!(matches!(
+            control.terminal().unwrap().primary.cause,
+            NativeCause::InternalInvariant {
+                site: InvariantSite::AccountingUnderflow
+            }
+        ));
+    }
+
+    #[test]
+    fn cancellation_precedes_rejection_and_zero_charges_still_poll() {
+        for bytes in [0, 1] {
+            let control = NativeControl::new(1).unwrap();
+            let working = ledger(&control, 0);
+            let mut sink = shared::FactSink::new(shared::SinkLimits::default());
+            let mut polls = 0;
+            charge_semantic(
+                &mut sink,
+                &mut || {
+                    polls += 1;
+                    false
+                },
+                Some(&working),
+                0,
+                NativePhase::Context,
+            )
+            .unwrap();
+            assert!(matches!(
+                charge_semantic(
+                    &mut sink,
+                    &mut || {
+                        polls += 1;
+                        true
+                    },
+                    Some(&working),
+                    bytes,
+                    NativePhase::Context,
+                ),
+                Err(Error::Cancelled)
+            ));
+            assert_eq!(polls, 2);
+            assert_eq!(working.used.get(), 0);
+            assert_eq!(sink.working(), 0);
+            assert_eq!(control.local_failure(0), None);
+            assert_eq!(
+                control.terminal().unwrap().primary,
+                NativeFailure::cancelled(NativePhase::Context, Some(0))
+            );
+        }
+    }
+
+    #[test]
+    fn existing_terminal_prevents_poll_and_debit_even_for_zero() {
+        let control = NativeControl::new(1).unwrap();
+        let working = ledger(&control, 0);
+        let primary = NativeFailure::invocation(
+            NativeCause::UnclassifiedNativeBound {
+                origin: BoundOrigin::Context,
+            },
+            NativePhase::Context,
+            Some(0),
+        );
+        control.record(primary);
+        let mut sink = shared::FactSink::new(shared::SinkLimits::default());
+        for bytes in [0, 1] {
+            assert!(matches!(
+                charge_semantic(
+                    &mut sink,
+                    &mut || panic!("terminal charge must not poll"),
+                    Some(&working),
+                    bytes,
+                    NativePhase::Semantic,
+                ),
+                Err(Error::Resource)
+            ));
+        }
+        assert_eq!(working.used.get(), 0);
+        assert_eq!(sink.working(), 0);
+        assert_eq!(control.local_failure(0), None);
+        assert_eq!(control.terminal().unwrap().primary, primary);
     }
 }
 
@@ -312,6 +616,7 @@ pub(super) struct NativeLimits {
     pub(super) semantic_nodes: usize,
     pub(super) semantic_edges: usize,
     pub(super) semantic_depth: usize,
+    pub(super) semantic_working: usize,
     pub(super) sink: shared::SinkLimits,
 }
 
@@ -335,6 +640,7 @@ impl Default for NativeLimits {
             semantic_nodes: semantic.nodes,
             semantic_edges: semantic.edges,
             semantic_depth: semantic.depth,
+            semantic_working: semantic.working,
             sink: shared::SinkLimits::default(),
         }
     }
@@ -395,9 +701,7 @@ pub(super) fn extract_native_v1_with<'a, F: FnMut(Checkpoint) -> bool>(
             nodes: limits.semantic_nodes,
             edges: limits.semantic_edges,
             depth: limits.semantic_depth,
-            // The 32 MiB default is indirectly bounded by the default shared sink.
-            // An independent file-working origin adapter remains OPEN.
-            working: SemanticLimits::default().working,
+            working: limits.semantic_working,
         },
         FactLane::Bytes,
         &mut outcomes,
@@ -628,7 +932,7 @@ fn extract_lane_context<'a, F: FnMut(Checkpoint) -> bool>(
     };
     if matches!(lane, FactLane::Bytes) {
         report.identity.policy = if native.is_some() {
-            "python-native-target-312-v1-private-controls-1"
+            "python-native-target-312-v1-private-controls-2"
         } else {
             "python-ruff-private-byte-facts-22"
         };
@@ -693,6 +997,12 @@ fn extract_lane_context<'a, F: FnMut(Checkpoint) -> bool>(
                        check: &mut dyn FnMut() -> bool| {
         let mark = sink.mark();
         let initial = sink.working();
+        let semantic_working = native.map(|context| NativeWorking {
+            control: context.control,
+            index,
+            used: Cell::new(0),
+            limit: semantic_limits.working,
+        });
         #[cfg(test)]
         let trace_mark = trace.as_ref().map_or(0, |t| t.len());
         let mut driver = Driver {
@@ -715,6 +1025,7 @@ fn extract_lane_context<'a, F: FnMut(Checkpoint) -> bool>(
             arena_work: 0,
             limits: semantic_limits,
             native: native.map(|context| (context.control, index)),
+            semantic_working: semantic_working.as_ref(),
             context_limits: native
                 .map(|context| (context.limits.context_nodes, context.limits.context_depth)),
             #[cfg(test)]
@@ -748,22 +1059,9 @@ fn extract_lane_context<'a, F: FnMut(Checkpoint) -> bool>(
         drop(driver);
         match result {
             Ok(()) => {
-                if let Some(context) = native {
-                    if let Some(pending) = sink.working().checked_sub(initial) {
-                        if let Err(detail) = sink.release_checked(pending) {
-                            context
-                                .control
-                                .record_cleanup(native_sink_failure(detail, Some(index)));
-                        }
-                    } else {
-                        context.control.record_cleanup(NativeFailure::invocation(
-                            NativeCause::InternalInvariant {
-                                site: InvariantSite::AccountingUnderflow,
-                            },
-                            NativePhase::PostConsume,
-                            Some(index),
-                        ));
-                    }
+                if let Some(working) = &semantic_working {
+                    // All semantic owners have dropped, including persistent data.
+                    let _ = working.release(working.used.get());
                 } else {
                     let pending = sink.working() - initial;
                     sink.release(pending);
@@ -782,6 +1080,13 @@ fn extract_lane_context<'a, F: FnMut(Checkpoint) -> bool>(
                             .control
                             .record_cleanup(native_sink_failure(detail, Some(index)));
                     }
+                    // No failed-file refund permits more work in this callback.
+                    // Reset only after Driver and all its local owners unwound.
+                    semantic_working
+                        .as_ref()
+                        .expect("native ledger")
+                        .used
+                        .set(0);
                 } else {
                     sink.rollback(mark);
                 }
@@ -1007,6 +1312,7 @@ pub(super) struct Driver<'a> {
     pub(super) edges: usize,
     limits: SemanticLimits,
     native: Option<(&'a NativeControl, usize)>,
+    pub(super) semantic_working: Option<&'a NativeWorking<'a>>,
     context_limits: Option<(usize, usize)>,
     #[cfg(test)]
     trace: Option<&'a mut Vec<Observation>>,
@@ -1031,7 +1337,7 @@ impl Driver<'_> {
         Error::Resource
     }
 
-    fn record_native_error(&self, error: &Error) {
+    pub(super) fn record_native_error(&self, error: &Error) {
         let Some((control, index)) = self.native else {
             return;
         };
@@ -1099,17 +1405,22 @@ impl Driver<'_> {
         }
     }
     pub(super) fn charge(&mut self, bytes: usize) -> Result<()> {
-        self.sink
-            .charge(bytes, &mut || (self.check)())
-            .map_err(Into::into)
+        charge_semantic(
+            self.sink,
+            self.check,
+            self.semantic_working,
+            bytes,
+            NativePhase::Semantic,
+        )
     }
-    fn release(&mut self, bytes: usize) -> Result<()> {
-        if let Some((control, index)) = self.native {
-            record_native_sink(control, self.sink, Some(index));
-            return self.sink.release_checked(bytes).map_err(|detail| {
-                control.record_cleanup(native_sink_failure(detail, Some(index)));
-                Error::Resource
-            });
+    fn working(&self) -> usize {
+        self.semantic_working
+            .map_or_else(|| self.sink.working(), |working| working.used.get())
+    }
+    pub(super) fn release(&mut self, bytes: usize) -> Result<()> {
+        if let Some(working) = self.semantic_working {
+            record_native_sink(working.control, self.sink, Some(working.index));
+            return working.release(bytes);
         }
         self.sink
             .working()
@@ -1159,7 +1470,6 @@ impl Driver<'_> {
             .checked_add(self.persistent_work)
             .ok_or_else(|| self.native_invariant(InvariantSite::AccountingOverflow))?;
         let refund = self
-            .sink
             .working()
             .checked_sub(desired)
             .ok_or_else(|| self.native_invariant(InvariantSite::AccountingUnderflow))?;
@@ -1226,13 +1536,22 @@ impl Driver<'_> {
         self.index(bytes, tokens)?;
         let plan = {
             let sink = &mut self.sink;
+            let semantic_working = self.semantic_working;
             let check = std::cell::RefCell::new(&mut *self.check);
             let mut budget = |bytes| {
-                sink.charge(bytes, &mut || (check.borrow_mut())())
-                    .map_err(|error| match error {
-                        shared::Failure::Cancelled => type_comments::Error::Cancelled,
-                        _ => type_comments::Error::WorkingLimit,
-                    })
+                charge_semantic(
+                    sink,
+                    &mut || (check.borrow_mut())(),
+                    semantic_working,
+                    bytes,
+                    NativePhase::Context,
+                )
+                .map_err(|error| match error {
+                    Error::Cancelled | Error::Sink(shared::Failure::Cancelled) => {
+                        type_comments::Error::Cancelled
+                    }
+                    _ => type_comments::Error::WorkingLimit,
+                })
             };
             let mut cancelled = || (check.borrow_mut())();
             type_comments::analyze_module_with_limits(
@@ -1255,7 +1574,18 @@ impl Driver<'_> {
             if let Some((control, index)) = self.native {
                 record_native_sink(control, self.sink, Some(index));
                 match error {
-                    type_comments::Error::WorkingLimit => {
+                    type_comments::Error::WorkingLimit
+                        if !control.local_failure(index).is_some_and(|failure| {
+                            failure.phase == NativePhase::Context
+                                && matches!(
+                                    failure.cause,
+                                    NativeCause::Quota {
+                                        counter: NativeCounter::SemanticWorking,
+                                        ..
+                                    }
+                                )
+                        }) =>
+                    {
                         control.record(NativeFailure::invocation(
                             NativeCause::UnclassifiedNativeBound {
                                 origin: BoundOrigin::Context,
@@ -1280,15 +1610,16 @@ impl Driver<'_> {
                 type_comments::Error::UnsupportedCategory(reason) => Error::Unsupported(reason),
             }
         })?;
-        if self.native.is_some() && plan.working_charge > self.sink.working() {
+        if self.native.is_some() && plan.working_charge > self.working() {
             return Err(self.native_invariant(InvariantSite::AccountingUnderflow));
         }
-        debug_assert!(plan.working_charge <= self.sink.working());
+        debug_assert!(plan.working_charge <= self.working());
         self.comments = Some(plan);
         self.projection.root(&mut work(
             self.sink,
             self.check,
             Some(&mut self.persistent_work),
+            self.semantic_working,
         ))?;
         self.node(0)?;
         self.statements(&module.body, 0)
@@ -1555,12 +1886,20 @@ impl Driver<'_> {
             .map_or((call.callee.as_str(), ""), |i| {
                 (&call.callee[..i], &call.callee[i..])
             });
-        let alias =
-            self.projection
-                .lookup(self.scope, head, &mut work(self.sink, self.check, None))?;
+        let alias = self.projection.lookup(
+            self.scope,
+            head,
+            &mut work(self.sink, self.check, None, self.semantic_working),
+        )?;
         let target = alias.map(|id| self.projection.target(id)).unwrap_or(head);
         let size = target.len() + tail.len();
-        self.sink.charge(size, &mut || (self.check)())?;
+        charge_semantic(
+            self.sink,
+            self.check,
+            self.semantic_working,
+            size,
+            NativePhase::Semantic,
+        )?;
         let mut resolved = String::with_capacity(size);
         for part in [target, tail] {
             for (i, ch) in part.chars().enumerate() {
@@ -1642,7 +1981,7 @@ impl Driver<'_> {
                     *group,
                     call,
                     200_000,
-                    &mut work(self.sink, self.check, None),
+                    &mut work(self.sink, self.check, None, self.semantic_working),
                 )?;
             } else {
                 self.replay_call(call)?;
@@ -1703,7 +2042,7 @@ impl Driver<'_> {
     }
 
     fn statement(&mut self, stmt: &Stmt, depth: usize) -> Result<()> {
-        let before_work = self.sink.working();
+        let before_work = self.working();
         let before_persistent = self.persistent_work;
         self.statement_inner(stmt, depth)?;
         if !self.arena.is_empty() || self.arena_work != 0 {
@@ -1969,7 +2308,12 @@ impl Driver<'_> {
                     local,
                     module,
                     target,
-                    &mut work(self.sink, self.check, Some(&mut self.persistent_work)),
+                    &mut work(
+                        self.sink,
+                        self.check,
+                        Some(&mut self.persistent_work),
+                        self.semantic_working,
+                    ),
                 )?;
                 self.persistent_work = self
                     .persistent_work
@@ -2089,7 +2433,13 @@ impl Driver<'_> {
         if let Some(anno) = annotation {
             if self.owners.last().is_some_and(|(_, class)| *class) {
                 if let Shape::Name(name) = &self.arena[ids[0]].shape {
-                    self.sink.charge(name.len(), &mut || (self.check)())?;
+                    charge_semantic(
+                        self.sink,
+                        self.check,
+                        self.semantic_working,
+                        name.len(),
+                        NativePhase::Semantic,
+                    )?;
                     let name = name.clone();
                     let shape = self.render(anno)?;
                     self.emit("attribute_annotation", range, shape, Some(&name))?;
@@ -2126,7 +2476,12 @@ impl Driver<'_> {
             previous,
             name,
             256,
-            &mut work(self.sink, self.check, Some(&mut self.persistent_work)),
+            &mut work(
+                self.sink,
+                self.check,
+                Some(&mut self.persistent_work),
+                self.semantic_working,
+            ),
         )?;
         if self.owners.len() == self.owner_slots {
             let bytes = 4 * std::mem::size_of::<(String, bool)>();
@@ -2173,7 +2528,12 @@ impl Driver<'_> {
     }
 
     fn stage(&mut self, schedule: &mut HeaderSchedule, metadata: HeaderMetadata) -> Result<()> {
-        schedule.stage(metadata, 0, 200_000, &mut work(self.sink, self.check, None))?;
+        schedule.stage(
+            metadata,
+            0,
+            200_000,
+            &mut work(self.sink, self.check, None, self.semantic_working),
+        )?;
         Ok(())
     }
 
@@ -2325,7 +2685,11 @@ impl Driver<'_> {
             },
             &mut || (self.check)(),
         )?;
-        self.sink.release(2 * 16384 + 17 - signature.capacity());
+        if self.semantic_working.is_some() {
+            self.release(2 * 16384 + 17 - signature.capacity())?;
+        } else {
+            self.sink.release(2 * 16384 + 17 - signature.capacity());
+        }
         self.emit("signature", range, signature, None)?;
         use HeaderGroup::*;
         for arg in &p.posonlyargs {

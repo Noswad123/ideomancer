@@ -257,6 +257,7 @@ class NativeTargetTests(unittest.TestCase):
             {"status": "CLOSED"},
             {"scope": "complete counter/debit/poll audit; semantic file-working counter CLOSED"},
             {"inventory": "ENUMERATED", "fullCount": 1},
+            {"closureEvidence": ["src/analysis/python_ruff/facts.rs"]},
             {"status": "CLOSED", "inventory": "ENUMERATED", "fullCount": 1,
              "closureEvidence": ["src/analysis/python_ruff/native_control_tests.rs"]},
         ):
@@ -265,6 +266,35 @@ class NativeTargetTests(unittest.TestCase):
                        if row["id"] == "G4-RESOURCES")
             row.update(changes)
             with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.validate()
+
+    def test_semantic_adapter_progress_cannot_rewrite_accounting_or_audit(self):
+        for before, after in (
+            ("semantic ownership separate from the shared sink",
+             "semantic ownership charged to the shared sink"),
+            ("lifetime releases and regions restore live budget, not a cumulative quota",
+             "lifetime releases and regions never restore a cumulative quota"),
+            ("full counter/debit/poll audit still not enumerated",
+             "full counter/debit/poll audit complete"),
+        ):
+            self.obligations = copy.deepcopy(self.original_obligations)
+            row = next(row for row in self.obligations["obligations"]
+                       if row["id"] == "G4-RESOURCES")
+            self.assertIn(before, row["scope"])
+            row["scope"] = row["scope"].replace(before, after)
+            with self.subTest(before=before), self.assertRaisesRegex(ValueError, r"\.scope:"):
+                self.validate()
+
+    def test_semantic_adapter_source_evidence_cannot_be_replaced_by_metadata(self):
+        # Pin source references, not source behavior: this gate is static only.
+        for name in ("facts.rs", "expressions.rs", "metadata.rs"):
+            self.obligations = copy.deepcopy(self.original_obligations)
+            row = next(row for row in self.obligations["obligations"]
+                       if row["id"] == "G4-RESOURCES")
+            path = "src/analysis/python_ruff/" + name
+            self.assertIn(path, row["evidencePaths"])
+            row["evidencePaths"][row["evidencePaths"].index(path)] = check.CONTRACT
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, r"\.evidencePaths\["):
                 self.validate()
 
     def test_progress_mutations_leave_normative_profile_unchanged(self):

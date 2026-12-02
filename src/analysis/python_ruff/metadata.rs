@@ -198,8 +198,10 @@ impl Driver<'_> {
         let retained = match retained {
             Ok(retained) => retained,
             Err(error) => {
+                let error = literal_error(error);
+                self.record_native_error(&error);
                 self.release(reserved)?;
-                return Err(literal_error(error));
+                return Err(error);
             }
         };
         self.release(reserved - literals::retained_bytes(&retained))?;
@@ -290,9 +292,11 @@ impl Driver<'_> {
         let (head, tail) = callee
             .find('.')
             .map_or((callee, ""), |i| (&callee[..i], &callee[i..]));
-        let alias =
-            self.projection
-                .lookup(self.scope, head, &mut work(self.sink, self.check, None))?;
+        let alias = self.projection.lookup(
+            self.scope,
+            head,
+            &mut work(self.sink, self.check, None, self.semantic_working),
+        )?;
         Ok(if let Some(alias) = alias {
             self.projection
                 .target(alias)
@@ -452,6 +456,9 @@ impl Driver<'_> {
             .warn("dynamic_api_route", &self.source.path, message, &mut || {
                 (self.check)()
             });
+        if let Err(error) = result {
+            self.record_native_error(&Error::Sink(error));
+        }
         self.release(capacity)?;
         result?;
         #[cfg(test)]
@@ -486,12 +493,13 @@ impl Driver<'_> {
                 raw: part.raw,
             }),
             &mut *self.check,
-        ));
-        self.release(8)?;
-        match result {
-            Ok(method) => Ok(method),
-            Err(error) => Err(literal_error(error)),
+        ))
+        .map_err(literal_error);
+        if let Err(error) = &result {
+            self.record_native_error(error);
         }
+        self.release(8)?;
+        result
     }
 
     fn discovery(&mut self, id: usize) -> Result<()> {

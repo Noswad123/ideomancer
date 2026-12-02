@@ -1182,6 +1182,7 @@ fn ruff_facts_work_regions_keep_only_live_file_state_and_owner_high_water() {
                 edges: 0,
                 limits: SemanticLimits::default(),
                 native: None,
+                semantic_working: None,
                 context_limits: None,
                 trace: None,
             };

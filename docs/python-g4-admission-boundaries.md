@@ -7,7 +7,37 @@
 from unchanged legacy selected Python >=3.12. Full Python 3.12 file grammar and
 exact observable class/line within declared encodings/native quotas are required;
 unsupported syntax and malformed-payload waiver lists are empty. Reference:
-CPython 3.12.11 / UCD15. The
+CPython 3.12.11 / UCD15.
+
+**Current: [independent Native v1 semantic-working budget](python-analysis.md#native-v1-independent-semantic-working-budget).**
+Private controls-2 adds `NativeLimits.semantic_working` (32 MiB) and a per-file live
+`NativeWorking` ledger, independent of shared sink capacity. A known `SemanticWorking`
+quota in Semantic/Context retains its actual debit, rolls back to the file's module
+baseline and continues siblings; genuine sink capacity and sticky cancel remain
+invocation-terminal with primary/cleanup retention. Context debit origins are not
+guessed from generic `WorkingLimit`. Conservative formulas/ownership are preserved;
+owner release enables reuse, not exact allocator/RSS accounting or a cumulative
+work quota. Lexer/parser/compatibility cumulative no-refund accounting is unchanged.
+Only this bounded adapter gap is implemented; full audit NOT_ENUMERATED. G4 remains
+six OPEN / resources IN_PROGRESS / initialization CLOSED (`openObligations=7`), target
+ADOPTED/PRIVATE, implementation Pending / G4 OPEN and nativeTargetPending unchanged.
+Initialization COMPLETE/STOPS, generic witness NO-GO. No normative JSON/vendor/parser/
+default limits/public schema/G5/G6 changes; byte-facts-22 / facts-7 / frontend-5 /
+production static-8 unchanged. **Bounded semantic-working IMPLEMENTATION + DELIVERY PASS**: main
+reports **639 Ruff ordinary PASS / 36 ignored**, 26 API, all 204 explicit gates
+(including known non-parity), 526 unique Python across discovery/isolation lanes,
+final fmt/Clippy/source/vendor/target checks PASS. Not a full-project library run
+or inherited historical validation. Resource `closureEvidence=[]`; full audit
+remains NOT_ENUMERATED. Fresh consumer/guarded cleanup **PASS** with exact SOURCE
+snapshot/limits centrally, not a Git commit or later-prose attestation. Target
+ABSENT, already_clean/Git diff check PASS; no Cargo after cleanup, no owned run
+retained, nonowned fixtures preserved. Initial clean user-committed HEAD `88551e5` (`Native v1
+typed resource/control slice`); current changes unstaged/uncommitted. Exact receipts
+centrally. Docs **FROZEN for final read-only source/vendor/target/helper/Git checks
+without rebuilding**; no new-feature authorization or G4/resources closure.
+
+**HISTORICAL typed-boundary checkpoint at `88551e5` follows**, not current validation
+or cache state; original HEAD/WORKTREE statements and receipts are preserved. The
 [Native v1 typed resource/control boundary](python-analysis.md#native-v1-typed-resourcecontrol-boundary)
 has **bounded IMPLEMENTATION + DELIVERY PASS**, not G4/resources closure.
 Its separate private controls-1 policy returns typed known file-local quotas with

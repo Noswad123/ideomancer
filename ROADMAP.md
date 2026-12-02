@@ -23,7 +23,7 @@ or that a whole application is understood. There are no promised dates.
 | I2 | Read-only facts and validated class-model augmentation | Synthetic integration and a bounded real-source explicit-configuration slice accepted | Preserve immutability, identity checks and provenance; broader framework/runtime interpretation remains separate |
 | I3 | Harden and release the consumable engine | **Next: release and history review** | An approved immutable release works as an upstream or mirrored dependency |
 | P0 | Shared parser backend and native JS/TS Tree-sitter migration | Scoped source/facts, rendered-diagram usefulness and external explicit-configuration boundary accepted; release gates separate | Preserve fact/proof/output contracts; no Node discovery prerequisite; package/consumer checks and supported-platform release validation |
-| P1 | Native Python backend | Finite private Native v1 approved; **bounded typed control/resource IMPLEMENTATION + DELIVERY PASS**, not G4/resources closure; compatibility Pending, G4 OPEN; legacy helper retained | [Current typed boundary and delivery receipt](docs/python-analysis.md#native-v1-typed-resourcecontrol-boundary): private controls-1 policy; six OPEN categories, resources IN_PROGRESS, initialization CLOSED (`openObligations=7`). Full counter/debit/poll inventory NOT_ENUMERATED; semantic file-working adapter OPEN. Broad Rust/API/oracles/Python PASS (1,222 library / 26 API / 204 explicit / 524 unique Python across lanes); fresh consumer/guarded cleanup PASS with snapshot limits centrally. Target ABSENT, already_clean, no Cargo afterward; docs FROZEN for final read-only checks without rebuilding. No new-feature authorization. **STOP initialization substages**; no G5/G6 or cutover approval. |
+| P1 | Native Python backend | Finite private Native v1 approved; bounded semantic-working IMPLEMENTATION + DELIVERY PASS; compatibility Pending, G4 OPEN; legacy helper retained | [Current semantic-working budget](docs/python-analysis.md#native-v1-independent-semantic-working-budget): controls-2, per-file 32 MiB live reservations independent of sink capacity. Main reports 639 Ruff ordinary PASS / 36 ignored (not full-project library), 26 API, 204 explicit gates, 526 unique Python across lanes, final fmt/Clippy/source/vendor/target PASS. Fresh consumer/guarded cleanup PASS with exact SOURCE snapshot/limits centrally; target ABSENT, already_clean/Git diff check PASS, no Cargo afterward, no owned run retained. Docs FROZEN for final read-only checks without rebuilding; no new-feature authorization. Full audit NOT_ENUMERATED, closureEvidence=[]; six OPEN / resources IN_PROGRESS / initialization CLOSED (`openObligations=7`). Only bounded adapter gap implemented, not resource-audit closure. **STOP initialization substages**; no G5/G6 or cutover approval. Historical controls-1 receipts remain separate. |
 | P2 | Rust Tree-sitter backend and language facts | Next parser milestone; Rust analysis not implemented | Model Rust structs, enums, traits, impls, functions and modules honestly; no build scripts or macro execution |
 | I4 | Broader language/model capabilities | Later | Independent use cases justify each extension without weakening the boundary |
 
@@ -38,7 +38,36 @@ Node/Chromium tooling independently of JS/TS discovery.
 
 ### Parser Acceptance
 
-**Current: bounded typed Native control/resource IMPLEMENTATION + DELIVERY PASS,
+**Current: [independent Native v1 semantic-working budget](docs/python-analysis.md#native-v1-independent-semantic-working-budget).**
+Controls-2 uses a per-file `NativeWorking` live ledger, default 32 MiB, independent
+of shared sink storage. Semantic/Context `SemanticWorking` quota debits are typed
+and local; baseline-only rollback preserves siblings. Genuine sink capacity,
+invariants and sticky cancellation remain terminal. Existing conservative formulas
+and ownership/reuse are preserved, not exact allocator/RSS accounting or cumulative
+work charging; lexer/parser/compatibility cumulative no-refund policy is unchanged.
+Main reports **bounded semantic-working IMPLEMENTATION + DELIVERY PASS**:
+**639 Ruff ordinary PASS /
+36 ignored**, 26 API, all 204 explicit gates (including known non-parity), 526 unique
+Python across discovery/isolation lanes, final fmt/Clippy/source308/vendor/target
+checks PASS. Controls **31 PASS** plus ledger **6 PASS** include 17 new ordinary
+tests. Not a full-project library run or inherited historical validation. Exact
+receipts and initial fixture-failure/timeout caveats centrally. Fresh consumer and
+guarded cleanup **PASS**, exact SOURCE snapshot/limits centrally (not a Git commit
+or later-prose attestation). Target ABSENT, already_clean/Git diff check PASS;
+no Cargo after cleanup, no owned run retained. Docs **FROZEN for final read-only
+source/vendor/target/helper/Git checks without rebuilding**; no new-feature
+authorization. Initial clean user-committed HEAD
+`88551e5` (`Native v1 typed resource/control slice`); current changes unstaged/uncommitted.
+Only this bounded adapter gap is implemented. Full G4 audit NOT_ENUMERATED;
+six OPEN / resources IN_PROGRESS / initialization CLOSED, `openObligations=7`.
+Target ADOPTED/PRIVATE, implementation Pending / G4 OPEN and nativeTargetPending
+unchanged; initialization COMPLETE/STOPS. Legacy byte-facts-22 / text facts-7 /
+frontend-5 / production static-8 unchanged. No normative JSON/vendor/parser/default
+limits/public schema/G5/G6 changes.
+
+**HISTORICAL typed-boundary checkpoint at `88551e5` follows**, not current validation
+or cache state. Original HEAD/WORKTREE statements and receipts are preserved.
+**At that checkpoint: bounded typed Native control/resource IMPLEMENTATION + DELIVERY PASS,
 not G4/resources closure.** See the
 [central typed boundary](docs/python-analysis.md#native-v1-typed-resourcecontrol-boundary)
 for API, terminal/local dispositions, integrated receipts and limits. New private
