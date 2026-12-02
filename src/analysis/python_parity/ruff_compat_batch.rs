@@ -509,3 +509,143 @@ json.dump(lines, sys.stdout)
     assert_eq!(lines.len(), inputs.len());
     lines
 }
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires explicit trusted CPython 3.12.11; bounded root conditional parameter comments"]
+fn root_conditional_parameter_comment_class_and_body_line_match_trusted_ast() {
+    // Separate inventory: do not add these negatives to the 71 positive groups
+    // or silently rebase the historical deduplicated oracle inventories.
+    let mut cases = Vec::new();
+    for slot in [
+        "a: EXPR",
+        "a=EXPR",
+        "*, a=EXPR",
+        "*args: EXPR",
+        "**kw: EXPR",
+        "a: T=EXPR",
+    ] {
+        for leader in ["def f(", "async def f("] {
+            for newline in ["\n", "\r\n", "\r"] {
+                for (expression, prefix, line) in [
+                    ("A if B\n # type:CONDITIONAL_PAYLOAD_SECRET\n else C", "", 1),
+                    (
+                        "\n A if B\n # type:CONDITIONAL_PAYLOAD_SECRET\n else call()",
+                        "",
+                        2,
+                    ),
+                    (
+                        "\n A if B\n\n # ordinary\n # type:CONDITIONAL_PAYLOAD_SECRET\n else C + D",
+                        "before()\n",
+                        3,
+                    ),
+                ] {
+                    let text = format!(
+                        "{prefix}{leader}{}):pass\n",
+                        slot.replace("EXPR", expression)
+                    );
+                    cases.push((source(text.replace('\n', newline)), Some(line)));
+                }
+            }
+        }
+    }
+    assert_eq!(cases.len(), 108);
+    for slot in [
+        "a: EXPR",
+        "a=EXPR",
+        "*, a=EXPR",
+        "*args: EXPR",
+        "**kw: EXPR",
+        "a: T=EXPR",
+    ] {
+        cases.push((
+            source(format!(
+                "def f({}):pass\n",
+                slot.replace("EXPR", "\n A if B\n # type:ignore[conditional]\n else C")
+            )),
+            None,
+        ));
+    }
+    assert_eq!(cases.len(), 114);
+
+    // ast is the only imported module and the only consumer of fixture source.
+    // sys is already owned by stdlib ast; no helper or fixture is imported.
+    let script = r#"
+import ast
+assert ast.sys.implementation.name == 'cpython'
+assert ast.sys.version_info[:3] == (3, 12, 11)
+for text in ast.sys.argv[1:]:
+    try:
+        tree = ast.parse(bytes.fromhex(text), type_comments=True)
+    except Exception as error:
+        print(type(error).__name__ + ':' + str(getattr(error, 'lineno', None)))
+    else:
+        arg, = (node for node in ast.walk(tree) if isinstance(node, ast.arg))
+        print('Accepted:' + str(arg.lineno) + ':' + str(arg.end_lineno))
+"#;
+    let python = std::env::var_os("IDEOMANCER_TEST_PYTHON")
+        .map(std::path::PathBuf::from)
+        .expect("explicit trusted CPython 3.12.11 is required");
+    assert!(python.is_absolute() && python.is_file());
+    let mut command = std::process::Command::new(python);
+    command
+        .args(["-I", "-S", "-B", "-c", script])
+        .args(cases.iter().map(|(input, _)| &input.hex))
+        .current_dir("/")
+        .env_clear()
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    if let Some(tmpdir) = std::env::var_os("TMPDIR") {
+        command.env("TMPDIR", tmpdir);
+    }
+    let output = crate::analysis::run_bounded(
+        command,
+        Vec::new(),
+        "root conditional parameter comment AST oracle",
+    )
+    .unwrap();
+    let output = std::str::from_utf8(&output).unwrap();
+    let results: Vec<_> = output.lines().collect();
+    assert_eq!(results.len(), cases.len());
+    for (index, ((input, expected), actual)) in cases.iter().zip(results).enumerate() {
+        let report = extract_fact_candidates(std::slice::from_ref(input)).unwrap();
+        let file = &report.files[0];
+        assert_eq!(file.sha256, crate::analysis::hash(&input.bytes));
+        assert_eq!(file.failure, None);
+        assert_eq!(file.failure_line, *expected);
+        if let Some(line) = expected {
+            assert_eq!(actual, format!("SyntaxError:{line}"), "case {index}");
+            assert_eq!(file.status, FactStatus::SyntaxError);
+            assert_eq!((file.nodes, file.edges), (0, 0));
+            assert_eq!(report.facts.len(), 1);
+            assert_eq!(report.facts[0].kind, "module");
+            assert!(report.diagnostics.is_empty());
+        } else {
+            assert_eq!(file.status, FactStatus::AcceptedFacts);
+            let parameter = report
+                .facts
+                .iter()
+                .find(|fact| fact.kind == "parameter")
+                .unwrap();
+            assert_eq!(
+                actual,
+                format!("Accepted:{}:{}", parameter.line, parameter.end_line),
+                "case {index}"
+            );
+            for annotation in report
+                .facts
+                .iter()
+                .filter(|fact| fact.kind == "parameter_annotation")
+            {
+                assert_eq!(
+                    (annotation.line, annotation.end_line),
+                    (parameter.line, parameter.end_line)
+                );
+            }
+        }
+        assert!(!serde_json::to_string(&report)
+            .unwrap()
+            .contains("CONDITIONAL_PAYLOAD_SECRET"));
+    }
+}

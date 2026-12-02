@@ -17,7 +17,19 @@ supports local syntax-only discovery and saved views; Rust remains future work.
 
 ## Overview
 
-**Current: private Native v1 controls-3 resource origins, vendor schema 14.**
+**Current compatibility correction: interrupted conditional parameter expressions.**
+The shared type-comment pass recognizes a direct ASCII `NAME if NAME` prefix
+interrupted before `else`, reporting CPython's body-start line while ordering
+failures by their trigger. Deferred f-string exclusions no longer hide earlier
+known errors. This changes private contextual classifications, not certificate
+authority, malformed-byte handling, production defaults or vendor code.
+The original 787-case matrix now compares 748 outcomes with 39 unresolved
+exclusions (six promoted); 147 additional cases and a 114-case integration oracle
+pass. Validation: 659 Ruff tests, 26 API tests, all 205 explicit reference gates,
+formatting, Clippy and source/vendor checks pass. G4 remains OPEN. Guarded cleanup
+removed about 1.22 GiB of disposable cache; `target/` is absent, no scratch retained.
+
+**Historical controls-3 resource-origin checkpoint:**
 Observed lexer/parser/source-view and context origins survive legacy error lowering;
 actual file-local quotas preserve module baselines and may continue siblings.
 Invocation capacities, allocation/invariant failures and cancellation stay terminal;

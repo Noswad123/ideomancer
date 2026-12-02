@@ -1,5 +1,5 @@
 //! Private Native control integration, not grammar parity or G4 closure.
-//! Synthetic quota fixtures only; no allocation injection or forced OOM.
+//! Synthetic control/context fixtures only; no allocation injection or forced OOM.
 use super::super::native_target::{NativeInput, NativeScope, NativeTerminal};
 use super::*;
 
@@ -18,6 +18,301 @@ fn sources(payloads: &[&[u8]]) -> Vec<Source> {
 
 fn native(sources: &[Source], limits: NativeLimits) -> NativeCandidateReport<'_> {
     extract_native_v1_with(sources, |_| false, limits, None).unwrap()
+}
+
+fn conditional_rejection(bytes: &[u8], status: FactStatus, line: Option<usize>) {
+    let inputs = sources(&[
+        b"from builtins import eval as probe\nprobe('left')\n",
+        bytes,
+        b"@api.get(unknown)\ndef route(): body()\n",
+    ]);
+    let (old, old_trace) = legacy(&inputs);
+    let mut trace = Vec::new();
+    let result = extract_native_v1_with(
+        &inputs,
+        |_| false,
+        NativeLimits::default(),
+        Some(&mut trace),
+    )
+    .unwrap();
+    assert!(!result.complete);
+    assert_eq!(result.controls, vec![None; 3]);
+    let report = &result.candidate.report;
+    assert_eq!(
+        report.identity.policy,
+        "python-native-target-312-v1-private-controls-3"
+    );
+    assert_eq!(
+        old.report.identity.policy,
+        "python-ruff-private-byte-facts-22"
+    );
+    assert_eq!(report.facts, old.report.facts);
+    assert_eq!(report.diagnostics, old.report.diagnostics);
+    assert_eq!(trace, old_trace);
+    for (index, input) in inputs.iter().enumerate() {
+        let file = &report.files[index];
+        assert_eq!(file.sha256, format!("{:x}", Sha256::digest(&input.bytes)));
+        assert_eq!(
+            serde_json::to_value(file).unwrap(),
+            serde_json::to_value(&old.report.files[index]).unwrap()
+        );
+        for outcome in [&result.candidate.outcomes[index], &old.outcomes[index]] {
+            let ByteOutcome::Parsed { stats, .. } = outcome else {
+                panic!("context rejection must retain an actual parse: {outcome:?}");
+            };
+            assert_eq!(stats.parse_invocations, 1);
+        }
+        if index != 1 {
+            assert_eq!(file.status, FactStatus::AcceptedFacts);
+        }
+    }
+    let file = &report.files[1];
+    assert_eq!(file.status, status);
+    assert_eq!(file.failure_line, line);
+    assert_eq!(
+        file.failure, None,
+        "context diagnostics are not byte certificates"
+    );
+    assert_eq!((file.nodes, file.edges), (0, 0));
+    let middle: Vec<_> = report
+        .facts
+        .iter()
+        .filter(|fact| fact.path == inputs[1].path)
+        .collect();
+    assert_eq!(middle.len(), 1);
+    assert_eq!(middle[0].kind, "module");
+    assert!(report
+        .diagnostics
+        .iter()
+        .all(|warning| warning.path != inputs[1].path));
+    assert!(trace.iter().all(|event| match event {
+        Observation::Fact { fact } => fact.path != inputs[1].path,
+        Observation::Warning { warning } => warning.path != inputs[1].path,
+    }));
+    if std::str::from_utf8(bytes).is_ok() {
+        let mut text_trace = Vec::new();
+        let text = extract_impl(
+            &inputs,
+            |_| false,
+            SemanticLimits::default(),
+            Some(&mut text_trace),
+        )
+        .unwrap();
+        assert_eq!(text.identity.policy, "python-ruff-private-facts-7");
+        assert_eq!(text.facts, report.facts);
+        assert_eq!(text.diagnostics, report.diagnostics);
+        assert_eq!(text_trace, trace);
+        for (text_file, byte_file) in text.files.iter().zip(&report.files) {
+            assert_eq!(
+                serde_json::to_value(text_file).unwrap(),
+                serde_json::to_value(byte_file).unwrap()
+            );
+        }
+    }
+    assert!(!serde_json::to_string(report)
+        .unwrap()
+        .contains("CONDITIONAL_PAYLOAD_SECRET"));
+}
+
+#[test]
+fn root_conditional_parameter_comments_report_body_lines_in_all_six_slots() {
+    let mut count = 0;
+    for slot in [
+        "a: EXPR",
+        "a=EXPR",
+        "*, a=EXPR",
+        "*args: EXPR",
+        "**kw: EXPR",
+        "a: T=EXPR",
+    ] {
+        for leader in ["def f(", "async def f("] {
+            for newline in ["\n", "\r\n", "\r"] {
+                for (expression, prefix, line) in [
+                    ("A if B\n # type:CONDITIONAL_PAYLOAD_SECRET\n else C", "", 1),
+                    (
+                        "\n A if B\n # type:CONDITIONAL_PAYLOAD_SECRET\n else call()",
+                        "",
+                        2,
+                    ),
+                    (
+                        "\n A if B\n\n # ordinary\n # type:CONDITIONAL_PAYLOAD_SECRET\n else C + D",
+                        "before()\n",
+                        3,
+                    ),
+                ] {
+                    let text = format!(
+                        "{prefix}{leader}{}):pass\n",
+                        slot.replace("EXPR", expression)
+                    );
+                    conditional_rejection(
+                        text.replace('\n', newline).as_bytes(),
+                        FactStatus::SyntaxError,
+                        Some(line),
+                    );
+                    count += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(count, 108);
+}
+
+#[test]
+fn conditional_context_precedence_uses_trigger_order_not_reported_body_line() {
+    let conditional = "def f(a=\n A if B\n # type:CONDITIONAL_PAYLOAD_SECRET\n else C):pass\n";
+    let fstring = "value=f'{call() # type:CONDITIONAL_PAYLOAD_SECRET\n}'\n";
+    for newline in ["\n", "\r\n", "\r"] {
+        for (text, status, line) in [
+            (format!("# type:earlier\n# type:second\n{conditional}"), FactStatus::SyntaxError, Some(1)),
+            (format!("{conditional}{fstring}"), FactStatus::SyntaxError, Some(2)),
+            (format!("{fstring}{conditional}"), FactStatus::UnsupportedSyntax, None),
+            (format!("# type:earlier\n{fstring}{conditional}"), FactStatus::SyntaxError, Some(1)),
+            // An earlier attached parameter comment is valid, not a competing
+            // rejection; the later conditional still reports its own body.
+            ("def f(a, # type:first\n b=A if B\n # type:CONDITIONAL_PAYLOAD_SECRET\n else C):pass\n".to_owned(), FactStatus::SyntaxError, Some(2)),
+        ] {
+            conditional_rejection(text.replace('\n', newline).as_bytes(), status, line);
+        }
+    }
+}
+
+#[test]
+fn conditional_context_does_not_override_malformed_byte_payload_gate() {
+    let conditional = b"def f(a=A if B\n # type:X\n else C):pass\n";
+    for payload in [b"# type: \xff\n".as_slice(), b"# type: ignore[\xff]\n"] {
+        for before in [true, false] {
+            let bytes = if before {
+                [payload, conditional].concat()
+            } else {
+                [conditional.as_slice(), payload].concat()
+            };
+            conditional_rejection(&bytes, FactStatus::UnsupportedSyntax, None);
+        }
+    }
+}
+
+#[test]
+fn remaining_complex_parameter_and_fstring_families_stay_excluded() {
+    let mut count = 0;
+    for expression in [
+        "lambda x\n # type:X\n : x",
+        "lambda x: A # type:X\n + B",
+        "[x for x # type:X\n in xs]",
+        "[x for x in xs # type:X\n if x]",
+        "(yield A # type:X\n)",
+        "[x async # type:X\n for x in xs]",
+    ] {
+        for slot in [
+            "a: EXPR",
+            "a=EXPR",
+            "*, a=EXPR",
+            "*args: EXPR",
+            "**kw: EXPR",
+            "a: T=EXPR",
+        ] {
+            let text = format!("def f({}):pass\n", slot.replace("EXPR", expression));
+            conditional_rejection(text.as_bytes(), FactStatus::UnsupportedSyntax, None);
+            count += 1;
+        }
+    }
+    for text in [
+        "value=f'{call() # type:X\n}'\n",
+        "value=f'''{(\ncall() # type:X\n)}'''\n",
+        "value=f'''{[\ncall() # type:X\n]}'''\n",
+    ] {
+        conditional_rejection(text.as_bytes(), FactStatus::UnsupportedSyntax, None);
+        count += 1;
+    }
+    assert_eq!(count, 39);
+}
+
+#[test]
+fn conditional_parameter_proof_does_not_expand_to_grouped_or_non_name_prefixes() {
+    for expression in [
+        "(A) if B\n # type:X\n else C",
+        "A if (B)\n # type:X\n else C",
+        "A.attr if B\n # type:X\n else C",
+        "A if B.attr\n # type:X\n else C",
+        "(A if B\n # type:X\n else C)",
+    ] {
+        let text = format!("def f(a={expression}):pass\n");
+        conditional_rejection(text.as_bytes(), FactStatus::UnsupportedSyntax, None);
+    }
+}
+
+#[test]
+fn attachable_comments_do_not_erase_earlier_fstring_barriers_or_expand_conditional_proofs() {
+    for fixture in [
+        "for x in f'{1 # type:Y\n}': # type:X\n pass\n",
+        "with f'{1 # type:Y\n}': # type:X\n pass\n",
+        "def f(*args: f'{1 # type:Y\n}', # type:X\n):pass\n",
+    ] {
+        for (prefix, status, line) in [
+            ("", FactStatus::UnsupportedSyntax, None),
+            ("# type:X\n", FactStatus::SyntaxError, Some(1)),
+            ("a=1 # type:X\n", FactStatus::UnsupportedSyntax, None),
+        ] {
+            let text = format!("{prefix}{fixture}");
+            conditional_rejection(text.as_bytes(), status, line);
+            if status == FactStatus::UnsupportedSyntax {
+                let inputs = sources(&[text.as_bytes()]);
+                let result = native(&inputs, NativeLimits::default());
+                assert_eq!(
+                    result.candidate.report.files[0].reason,
+                    Some("actual type comment in f-string replacement field")
+                );
+            }
+        }
+    }
+    for expression in [
+        "A if (lambda: B)()\n # type:X\n else C",
+        "A if B\n # type:X\n else (C if D else E)",
+    ] {
+        let text = format!("def f(a={expression}):pass\n");
+        conditional_rejection(text.as_bytes(), FactStatus::UnsupportedSyntax, None);
+    }
+}
+
+#[test]
+fn conditional_parameter_ignore_controls_preserve_complete_facts_and_arg_spans() {
+    for slot in [
+        "a: EXPR",
+        "a=EXPR",
+        "*, a=EXPR",
+        "*args: EXPR",
+        "**kw: EXPR",
+        "a: T=EXPR",
+    ] {
+        for leader in ["def f(", "async def f("] {
+            for newline in ["\n", "\r\n", "\r"] {
+                let text = format!(
+                    "{leader}{}):pass\n",
+                    slot.replace("EXPR", "\n A if B\n # type:ignore[conditional]\n else C")
+                );
+                let text = text.replace('\n', newline);
+                let inputs = sources(&[text.as_bytes()]);
+                preserves_legacy(&inputs, NativeLimits::default());
+                let byte = native(&inputs, NativeLimits::default());
+                let text =
+                    extract_impl(&inputs, |_| false, SemanticLimits::default(), None).unwrap();
+                assert_eq!(byte.candidate.report.facts, text.facts);
+                assert_eq!(byte.candidate.report.diagnostics, text.diagnostics);
+                assert!(text.facts.iter().any(|fact| fact.kind == "parameter"));
+                for fact in text.facts.iter().filter(|fact| {
+                    matches!(fact.kind.as_str(), "parameter" | "parameter_annotation")
+                }) {
+                    let end = if slot.ends_with(": EXPR") { 4 } else { 1 };
+                    assert_eq!((fact.line, fact.end_line), (1, end));
+                }
+                if slot.contains(':') {
+                    assert!(text
+                        .facts
+                        .iter()
+                        .any(|fact| fact.kind == "parameter_annotation"));
+                }
+            }
+        }
+    }
 }
 
 fn legacy(sources: &[Source]) -> (ByteCandidateReport<'_>, Vec<Observation>) {

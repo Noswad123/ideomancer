@@ -50,8 +50,9 @@ parser-owned type comments, diagnostics and full G4 compatibility blockers.
 Preserve guard order, cumulative charging, construction joins, sticky cancellation
 and defaults. Broader allocation, bound and polling proofs remain open.
 
-Resource work alone cannot finish G4: grammar/action coverage, the 45 historical
-type-comment exclusions and exact observable exception class/line remain open
+Resource work alone cannot finish G4: grammar/action coverage, the 39 remaining
+type-comment exclusions (six of the historical 45 are now resolved) and exact
+observable exception class/line remain open
 compatibility obligations, not waivers. Current validation is summarized in the
 [central overview](python-analysis.md#overview).
 

@@ -11,8 +11,8 @@
 //! Actual comments inside f-string replacement fields have a finite exclusion
 //! until CPython's context-dependent PEG error locations are established.
 //! Parameter-internal comments with a lexically active complex-expression prefix
-//! are also excluded, rather than guessing PEG invalid-rule locations.
-use ruff_python_ast::{ExceptHandler, Mod, ModModule, Parameter, Stmt};
+//! are also excluded, except for a concrete NAME-if-NAME invalid-expression rule.
+use ruff_python_ast::{ExceptHandler, Expr, Mod, ModModule, Parameter, Stmt};
 use ruff_python_parser::{Parsed, Token, TokenKind, Tokens};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 use std::mem::size_of;
@@ -233,6 +233,7 @@ pub(super) fn analyze_module_with_limits_observed(
         bytes,
         tokens,
         events: Vec::new(),
+        excluded_fstring: None,
         budget,
         check,
         observe,
@@ -274,11 +275,11 @@ pub(super) fn analyze_module_with_limits_observed(
                 Some(false) => {
                     // CPython's PEG error location can move to an earlier
                     // replacement-expression delimiter, not this comment line.
-                    // Ignore markers here are proven and remain admitted.
+                    // Keep a barrier, not an attachable event: earlier known
+                    // failures must still win. Ignore markers remain admitted.
                     if fstrings != 0 {
-                        return Err(Error::UnsupportedCategory(
-                            "actual type comment in f-string replacement field",
-                        ));
+                        pass.excluded_fstring.get_or_insert(token.start());
+                        continue;
                     }
                     pass.events.push(Event {
                         token: index,
@@ -297,6 +298,9 @@ pub(super) fn analyze_module_with_limits_observed(
                 return Err(pass.syntax(pass.tokens[pass.events[index].token].start())?);
             }
         }
+    }
+    if let Some(at) = pass.excluded_fstring {
+        return Err(pass.syntax(at)?);
     }
     pass.tick()?;
     pass.plan
@@ -352,6 +356,7 @@ struct Pass<'a, 'b, B> {
     bytes: &'a [u8],
     tokens: &'a [Token],
     events: Vec<Event>,
+    excluded_fstring: Option<TextSize>,
     budget: &'b mut B,
     check: &'b mut dyn FnMut() -> bool,
     observe: &'b mut dyn FnMut(ContextResource),
@@ -423,20 +428,34 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
     }
 
     fn syntax(&mut self, at: TextSize) -> Result<Error, Error> {
+        self.syntax_at(at, at)
+    }
+
+    fn syntax_at(&mut self, trigger: TextSize, reported: TextSize) -> Result<Error, Error> {
         // Attachments before an error are processed in source order. An earlier
         // unclaimed TYPE_COMMENT wins over a later contextual grammar failure.
-        let mut at = at;
+        let mut trigger = trigger;
+        let mut at = reported;
         for index in 0..self.events.len() {
             self.tick()?;
             let event = &self.events[index];
             let start = self.tokens[event.token].start();
-            if start >= at {
+            if start >= trigger {
                 break;
             }
             if !event.attached {
+                trigger = start;
                 at = start;
                 break;
             }
+        }
+        if self
+            .excluded_fstring
+            .is_some_and(|barrier| barrier <= trigger)
+        {
+            return Ok(Error::UnsupportedCategory(
+                "actual type comment in f-string replacement field",
+            ));
         }
         let mut line = 1;
         let mut cr = false;
@@ -465,6 +484,9 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
     fn next(&mut self, mut index: usize, parameter: bool) -> Result<usize, Error> {
         while let Some(token) = self.tokens.get(index).copied() {
             self.tick()?;
+            if self.excluded_fstring.is_some_and(|at| token.start() >= at) {
+                return Err(self.syntax(token.start())?);
+            }
             match token.kind() {
                 TokenKind::Comment if self.event_at(index).is_none() => {}
                 TokenKind::NonLogicalNewline if parameter => {}
@@ -495,11 +517,12 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
     fn parameter(
         &mut self,
         parameter: &Parameter,
+        default: Option<&Expr>,
         end: TextSize,
         depth: usize,
     ) -> Result<(), Error> {
         self.node(depth)?;
-        self.parameter_internal(parameter, end)?;
+        self.parameter_internal(parameter, default, end)?;
         let mut index = self.next(self.after(end), true)?;
         let comma = self
             .tokens
@@ -535,7 +558,12 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
         Ok(())
     }
 
-    fn parameter_internal(&mut self, parameter: &Parameter, end: TextSize) -> Result<(), Error> {
+    fn parameter_internal(
+        &mut self,
+        parameter: &Parameter,
+        default: Option<&Expr>,
+        end: TextSize,
+    ) -> Result<(), Error> {
         let event = self
             .events
             .partition_point(|event| self.tokens[event.token].start() < parameter.name.end());
@@ -552,6 +580,16 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
         } else {
             parameter.name.end()
         };
+        let expression = parameter
+            .annotation()
+            .filter(|expr| expr.start() <= comment.start() && comment.start() < expr.end())
+            .or_else(|| {
+                default
+                    .filter(|expr| expr.start() <= comment.start() && comment.start() < expr.end())
+            });
+        if let Some(at) = self.conditional_comment(expression, start, self.events[event].token)? {
+            return Err(self.syntax_at(comment.start(), at)?);
+        }
         let mut nesting = 0usize;
         // A lambda/if/else/for/async/yield token remains active until its
         // containing delimiter closes (or this whole expression ends). Keeping
@@ -606,6 +644,9 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
                     return Err(self.syntax(self.tokens[self.events[prior].token].start())?);
                 }
             }
+            if let Some(at) = self.excluded_fstring.filter(|at| *at < comment.start()) {
+                return Err(self.syntax(at)?);
+            }
             return Err(Error::UnsupportedCategory(COMPLEX_PARAMETER_COMMENT));
         }
         // In the remaining ordinary expression grammar, a terminal token at
@@ -642,6 +683,114 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
         Err(self.syntax(at)?)
     }
 
+    // CPython invalid_expression's known range starts at the disjunction body,
+    // but the actual TYPE_COMMENT (not that backwards location) triggers it.
+    // The AST selects the root only; concrete NAME tokens prove the two atoms.
+    fn conditional_comment(
+        &mut self,
+        expression: Option<&Expr>,
+        start: TextSize,
+        comment: usize,
+    ) -> Result<Option<TextSize>, Error> {
+        let Some(Expr::If(expr)) = expression else {
+            return Ok(None);
+        };
+        if !matches!(expr.body.as_ref(), Expr::Name(_))
+            || !matches!(expr.test.as_ref(), Expr::Name(_))
+            || matches!(expr.orelse.as_ref(), Expr::If(_))
+            || expr.start() != expr.body.start()
+            || expr.end() != expr.orelse.end()
+        {
+            return Ok(None);
+        }
+        let mut stage = 0;
+        let mut end = start;
+        for index in self.after(start)..comment {
+            self.tick()?;
+            let token = self.tokens[index];
+            for byte in &self.bytes[end.to_usize()..token.start().to_usize()] {
+                self.tick()?;
+                if !matches!(byte, b' ' | b'\t' | b'\x0c' | b'\r' | b'\n') {
+                    return Ok(None);
+                }
+            }
+            end = token.end();
+            if matches!(
+                token.kind(),
+                TokenKind::Comment | TokenKind::NonLogicalNewline
+            ) {
+                continue;
+            }
+            let raw = &self.bytes[token.start().to_usize()..token.end().to_usize()];
+            let valid = match stage {
+                0 => {
+                    (token.kind() == TokenKind::Colon && raw == b":")
+                        || (token.kind() == TokenKind::Equal && raw == b"=")
+                }
+                1 | 3 => {
+                    let atom = if stage == 1 { &expr.body } else { &expr.test };
+                    if token.range() != atom.range()
+                        || !matches!(
+                            token.kind(),
+                            TokenKind::Name | TokenKind::Match | TokenKind::Case | TokenKind::Type
+                        )
+                        || raw.is_empty()
+                    {
+                        return Ok(None);
+                    }
+                    for (offset, byte) in raw.iter().enumerate() {
+                        self.tick()?;
+                        if !(*byte == b'_'
+                            || byte.is_ascii_alphabetic()
+                            || (offset != 0 && byte.is_ascii_digit()))
+                        {
+                            return Ok(None);
+                        }
+                    }
+                    true
+                }
+                2 => token.kind() == TokenKind::If && raw == b"if",
+                _ => false,
+            };
+            if !valid {
+                return Ok(None);
+            }
+            stage += 1;
+        }
+        if stage != 4 {
+            return Ok(None);
+        }
+        for byte in &self.bytes[end.to_usize()..self.tokens[comment].start().to_usize()] {
+            self.tick()?;
+            if !matches!(byte, b' ' | b'\t' | b'\x0c' | b'\r' | b'\n') {
+                return Ok(None);
+            }
+        }
+        let following = self.next(comment + 1, true)?;
+        let Some(token) = self.tokens.get(following).copied() else {
+            return Ok(None);
+        };
+        if token.kind() != TokenKind::Else
+            || &self.bytes[token.start().to_usize()..token.end().to_usize()] != b"else"
+            || token.end() > expr.orelse.start()
+        {
+            return Ok(None);
+        }
+        let mut end = self.tokens[comment].end();
+        for index in comment + 1..=following {
+            self.tick()?;
+            let token = self.tokens[index];
+            for byte in &self.bytes[end.to_usize()..token.start().to_usize()] {
+                self.tick()?;
+                if !matches!(byte, b' ' | b'\t' | b'\x0c' | b'\r' | b'\n') {
+                    return Ok(None);
+                }
+            }
+            end = token.end();
+        }
+        Ok(Some(expr.body.start()))
+    }
+
     fn header(&mut self, body: &[Stmt], function: bool) -> Result<(), Error> {
         let Some(first) = body.first() else {
             return Ok(());
@@ -672,6 +821,12 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
         let mut standalone = false;
         while index < self.tokens.len() && self.tokens[index].start() < body_start {
             self.tick()?;
+            if self
+                .excluded_fstring
+                .is_some_and(|at| self.tokens[index].start() >= at)
+            {
+                return Err(self.syntax(self.tokens[index].start())?);
+            }
             let kind = self.tokens[index].kind();
             if matches!(kind, TokenKind::Newline | TokenKind::NonLogicalNewline) {
                 newline = true;
@@ -711,16 +866,16 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
                         .iter()
                         .chain(&function.parameters.args)
                     {
-                        self.parameter(&arg.parameter, arg.end(), depth + 2)?;
+                        self.parameter(&arg.parameter, arg.default(), arg.end(), depth + 2)?;
                     }
                     if let Some(arg) = &function.parameters.vararg {
-                        self.parameter(arg, arg.end(), depth + 2)?;
+                        self.parameter(arg, None, arg.end(), depth + 2)?;
                     }
                     for arg in &function.parameters.kwonlyargs {
-                        self.parameter(&arg.parameter, arg.end(), depth + 2)?;
+                        self.parameter(&arg.parameter, arg.default(), arg.end(), depth + 2)?;
                     }
                     if let Some(arg) = &function.parameters.kwarg {
-                        self.parameter(arg, arg.end(), depth + 2)?;
+                        self.parameter(arg, None, arg.end(), depth + 2)?;
                     }
                     self.header(&function.body, true)?;
                     self.body(&function.body, depth + 1)?;
@@ -801,6 +956,16 @@ mod tests {
             "# type: ignore[unit]\nx=1\n",
             "pass # type: A\n",
             "def f(a=A if B\n # type:X\n else C):pass\n",
+            "def f(a=\n A\n if B\n # type:X\n else C):pass\n",
+            "def f(a=A if B\n # type:ignore\n else C):pass\n",
+            "def f(a=A if B else C, # type:X\n):pass\n",
+            "def f(a=_Alpha12 if _Beta34\n # type:X\n # ordinary\n # type:ignore\n else C):pass\n",
+            "x=f'{1 # type:Y\n}'\ndef f(a=A if B\n # type:X\n else C):pass\n",
+            "def f(a=A if B\n # type:X\n else C):pass\nx=f'{1 # type:Y\n}'\n",
+            "def f(a=A if f'{1 # type:Y\n}'\n # type:X\n else C):pass\n",
+            "def f(a=f'{1 # type:Y\n}' # type:X\n + B):pass\n",
+            "def f(a=f'{1 # type:Y\n}', # type:X\n):pass\n",
+            "def f()->f'{1 # type:Y\n}': # type:X\n pass\n",
         ] {
             let parsed = parse(text);
             let Mod::Module(module) = parsed.syntax() else {
@@ -970,6 +1135,7 @@ mod tests {
                 bytes: b"",
                 tokens: &[],
                 events: Vec::new(),
+                excluded_fstring: None,
                 budget: &mut budget,
                 check: &mut check,
                 observe: &mut observe,
@@ -1415,13 +1581,236 @@ mod tests {
                 assert_eq!(actual.unwrap_err(), Error::Syntax { line }, "{text:?}");
             }
         }
-        for text in complex_parameter_cases() {
+        for (index, text) in complex_parameter_cases().into_iter().enumerate() {
             assert_eq!(
                 plan(&text).unwrap_err(),
-                Error::UnsupportedCategory(COMPLEX_PARAMETER_COMMENT),
+                if index < 6 {
+                    Error::Syntax { line: 1 }
+                } else {
+                    Error::UnsupportedCategory(COMPLEX_PARAMETER_COMMENT)
+                },
                 "{text:?}"
             );
             assert!(plan(&text.replace("# type:X", "# type:ignore")).is_ok());
+        }
+    }
+
+    fn conditional_comment_cases() -> Vec<(String, usize)> {
+        let mut cases = Vec::new();
+        for (expression, line) in [
+            ("A if B\n # type:X\n else C", 1),
+            ("A\n if B\n # type:X\n else C", 1),
+            (
+                "\n A\n if B\n # ordinary\n # type:ignore[unit]\n # type:X\n else C",
+                2,
+            ),
+            ("match if case\n # type:X\n else C", 1),
+        ] {
+            for slot in [
+                "a: EXPR",
+                "a=EXPR",
+                "*, a=EXPR",
+                "*args: EXPR",
+                "**kw: EXPR",
+                "a: T=EXPR",
+            ] {
+                for leader in ["def f(", "async def f("] {
+                    for newline in ["\n", "\r\n", "\r"] {
+                        cases.push((
+                            format!("{leader}{}):pass\n", slot.replace("EXPR", expression))
+                                .replace('\n', newline),
+                            line,
+                        ));
+                    }
+                }
+            }
+        }
+        cases.extend([
+            (
+                "# type:earlier\ndef f(a=\n A if B\n # type:X\n else C):pass\n".to_owned(),
+                1,
+            ),
+            (
+                "def f(a=A if B\n # type:X\n else C):pass\nx=f'{1 # type:Y\n}'\n".to_owned(),
+                1,
+            ),
+            (
+                "def f(a=A if B\n # type:X\n else C, b=f'{1 # type:Y\n}'):pass\n".to_owned(),
+                1,
+            ),
+        ]);
+        cases
+    }
+
+    #[test]
+    fn conditional_comments_use_concrete_atoms_and_trigger_order() {
+        let cases = conditional_comment_cases();
+        assert_eq!(cases.len(), 147);
+        for (text, line) in cases {
+            assert_eq!(plan(&text).unwrap_err(), Error::Syntax { line }, "{text:?}");
+        }
+        for text in [
+            "def f(a=(A) if B\n # type:X\n else C):pass\n",
+            "def f(a=A if (B)\n # type:X\n else C):pass\n",
+            "def f(a=(A if B\n # type:X\n else C)):pass\n",
+            "def f(a=A.B if C\n # type:X\n else D):pass\n",
+            "def f(a=A if B.C\n # type:X\n else D):pass\n",
+            "def f(a=A if B and C\n # type:X\n else D):pass\n",
+            "def f(a=A if B\n # type:X\n else C if D else E):pass\n",
+            "def f(a=A if B\n # type:X\n # type:Y\n else C):pass\n",
+            "def f(a=\u{e9} if B\n # type:X\n else C):pass\n",
+            "def f(a=A if \u{e9}\n # type:X\n else C):pass\n",
+            "def f(a=f'{A}' if B\n # type:X\n else C):pass\n",
+        ] {
+            assert_eq!(
+                plan(text).unwrap_err(),
+                Error::UnsupportedCategory(COMPLEX_PARAMETER_COMMENT),
+                "{text:?}"
+            );
+        }
+        for text in [
+            "x=f'{1 # type:Y\n}'\ndef f(a=A if B\n # type:X\n else C):pass\n",
+            "def f(a: f'{1 # type:Y\n}'=A if B\n # type:X\n else C):pass\n",
+            "def f(a=A if f'{1 # type:Y\n}'\n # type:X\n else C):pass\n",
+            "x=f'{1 # type:Y\n}'\ndef f(a=A # type:X\n + B):pass\n",
+            "x=f'{1 # type:Y\n}'\ndef f(a, # type:X\n):pass\n",
+            "x=f'{1 # type:Y\n}'\ndef f(): # type:X\n pass\n",
+            "x=f'{1 # type:Y\n}'\ndef f(a=lambda x\n # type:X\n : x):pass\n",
+            "def f(a=f'{1 # type:Y\n}' # type:X\n + B):pass\n",
+            "def f(a=f'{1 # type:Y\n}', # type:X\n):pass\n",
+            "def f()->f'{1 # type:Y\n}': # type:X\n pass\n",
+        ] {
+            assert_eq!(
+                plan(text).unwrap_err(),
+                Error::UnsupportedCategory("actual type comment in f-string replacement field"),
+                "{text:?}"
+            );
+        }
+        assert_eq!(
+            plan("# type:earlier\nx=f'{1 # type:Y\n}'\ndef f(a=A if B\n # type:X\n else C):pass\n")
+                .unwrap_err(),
+            Error::Syntax { line: 1 }
+        );
+    }
+
+    #[test]
+    fn backward_syntax_locations_do_not_reorder_comments_or_fstring_barriers() {
+        let text = "A\n# type:earlier\n# type:later\n";
+        let parsed = parse(text);
+        let tokens: &[Token] = parsed.tokens();
+        let comments: Vec<usize> = tokens
+            .iter()
+            .enumerate()
+            .filter_map(|(index, token)| (token.kind() == TokenKind::Comment).then_some(index))
+            .collect();
+        let earlier = tokens[comments[0]].start();
+        let later = tokens[comments[1]].start();
+        let mut budget = |_| Ok(());
+        let mut check = || false;
+        let mut observe = |_| panic!("no context resource failure expected");
+        let mut pass = Pass {
+            bytes: text.as_bytes(),
+            tokens,
+            events: comments
+                .into_iter()
+                .map(|token| Event {
+                    token,
+                    attached: false,
+                })
+                .collect(),
+            excluded_fstring: None,
+            budget: &mut budget,
+            check: &mut check,
+            observe: &mut observe,
+            limits: Limits::default(),
+            plan: CommentPlan {
+                overrides: Vec::new(),
+                working_charge: 0,
+                normalization_work: 0,
+                compatibility_nodes: 0,
+                max_depth: 0,
+                ignore_count: 0,
+            },
+        };
+        assert_eq!(
+            pass.syntax_at(later, TextSize::new(0)).unwrap(),
+            Error::Syntax { line: 2 }
+        );
+        pass.excluded_fstring = Some(earlier + TextSize::new(1));
+        assert_eq!(
+            pass.syntax_at(later, TextSize::new(0)).unwrap(),
+            Error::Syntax { line: 2 }
+        );
+        pass.attach(0);
+        assert_eq!(
+            pass.syntax_at(later, TextSize::new(0)).unwrap(),
+            Error::UnsupportedCategory("actual type comment in f-string replacement field")
+        );
+    }
+
+    #[test]
+    fn conditional_byte_comments_keep_payload_gate_and_opaque_ordinary_bytes() {
+        use ruff_python_parser::byte::{parse_module_checked, ByteParseLimits};
+
+        for (bytes, malformed_payload) in [
+            (
+                b"def f(a=A if B\n # ordinary \xff\n # type:X\n else C):pass\n".as_slice(),
+                false,
+            ),
+            (
+                b"def f(a=A if B\n # type:\xff\n else C):pass\n".as_slice(),
+                true,
+            ),
+            (
+                b"def f(a=A if B\n # type:ignore[\xff]\n else C):pass\n".as_slice(),
+                true,
+            ),
+        ] {
+            let mut cancel = || false;
+            let parsed = parse_module_checked(
+                bytes,
+                ParseOptions::from(Mode::Module)
+                    .with_target_version(PythonVersion::PY312)
+                    .with_ast_only(true),
+                ByteParseLimits::default(),
+                &mut cancel,
+            )
+            .unwrap();
+            let gate = check_byte_comment_payloads(bytes, parsed.tokens(), &mut || false);
+            if malformed_payload {
+                assert_eq!(
+                    gate,
+                    Err(Error::UnsupportedCategory(
+                        "malformed UTF-8 type-comment payload"
+                    ))
+                );
+                continue;
+            }
+            gate.unwrap();
+            parsed.with_module(|module, tokens| {
+                for error in [None, Some(Error::WorkingLimit), Some(Error::Cancelled)] {
+                    let mut observed = Vec::new();
+                    let mut charges = Vec::new();
+                    let actual = analyze_module_with_limits_observed(
+                        bytes,
+                        module,
+                        tokens,
+                        &mut |bytes| {
+                            charges.push(bytes);
+                            error.map_or(Ok(()), Err)
+                        },
+                        &mut || false,
+                        Limits::default(),
+                        &mut |resource| observed.push(resource),
+                    );
+                    assert_eq!(
+                        actual.unwrap_err(),
+                        error.unwrap_or(Error::Syntax { line: 1 })
+                    );
+                    assert_eq!(charges, [size_of::<Event>() + size_of::<Override>()]);
+                    assert!(observed.is_empty());
+                }
+            });
         }
     }
 
@@ -1745,6 +2134,7 @@ mod tests {
 
         #[derive(serde::Deserialize)]
         struct Observation {
+            exception: Option<String>,
             line: usize,
             ignores: usize,
             spans: Vec<[usize; 5]>,
@@ -1792,9 +2182,17 @@ mod tests {
             "x=f'''{(\n1 # type: A\n)}'''\n".to_owned(),
             "x=f'''{1:\n{2 # type: A\n}}'''\n".to_owned(),
         ]);
+        let original_cases = cases.len();
+        assert_eq!(original_cases, 787, "preserve every original input");
+        let promotions = supported_cases..supported_cases + 6;
+        assert_eq!(supported_cases + promotions.len(), 748);
+        assert_eq!(original_cases - supported_cases - promotions.len(), 39);
+        let synthetic = conditional_comment_cases();
+        assert_eq!(synthetic.len(), 147);
+        cases.extend(synthetic.into_iter().map(|(text, _)| text));
         // This script only parses independently synthetic strings. It neither
         // evaluates nor compiles/imports their contents. No comment payloads are
-        // returned: only acceptance, error lines, ignore counts and positions.
+        // returned: only acceptance, exception classes/lines, ignores and positions.
         let script = r#"
 import ast, json, sys, unicodedata
 assert sys.version_info[:3] == (3, 12, 11), sys.version
@@ -1806,7 +2204,7 @@ for source in json.load(sys.stdin):
     try:
         tree = ast.parse(source, type_comments=True)
     except SyntaxError as error:
-        result.append(dict(line=error.lineno, ignores=0, spans=[]))
+        result.append(dict(exception=type(error).__name__, line=error.lineno, ignores=0, spans=[]))
         continue
     rows = []
     for node in tree.body:
@@ -1820,7 +2218,7 @@ for source in json.load(sys.stdin):
             for arg in (args.vararg, args.kwarg):
                 if arg is not None:
                     rows.append(span(1, arg))
-    result.append(dict(line=0, ignores=len(tree.type_ignores), spans=sorted(rows)))
+    result.append(dict(exception=None, line=0, ignores=len(tree.type_ignores), spans=sorted(rows)))
 json.dump(result, sys.stdout)
 "#;
         let mut command = Command::new(python);
@@ -1843,12 +2241,23 @@ json.dump(result, sys.stdout)
         for (index, (text, expected)) in cases.iter().zip(observations).enumerate() {
             let parsed = parse(text);
             let actual = analyze(text, &parsed, &mut |_| Ok(()), &mut || false);
-            if index >= supported_cases {
+            let promoted = promotions.contains(&index) || index >= original_cases;
+            if promoted {
+                assert_eq!(
+                    expected.exception.as_deref(),
+                    Some("SyntaxError"),
+                    "case {index}: exception class"
+                );
+                assert!(expected.line > 0, "case {index}: Python must reject");
+            }
+            let retained_complex = (supported_cases + 6..complex_cases).contains(&index);
+            let retained_fstring = (complex_cases..original_cases).contains(&index);
+            if retained_complex || retained_fstring {
                 assert!(
                     expected.line > 0,
                     "case {index}: Python must reject this finite exclusion"
                 );
-                let category = if index < complex_cases {
+                let category = if retained_complex {
                     COMPLEX_PARAMETER_COMMENT
                 } else {
                     "actual type comment in f-string replacement field"
