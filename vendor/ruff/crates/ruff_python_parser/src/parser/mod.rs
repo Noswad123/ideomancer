@@ -86,7 +86,15 @@ impl<'src, 'check> Parser<'src, 'check> {
         limits: ByteParseLimits,
         check: &'check mut dyn FnMut() -> bool,
     ) -> PResult<Self> {
-        let tokens = TokenSource::from_bytes(source, options.mode, limits, check)?;
+        Self::new_bytes_observed(source, options, limits, check, None)
+    }
+
+    pub(crate) fn new_bytes_observed(
+        source: &'src [u8], options: ParseOptions, limits: ByteParseLimits,
+        check: &'check mut dyn FnMut() -> bool,
+        observe: Option<&'check dyn Fn(crate::lexer::byte::ResourceFailure)>,
+    ) -> PResult<Self> {
+        let tokens = TokenSource::from_bytes_observed(source, options.mode, limits, check, observe)?;
         Ok(Self::from_tokens(tokens, TextSize::new(0), options))
     }
 

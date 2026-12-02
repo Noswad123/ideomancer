@@ -1,6 +1,6 @@
 use ruff_text_size::{TextRange, TextSize};
 
-use super::byte::{ByteLexFailure, Control, SourceFault};
+use super::byte::{ByteLexFailure, Control, ResourceFailure, SourceFault};
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Previous {
@@ -17,20 +17,21 @@ pub(super) struct CursorState {
 }
 
 /// Byte position and bounded scalar decoding shared by both lexer facades.
-pub(super) struct Cursor<'src, 'check, Check: ?Sized = dyn FnMut() -> bool + 'check> {
+pub(super) struct Cursor<'src, 'check, Check: ?Sized = dyn FnMut() -> bool + 'check,
+    Observe = &'check dyn Fn(ResourceFailure)> {
     source: &'src [u8],
     state: CursorState,
-    pub(super) control: Control<'check, Check>,
+    pub(super) control: Control<'check, Check, Observe>,
 }
 
-impl<Check: ?Sized> std::fmt::Debug for Cursor<'_, '_, Check> {
+impl<Check: ?Sized, Observe> std::fmt::Debug for Cursor<'_, '_, Check, Observe> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Cursor").field("state", &self.state).finish_non_exhaustive()
     }
 }
 
-impl<'src, 'check, Check: FnMut() -> bool + ?Sized> Cursor<'src, 'check, Check> {
-    pub(super) fn new(source: &'src [u8], control: Control<'check, Check>) -> Self {
+impl<'src, 'check, Check: FnMut() -> bool + ?Sized, Observe: Fn(ResourceFailure)> Cursor<'src, 'check, Check, Observe> {
+    pub(super) fn new(source: &'src [u8], control: Control<'check, Check, Observe>) -> Self {
         Self {
             source,
             state: CursorState { offset: 0, token_start: 0, previous: Previous::Start },

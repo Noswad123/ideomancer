@@ -4,9 +4,9 @@ This Git-distributed subset is derived from Ruff tag `0.12.0`, commit
 `87f0feb21a1af67195bebf94d811770393f9f447`. It is not a registry publication,
 submodule, nested Git repository or independent Cargo workspace.
 
-The F3c10 closure contains 65 selected upstream Rust source files from five unpublished
+The schema-14 closure contains 65 selected upstream Rust source files from five unpublished
 crates, plus two original Ideomancer-authored sources, for 67 selected Rust sources
-in a 99-file vendor snapshot (98 inventory records plus `provenance.json`).
+in a 100-file vendor snapshot (99 inventory records plus `provenance.json`).
 Fixtures, snapshots, examples, benches, test resources and the standalone
 `ruff_python_parser/src/parser/tests.rs` are omitted. Mixed production/test files
 remain intact. Adapted manifests disable library tests, doctests, benchmarks and
@@ -16,7 +16,23 @@ not part of a build. No local crate needs a build script or external generated i
 
 ## Maintenance And Integrity
 
-### F3c10 Class-Field Construction
+### Resource-Origin Layer
+
+Schema 14 adds `patches/resource-origin-experiment.patch`, an exact six-source
+zero-context delta atop committed schema 13 at
+`72ba04fdb30f1bc451c332dd171811f9890fc193`. The checker independently pins each
+predecessor hash/size and reverses this layer before all thirteen frozen layers.
+The old patches, mappings, pristine map and authored `previous_sha256` identities
+remain unchanged, including historical WORKTREE inputs. No grammar, default quota,
+codec or construction-envelope change is intended. The byte-only borrowed observer
+records the first actual resource guard before legacy narrowing; a later existing
+cancellation poll can still determine the returned error. Checked source views
+retain the same control/observer after acceptance. Unknown origins stay Unclassified.
+Legacy uses concrete function-pointer callback storage to preserve Send/Sync.
+Integrity receipts do not establish runtime parity; compilation and tests remain
+the integrating agent's responsibility. Vendored library test targets remain disabled.
+
+### Historical F3c10 Class-Field Construction
 
 Schema 13 adds a thirteenth fixed forward layer after the twelve historical layers
 below: class-field construction accounting and closed function/class decorator

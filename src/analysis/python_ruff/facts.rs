@@ -932,7 +932,7 @@ fn extract_lane_context<'a, F: FnMut(Checkpoint) -> bool>(
     };
     if matches!(lane, FactLane::Bytes) {
         report.identity.policy = if native.is_some() {
-            "python-native-target-312-v1-private-controls-2"
+            "python-native-target-312-v1-private-controls-3"
         } else {
             "python-ruff-private-byte-facts-22"
         };
@@ -1535,6 +1535,15 @@ impl Driver<'_> {
     ) -> Result<()> {
         self.index(bytes, tokens)?;
         let plan = {
+            let native = self.native;
+            let limits = type_comments::Limits {
+                nodes: self
+                    .context_limits
+                    .map_or(self.limits.nodes, |limits| limits.0),
+                depth: self
+                    .context_limits
+                    .map_or(self.limits.depth, |limits| limits.1),
+            };
             let sink = &mut self.sink;
             let semantic_working = self.semantic_working;
             let check = std::cell::RefCell::new(&mut *self.check);
@@ -1554,21 +1563,76 @@ impl Driver<'_> {
                 })
             };
             let mut cancelled = || (check.borrow_mut())();
-            type_comments::analyze_module_with_limits(
-                bytes,
-                module,
-                tokens,
-                &mut budget,
-                &mut cancelled,
-                type_comments::Limits {
-                    nodes: self
-                        .context_limits
-                        .map_or(self.limits.nodes, |limits| limits.0),
-                    depth: self
-                        .context_limits
-                        .map_or(self.limits.depth, |limits| limits.1),
-                },
-            )
+            let mut observe = |resource| {
+                let Some((control, index)) = native else {
+                    return;
+                };
+                let cause = match resource {
+                    type_comments::ContextResource::Nodes {
+                        used,
+                        requested,
+                        limit,
+                    } => {
+                        control.record(NativeFailure::file_quota(
+                            index,
+                            NativePhase::Context,
+                            NativeCounter::ContextNodes,
+                            used,
+                            requested,
+                            limit,
+                        ));
+                        return;
+                    }
+                    type_comments::ContextResource::Depth {
+                        used,
+                        requested,
+                        limit,
+                    } => {
+                        control.record(NativeFailure::file_quota(
+                            index,
+                            NativePhase::Context,
+                            NativeCounter::ContextDepth,
+                            used,
+                            requested,
+                            limit,
+                        ));
+                        return;
+                    }
+                    type_comments::ContextResource::Allocation => NativeCause::Allocation {
+                        site: AllocationSite::ContextStorage,
+                    },
+                    type_comments::ContextResource::ArithmeticOverflow => {
+                        NativeCause::InternalInvariant {
+                            site: InvariantSite::AccountingOverflow,
+                        }
+                    }
+                };
+                control.record(NativeFailure::invocation(
+                    cause,
+                    NativePhase::Context,
+                    Some(index),
+                ));
+            };
+            if native.is_some() {
+                type_comments::analyze_module_with_limits_observed(
+                    bytes,
+                    module,
+                    tokens,
+                    &mut budget,
+                    &mut cancelled,
+                    limits,
+                    &mut observe,
+                )
+            } else {
+                type_comments::analyze_module_with_limits(
+                    bytes,
+                    module,
+                    tokens,
+                    &mut budget,
+                    &mut cancelled,
+                    limits,
+                )
+            }
         }
         .map_err(|error| {
             if let Some((control, index)) = self.native {
@@ -1580,7 +1644,9 @@ impl Driver<'_> {
                                 && matches!(
                                     failure.cause,
                                     NativeCause::Quota {
-                                        counter: NativeCounter::SemanticWorking,
+                                        counter: NativeCounter::SemanticWorking
+                                            | NativeCounter::ContextNodes
+                                            | NativeCounter::ContextDepth,
                                         ..
                                     }
                                 )

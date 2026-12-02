@@ -14,6 +14,7 @@ pub(in crate::analysis) enum NativePhase {
     Preparation,
     LexParse,
     SourceView,
+    ParserFinish,
     Compatibility,
     Context,
     Semantic,
@@ -76,6 +77,18 @@ pub(in crate::analysis) enum NativeCounter {
     PreparedFileBytes,
     PreparedTotalBytes,
     CompatibilityBytes,
+    LexerInputBytes,
+    LexerWork,
+    LexerTokens,
+    LexerDepth,
+    LexerCheckpoints,
+    LexerDiagnostics,
+    LexerBytes,
+    ParserWork,
+    ParserDepth,
+    ConstructionDepth,
+    ParserDiagnostics,
+    ParserBytes,
     ContextNodes,
     ContextDepth,
     SemanticNodes,
@@ -96,6 +109,11 @@ pub(in crate::analysis) enum AllocationSite {
     Outcomes,
     PreparedSource,
     SpellingTable,
+    LexerStorage,
+    ParserStorage,
+    SourceView,
+    ParserFinish,
+    ContextStorage,
     SinkStorage,
     FinalizeScratch,
     IdentitySerialize,
@@ -111,6 +129,7 @@ pub(in crate::analysis) enum InvariantSite {
     ProjectionState,
     SinkState,
     ParserIdentity,
+    ParserRepresentation,
     Serialization,
 }
 
@@ -119,6 +138,7 @@ pub(in crate::analysis) enum BoundOrigin {
     Preparation,
     LexParse,
     SourceView,
+    ParserFinish,
     Compatibility,
     Context,
     Semantic,
@@ -238,6 +258,18 @@ impl NativeFailure {
                 NativeCause::Quota {
                     counter: NativeCounter::PreparedFileBytes
                         | NativeCounter::CompatibilityBytes
+                        | NativeCounter::LexerInputBytes
+                        | NativeCounter::LexerWork
+                        | NativeCounter::LexerTokens
+                        | NativeCounter::LexerDepth
+                        | NativeCounter::LexerCheckpoints
+                        | NativeCounter::LexerDiagnostics
+                        | NativeCounter::LexerBytes
+                        | NativeCounter::ParserWork
+                        | NativeCounter::ParserDepth
+                        | NativeCounter::ConstructionDepth
+                        | NativeCounter::ParserDiagnostics
+                        | NativeCounter::ParserBytes
                         | NativeCounter::ContextNodes
                         | NativeCounter::ContextDepth
                         | NativeCounter::SemanticNodes
@@ -505,6 +537,18 @@ mod control_tests {
             (NativeCounter::PreparedFileBytes, true),
             (NativeCounter::PreparedTotalBytes, false),
             (NativeCounter::CompatibilityBytes, true),
+            (NativeCounter::LexerInputBytes, true),
+            (NativeCounter::LexerWork, true),
+            (NativeCounter::LexerTokens, true),
+            (NativeCounter::LexerDepth, true),
+            (NativeCounter::LexerCheckpoints, true),
+            (NativeCounter::LexerDiagnostics, true),
+            (NativeCounter::LexerBytes, true),
+            (NativeCounter::ParserWork, true),
+            (NativeCounter::ParserDepth, true),
+            (NativeCounter::ConstructionDepth, true),
+            (NativeCounter::ParserDiagnostics, true),
+            (NativeCounter::ParserBytes, true),
             (NativeCounter::ContextNodes, true),
             (NativeCounter::ContextDepth, true),
             (NativeCounter::SemanticNodes, true),

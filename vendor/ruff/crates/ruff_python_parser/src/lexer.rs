@@ -40,9 +40,11 @@ const BOM: char = '\u{feff}';
 /// A lexer for Python source code.
 #[derive(Debug)]
 pub struct Lexer<'src> {
-    // A concrete, unused callback type preserves the legacy Send/Sync auto-traits.
-    core: CoreLexer<'src, 'static, fn() -> bool>,
+    // Concrete, unused callbacks preserve the legacy Send/Sync auto-traits.
+    core: CoreLexer<'src, 'static, fn() -> bool, fn(byte::ResourceFailure)>,
 }
+
+static_assertions::assert_impl_all!(Lexer<'static>: Send, Sync);
 
 impl<'src> Lexer<'src> {
     pub(crate) fn new(source: &'src str, mode: Mode, start_offset: TextSize) -> Self {
@@ -71,12 +73,13 @@ fn legacy_result<T>(result: Result<T, ByteLexFailure>) -> T {
 }
 
 #[derive(Debug)]
-struct CoreLexer<'src, 'check, Check: ?Sized = dyn FnMut() -> bool + 'check> {
+struct CoreLexer<'src, 'check, Check: ?Sized = dyn FnMut() -> bool + 'check,
+    Observe = &'check dyn Fn(byte::ResourceFailure)> {
     /// Source code to be lexed.
     source: &'src [u8],
 
     /// A pointer to the current character of the source code which is being lexed.
-    cursor: Cursor<'src, 'check, Check>,
+    cursor: Cursor<'src, 'check, Check, Observe>,
 
     /// The kind of the current token.
     current_kind: TokenKind,
@@ -111,13 +114,13 @@ struct CoreLexer<'src, 'check, Check: ?Sized = dyn FnMut() -> bool + 'check> {
     errors: Vec<LexicalError>,
 }
 
-impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Check> {
+impl<'src, 'check, Check: FnMut() -> bool + ?Sized, Observe: Fn(byte::ResourceFailure)> CoreLexer<'src, 'check, Check, Observe> {
     /// Create a new lexer for the given input source which starts at the given offset.
     ///
     /// If the start offset is greater than 0, the cursor is moved ahead that many bytes.
     /// This means that the input source should be the complete source code and not the
     /// sliced version.
-    fn new(source: &'src [u8], mode: Mode, start_offset: TextSize, control: Control<'check, Check>) -> Result<Self, ByteLexFailure> {
+    fn new(source: &'src [u8], mode: Mode, start_offset: TextSize, control: Control<'check, Check, Observe>) -> Result<Self, ByteLexFailure> {
         assert!(
             u32::try_from(source.len()).is_ok(),
             "Lexer only supports files with a size up to 4GB"
@@ -183,11 +186,12 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
     /// Helper function to push the given error, updating the current range with the error location
     /// and return the [`TokenKind::Unknown`] token.
     fn push_error(&mut self, error: LexicalError) -> Result<TokenKind, ByteLexFailure> {
-        if self.cursor.control.limits.is_some_and(|limit| self.errors.len() >= limit.diagnostics) {
-            return self.cursor.control.fail(ByteLexFailure::ResourceLimit);
+        if let Some(limit) = self.cursor.control.limits.filter(|limit| self.errors.len() >= limit.diagnostics) {
+            return self.cursor.control.resource(byte::ResourceCause::Quota {
+                counter: byte::ResourceCounter::LexerDiagnostics, used: self.errors.len(), requested: 1, limit: limit.diagnostics });
         }
         self.cursor.control.allocate(256)?;
-        if self.errors.try_reserve(1).is_err() { return self.cursor.control.fail(ByteLexFailure::ResourceLimit); }
+        if self.errors.try_reserve(1).is_err() { return self.cursor.control.resource(byte::ResourceCause::Allocation); }
         self.current_range = error.location();
         self.errors.push(error);
         Ok(TokenKind::Unknown)
@@ -199,7 +203,8 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
         // Reserve a small envelope before any diagnostic payload is constructed.
         self.cursor.control.allocate(256)?;
         if let Some(limit) = self.cursor.control.limits {
-            if self.cursor.control.stats.tokens >= limit.tokens { return self.cursor.control.fail(ByteLexFailure::ResourceLimit) }
+            if self.cursor.control.stats.tokens >= limit.tokens { return self.cursor.control.resource(byte::ResourceCause::Quota {
+                counter: byte::ResourceCounter::LexerTokens, used: self.cursor.control.stats.tokens, requested: 1, limit: limit.tokens }) }
             self.cursor.control.stats.tokens += 1;
         }
         self.cursor.start_token();
@@ -369,7 +374,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
             Ok(Ordering::Less) => {
                 self.cursor.control.depth(self.indentations.len() + 1)?;
                 self.cursor.control.allocate(32)?;
-                if self.indentations.try_reserve().is_err() { return self.cursor.control.fail(ByteLexFailure::ResourceLimit) }
+                if self.indentations.try_reserve().is_err() { return self.cursor.control.resource(byte::ResourceCause::Allocation) }
                 self.indentations.indent(indentation);
                 Ok(Some(TokenKind::Indent))
             }
@@ -716,7 +721,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
             let mut normalized = String::new();
             for c in text.nfkc() {
                 self.cursor.control.work(1)?;
-                normalized.try_reserve(c.len_utf8()).map_err(|_| ByteLexFailure::ResourceLimit)?;
+                normalized.try_reserve(c.len_utf8()).map_err(|_| self.cursor.control.resource_error(byte::ResourceCause::Allocation))?;
                 normalized.push(c);
             }
             self.current_value = TokenValue::Name(Name::from(normalized));
@@ -838,7 +843,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
 
         self.cursor.control.depth(self.interpolated_strings.len() + 1)?;
         self.cursor.control.allocate(64)?;
-        if self.interpolated_strings.try_reserve().is_err() { return self.cursor.control.fail(ByteLexFailure::ResourceLimit) }
+        if self.interpolated_strings.try_reserve().is_err() { return self.cursor.control.resource(byte::ResourceCause::Allocation) }
         self.interpolated_strings.push(ftcontext);
 
         Ok(Some(kind.start_token()))
@@ -1143,13 +1148,13 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
         let mut number = LexedText::new(self.token_start(), self.source);
         if first_digit_or_dot != '.' {
             self.cursor.control.allocate(64)?;
-            number.push(first_digit_or_dot)?;
+            number.push(first_digit_or_dot).map_err(|error| self.allocation_error(error))?;
             self.radix_run(&mut number, Radix::Decimal)?;
         }
 
         let is_float = if first_digit_or_dot == '.' || self.cursor.eat_char('.')? {
             self.cursor.control.allocate(64)?;
-            number.push('.')?;
+            number.push('.').map_err(|error| self.allocation_error(error))?;
 
             if self.cursor.eat_char('_')? {
                 return self.push_error(LexicalError::new(
@@ -1169,10 +1174,10 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
             [b'e' | b'E', b'0'..=b'9', ..] | [b'e' | b'E', b'-' | b'+', b'0'..=b'9', ..] => {
                 // 'e' | 'E'
                 self.cursor.control.allocate(128)?;
-                number.push(self.cursor.bump()?.unwrap())?;
+                number.push(self.cursor.bump()?.unwrap()).map_err(|error| self.allocation_error(error))?;
 
                 if let Some(sign) = self.cursor.eat_if(|c| matches!(c, '+' | '-'))? {
-                    number.push(sign)?;
+                    number.push(sign).map_err(|error| self.allocation_error(error))?;
                 }
 
                 self.radix_run(&mut number, Radix::Decimal)?;
@@ -1247,7 +1252,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
         loop {
             if let Some(c) = self.cursor.eat_if(|c| radix.is_digit(c))? {
                 self.cursor.control.allocate(64)?;
-                number.push(c)?;
+                number.push(c).map_err(|error| self.allocation_error(error))?;
             }
             // Number that contains `_` separators. Remove them from the parsed text.
             else if self.cursor.first()? == Some('_') && self.cursor.second()?.is_some_and(|c| radix.is_digit(c)) {
@@ -1257,7 +1262,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
                     self.cursor.control.allocate_scaled(number.len(), 2, 0)?;
                     self.cursor.control.work(number.len())?;
                 }
-                number.skip_char()?;
+                number.skip_char().map_err(|error| self.allocation_error(error))?;
             } else {
                 break;
             }
@@ -1281,7 +1286,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
 
         loop {
             self.cursor.control.allocate(256)?;
-            value.try_reserve(4).map_err(|_| ByteLexFailure::ResourceLimit)?;
+            value.try_reserve(4).map_err(|_| self.cursor.control.resource_error(byte::ResourceCause::Allocation))?;
             match self.cursor.first()? {
                 Some('\\') => {
                     // Only skip the line continuation if it is followed by a newline
@@ -1344,7 +1349,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
                         || !matches!(self.cursor.first()?, Some('\n' | '\r' | '\0') | None)
                     {
                         // Not a help end escape command, so continue with the lexing.
-                        value.try_reserve(question_count as usize).map_err(|_| ByteLexFailure::ResourceLimit)?;
+                        value.try_reserve(question_count as usize).map_err(|_| self.cursor.control.resource_error(byte::ResourceCause::Allocation))?;
                         for _ in 0..question_count {
                             value.push('?');
                         }
@@ -1362,7 +1367,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
                         self.cursor.control.work(value.len())?;
                         let text = value.trim_start_matches([' ', '?']);
                         let mut trimmed = String::new();
-                        trimmed.try_reserve(text.len()).map_err(|_| ByteLexFailure::ResourceLimit)?;
+                        trimmed.try_reserve(text.len()).map_err(|_| self.cursor.control.resource_error(byte::ResourceCause::Allocation))?;
                         trimmed.push_str(text);
                         value = trimmed;
                     } else if escape_kind.is_magic() {
@@ -1370,7 +1375,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
                         // over the `%` so `%foo?` is recognized as `IpyEscapeKind::Help`
                         // and `value` is `%foo` instead of `foo`. So, we need to
                         // insert the magic escape token at the start.
-                        value.try_reserve(escape_kind.as_str().len()).map_err(|_| ByteLexFailure::ResourceLimit)?;
+                        value.try_reserve(escape_kind.as_str().len()).map_err(|_| self.cursor.control.resource_error(byte::ResourceCause::Allocation))?;
                         self.cursor.control.work(value.len())?;
                         value.insert_str(0, escape_kind.as_str());
                     }
@@ -1558,7 +1563,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
     fn owned_text(&mut self, range: TextRange) -> Result<Box<str>, ByteLexFailure> {
         let text = self.source_text(range)?;
         let mut owned = String::new();
-        owned.try_reserve(text.len()).map_err(|_| ByteLexFailure::ResourceLimit)?;
+        owned.try_reserve(text.len()).map_err(|_| self.cursor.control.resource_error(byte::ResourceCause::Allocation))?;
         owned.push_str(text);
         Ok(owned.into_boxed_str())
     }
@@ -1575,7 +1580,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
     fn append_normalized(&mut self, output: &mut String, range: TextRange) -> Result<(), ByteLexFailure> {
         self.cursor.control.allocate_scaled(range.len().to_usize(), 4, 0)?;
         let text = self.source_text(range)?;
-        output.try_reserve(text.len()).map_err(|_| ByteLexFailure::ResourceLimit)?;
+        output.try_reserve(text.len()).map_err(|_| self.cursor.control.resource_error(byte::ResourceCause::Allocation))?;
         output.push_str(text);
         Ok(())
     }
@@ -1607,10 +1612,15 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized> CoreLexer<'src, 'check, Chec
         let bytes = self.current_range.len().to_usize().checked_mul(64)
             .and_then(|n| n.checked_add(self.indentations.len().checked_mul(32)?))
             .and_then(|n| n.checked_add(self.interpolated_strings.len().checked_mul(64)?))
-            .and_then(|n| n.checked_add(512)).ok_or(ByteLexFailure::ResourceLimit)?;
+            .and_then(|n| n.checked_add(512)).ok_or_else(|| self.cursor.control.resource_error(byte::ResourceCause::ArithmeticOverflow))?;
         self.cursor.control.allocate(bytes)?;
         self.cursor.control.work(bytes)?;
         Ok(())
+    }
+
+    fn allocation_error(&mut self, error: ByteLexFailure) -> ByteLexFailure {
+        if matches!(error, ByteLexFailure::ResourceLimit) { self.cursor.control.record(byte::ResourceCause::Allocation); }
+        error
     }
 
     /// Retrieves the current offset of the cursor within the source code.

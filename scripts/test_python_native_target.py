@@ -270,12 +270,12 @@ class NativeTargetTests(unittest.TestCase):
 
     def test_semantic_adapter_progress_cannot_rewrite_accounting_or_audit(self):
         for before, after in (
-            ("semantic ownership separate from the shared sink",
-             "semantic ownership charged to the shared sink"),
-            ("lifetime releases and regions restore live budget, not a cumulative quota",
-             "lifetime releases and regions never restore a cumulative quota"),
-            ("full counter/debit/poll audit still not enumerated",
-             "full counter/debit/poll audit complete"),
+            ("Semantic working is independently live-reserved.",
+             "Semantic working is cumulatively charged to the shared sink."),
+            ("Actual file-local quota debits preserve module baselines and may continue siblings",
+             "Actual file-local quota debits discard sibling results"),
+            ("Full guard/allocation/poll/construction coverage is not enumerated",
+             "Full guard/allocation/poll/construction coverage is complete"),
         ):
             self.obligations = copy.deepcopy(self.original_obligations)
             row = next(row for row in self.obligations["obligations"]

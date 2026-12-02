@@ -17,15 +17,25 @@ supports local syntax-only discovery and saved views; Rust remains future work.
 
 ## Overview
 
-**Current: [independent Native v1 semantic-working budget](#native-v1-independent-semantic-working-budget),
-implemented within the explicitly approved finite private target.** Private policy
-is `python-native-target-312-v1-private-controls-2`; legacy byte-facts-22 / text
-facts-7 / frontend-5 / production static-8 and selected Python >=3.12 are unchanged.
-Only the bounded semantic-working adapter gap is implemented, not the full resource
-audit. G4 remains six OPEN / resources IN_PROGRESS / initialization CLOSED
-(`openObligations=7`), with target ADOPTED/PRIVATE, implementation Pending / G4 OPEN
-and `nativeTargetPending` unchanged. Initialization COMPLETE/STOPS; generic witness
-NO-GO. Main reports **bounded semantic-working IMPLEMENTATION + DELIVERY PASS**: Ruff ordinary
+**Current: private Native v1 controls-3 resource origins, vendor schema 14.**
+Observed lexer/parser/source-view and context origins survive legacy error lowering;
+actual file-local quotas preserve module baselines and may continue siblings.
+Invocation capacities, allocation/invariant failures and cancellation stay terminal;
+semantic working remains independently live-reserved, unclassified bounds terminal.
+See [Native Python Resource Gaps](python-native-resource-audit.md) for remaining work.
+G4 OPEN; resources IN_PROGRESS / NOT_ENUMERATED.
+Legacy production is unchanged; initialization COMPLETE/STOPS, generic witness NO-GO.
+
+Controls-3 validation: 1,249 library tests, 26 API tests and all 204 explicit
+reference gates pass. Python covers 532 unique tests across discovery/isolation
+lanes; formatting, Clippy, source inventory and vendor checks pass. Initial lexer
+auto-trait regression, depth-zero fixture assumptions and a stale ledger-text test
+were corrected. Fresh offline consumer validation passes. Guarded cleanup removed
+about 1.49 GiB of disposable cache; `target/` is absent, with no Cargo afterward.
+These are uncommitted controls-3 results, not full G4 acceptance.
+
+**Historical semantic-working validation follows, not controls-3 validation.**
+Main reports **bounded semantic-working IMPLEMENTATION + DELIVERY PASS**: Ruff ordinary
 **639 PASS / 36 ignored**, 26 API, all 204 explicit gates, 526 unique Python tests
 across discovery/isolation lanes, final fmt/Clippy/source/vendor/target checks PASS.
 This is not a full-project library run or inherited historical validation.

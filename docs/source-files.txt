@@ -24,6 +24,7 @@ docs/python-analysis.md
 docs/python-byte-lexer-baseline.json
 docs/python-g4-admission-boundaries.md
 docs/python-native-g4-obligations.json
+docs/python-native-resource-audit.md
 docs/python-native-target-312-v1.json
 docs/python-native-replacement-feasibility.md
 docs/python-visitor-contract.json
@@ -300,6 +301,7 @@ vendor/ruff/patches/dictionary-item-construction-experiment.patch
 vendor/ruff/patches/function-field-construction-experiment.patch
 vendor/ruff/patches/plain-name-first-call-construction-experiment.patch
 vendor/ruff/patches/class-field-construction-experiment.patch
+vendor/ruff/patches/resource-origin-experiment.patch
 vendor/ruff/patches/byte-lexer-experiment.patch
 vendor/ruff/patches/byte-parser-experiment.patch
 vendor/ruff/provenance.json

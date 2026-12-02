@@ -14,6 +14,26 @@ use crate::token::TokenKind;
 use super::{CoreLexer, LexerCheckpoint};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResourceStage { Lexer, Parser, SourceView, Finish }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResourceCounter {
+    InputBytes, LexerWork, LexerTokens, LexerDepth, LexerCheckpoints,
+    LexerDiagnostics, LexerBytes, ParserWork, ParserDepth, ConstructionDepth,
+    ParserDiagnostics, ParserBytes,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResourceCause {
+    Quota { counter: ResourceCounter, used: usize, requested: usize, limit: usize },
+    Allocation, ArithmeticOverflow, RepresentationLimit, IdentityExhausted,
+    Invariant, Unclassified,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResourceFailure { pub stage: ResourceStage, pub cause: ResourceCause }
+
 /// Owned observation view. Conversion moves values without copying payloads.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ByteTokenValue {
@@ -85,21 +105,45 @@ pub struct ByteLexerStats {
     pub checkpoints: usize,
 }
 
-pub(super) struct Control<'check, Check: ?Sized = dyn FnMut() -> bool + 'check> {
+pub(super) struct Control<'check, Check: ?Sized = dyn FnMut() -> bool + 'check,
+    Observe = &'check dyn Fn(ResourceFailure)> {
     pub(super) limits: Option<ByteLexerLimits>,
     check: Option<&'check mut Check>,
     pub(super) stats: ByteLexerStats,
     pub(super) terminal: Option<ByteLexFailure>,
+    observe: Option<Observe>,
+    first_resource: Option<ResourceFailure>,
+    stage: ResourceStage,
 }
 
-impl<'check, Check: FnMut() -> bool + ?Sized> Control<'check, Check> {
+impl<'check, Check: FnMut() -> bool + ?Sized, Observe: Fn(ResourceFailure)> Control<'check, Check, Observe> {
     pub(super) fn unlimited() -> Self {
-        Self { limits: None, check: None, stats: ByteLexerStats::default(), terminal: None }
+        Self { limits: None, check: None, stats: ByteLexerStats::default(), terminal: None,
+            observe: None, first_resource: None, stage: ResourceStage::Lexer }
     }
 
     pub(super) fn fail<T>(&mut self, error: ByteLexFailure) -> Result<T, ByteLexFailure> {
+        if matches!(error, ByteLexFailure::ResourceLimit) { self.record(ResourceCause::Unclassified); }
         self.terminal = Some(error.clone());
         Err(error)
+    }
+
+    pub(super) fn record(&mut self, cause: ResourceCause) {
+        if self.first_resource.is_none() && self.terminal.is_none() {
+            let failure = ResourceFailure { stage: self.stage, cause };
+            self.first_resource = Some(failure);
+            if let Some(observe) = &self.observe { observe(failure); }
+        }
+    }
+
+    pub(super) fn resource_error(&mut self, cause: ResourceCause) -> ByteLexFailure {
+        self.record(cause);
+        ByteLexFailure::ResourceLimit
+    }
+
+    pub(super) fn resource<T>(&mut self, cause: ResourceCause) -> Result<T, ByteLexFailure> {
+        self.record(cause);
+        self.fail(ByteLexFailure::ResourceLimit)
     }
 
     pub(super) fn poll(&mut self) -> Result<(), ByteLexFailure> {
@@ -113,8 +157,9 @@ impl<'check, Check: FnMut() -> bool + ?Sized> Control<'check, Check> {
     pub(super) fn work(&mut self, count: usize) -> Result<(), ByteLexFailure> {
         if self.limits.is_none() { return Ok(()) }
         self.poll()?;
-        let Some(next) = self.stats.work.checked_add(count) else { return self.fail(ByteLexFailure::ResourceLimit) };
-        if next > self.limits.unwrap().work { return self.fail(ByteLexFailure::ResourceLimit) }
+        let Some(next) = self.stats.work.checked_add(count) else { return self.resource(ResourceCause::ArithmeticOverflow) };
+        if next > self.limits.unwrap().work { return self.resource(ResourceCause::Quota {
+            counter: ResourceCounter::LexerWork, used: self.stats.work, requested: count, limit: self.limits.unwrap().work }) }
         self.stats.work = next;
         Ok(())
     }
@@ -158,8 +203,9 @@ impl<'check, Check: FnMut() -> bool + ?Sized> Control<'check, Check> {
     pub(super) fn allocate(&mut self, count: usize) -> Result<(), ByteLexFailure> {
         if self.limits.is_none() { return Ok(()) }
         self.poll()?;
-        let Some(next) = self.stats.allocated.checked_add(count) else { return self.fail(ByteLexFailure::ResourceLimit) };
-        if next > self.limits.unwrap().working { return self.fail(ByteLexFailure::ResourceLimit) }
+        let Some(next) = self.stats.allocated.checked_add(count) else { return self.resource(ResourceCause::ArithmeticOverflow) };
+        if next > self.limits.unwrap().working { return self.resource(ResourceCause::Quota {
+            counter: ResourceCounter::LexerBytes, used: self.stats.allocated, requested: count, limit: self.limits.unwrap().working }) }
         self.stats.allocated = next;
         Ok(())
     }
@@ -167,14 +213,15 @@ impl<'check, Check: FnMut() -> bool + ?Sized> Control<'check, Check> {
     pub(super) fn allocate_scaled(&mut self, len: usize, factor: usize, extra: usize) -> Result<(), ByteLexFailure> {
         if self.limits.is_none() { return Ok(()) }
         let Some(count) = len.checked_mul(factor).and_then(|n| n.checked_add(extra)) else {
-            return self.fail(ByteLexFailure::ResourceLimit);
+            return self.resource(ResourceCause::ArithmeticOverflow);
         };
         self.allocate(count)
     }
 
     pub(super) fn depth(&mut self, depth: usize) -> Result<(), ByteLexFailure> {
-        if self.limits.is_some_and(|limit| depth > limit.depth) {
-            return self.fail(ByteLexFailure::ResourceLimit);
+        if let Some(limit) = self.limits.filter(|limit| depth > limit.depth) {
+            return self.resource(ResourceCause::Quota { counter: ResourceCounter::LexerDepth,
+                used: depth.saturating_sub(1), requested: 1, limit: limit.depth });
         }
         Ok(())
     }
@@ -207,6 +254,10 @@ pub(crate) struct SourceControl<'src, 'check> {
 }
 
 impl<'src> SourceControl<'src, '_> {
+    #[cfg(test)]
+    pub(crate) fn control_limit_for_test(&mut self, work: usize) {
+        self.control.limits.as_mut().unwrap().work = work;
+    }
     pub(crate) fn original_bytes(&self) -> &'src [u8] { self.source }
 
     pub(crate) fn check_terminal(&self) -> Result<(), ByteViewError> {
@@ -225,7 +276,11 @@ impl<'src> SourceControl<'src, '_> {
     pub(crate) fn source_text(&mut self, range: TextRange) -> Result<&'src str, ByteViewError> {
         self.control.poll().map_err(view_error)?;
         let bytes = self.source_bytes(range)?;
-        self.control.source_text(bytes, range.start()).map_err(view_error)
+        let stage = self.control.stage;
+        self.control.stage = ResourceStage::SourceView;
+        let result = self.control.source_text(bytes, range.start()).map_err(view_error);
+        self.control.stage = stage;
+        result
     }
 
     pub(crate) fn work(&mut self, count: usize) -> Result<(), ByteLexFailure> {
@@ -239,6 +294,14 @@ impl<'src> SourceControl<'src, '_> {
     pub(crate) fn resource_limit<T>(&mut self) -> Result<T, ByteLexFailure> {
         self.control.poll()?;
         self.control.fail(ByteLexFailure::ResourceLimit)
+    }
+
+    pub(crate) fn record(&mut self, cause: ResourceCause) { self.control.record(cause); }
+
+    pub(crate) fn budget_resource_limit<T>(&mut self, budget: &crate::byte::ParserBudget) -> Result<T, ByteLexFailure> {
+        let cause = budget.resource_cause();
+        if cause != ResourceCause::Unclassified { self.record(cause); }
+        self.resource_limit()
     }
 
     pub(crate) fn stats(&self) -> ByteLexerStats { self.control.stats }
@@ -268,14 +331,25 @@ impl std::fmt::Debug for ByteLexerCheckpoint<'_> {
 impl<'src, 'check> ByteLexer<'src, 'check> {
     pub fn new(source: &'src [u8], mode: Mode, limits: ByteLexerLimits,
         check: &'check mut dyn FnMut() -> bool) -> Result<Self, ByteLexFailure> {
-        if source.len() > limits.input_bytes || source.len() > (u32::MAX / 2) as usize {
-            return Err(ByteLexFailure::ResourceLimit);
+        Self::new_observed(source, mode, limits, check, None)
+    }
+
+    pub(crate) fn new_observed(source: &'src [u8], mode: Mode, limits: ByteLexerLimits,
+        check: &'check mut dyn FnMut() -> bool,
+        observe: Option<&'check dyn Fn(ResourceFailure)>) -> Result<Self, ByteLexFailure> {
+        let mut control = Control { limits: Some(limits), check: Some(check),
+            stats: ByteLexerStats::default(), terminal: None, observe,
+            first_resource: None, stage: ResourceStage::Lexer };
+        if source.len() > limits.input_bytes {
+            return control.resource(ResourceCause::Quota { counter: ResourceCounter::InputBytes,
+                used: 0, requested: source.len(), limit: limits.input_bytes });
+        }
+        if source.len() > (u32::MAX / 2) as usize {
+            return control.resource(ResourceCause::RepresentationLimit);
         }
         static NEXT_OWNER: AtomicU64 = AtomicU64::new(1);
         let owner = NEXT_OWNER.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
-            .map_err(|_| ByteLexFailure::ResourceLimit)?;
-        let mut control = Control { limits: Some(limits), check: Some(check),
-            stats: ByteLexerStats::default(), terminal: None };
+            .map_err(|_| control.resource_error(ResourceCause::IdentityExhausted))?;
         control.poll()?;
         control.depth(usize::from(mode == Mode::ParenthesizedExpression))?;
         let core = CoreLexer::new(source, mode, TextSize::new(0), control)?;
@@ -301,6 +375,7 @@ impl<'src, 'check> ByteLexer<'src, 'check> {
             Ok(kind) => { self.initialized = true; Ok(kind) }
             Err(error) => {
                 if matches!(error, ByteLexFailure::Source(_)) { self.source_fault = Some(error.clone()); }
+                if matches!(error, ByteLexFailure::ResourceLimit) { self.core.cursor.control.record(ResourceCause::Unclassified); }
                 if matches!(error, ByteLexFailure::ResourceLimit | ByteLexFailure::Cancelled) {
                     self.core.cursor.control.terminal = Some(error.clone());
                 }
@@ -331,24 +406,51 @@ impl<'src, 'check> ByteLexer<'src, 'check> {
 
     pub(crate) fn parser_work(&mut self, count: usize) -> Result<(), ByteLexFailure> {
         self.ready()?;
-        self.core.cursor.control.work(count)
+        let control = &mut self.core.cursor.control;
+        control.stage = ResourceStage::Parser;
+        let result = control.work(count);
+        control.stage = ResourceStage::Lexer;
+        result
     }
 
     pub(crate) fn parser_allocate(&mut self, count: usize) -> Result<(), ByteLexFailure> {
         self.ready()?;
-        self.core.cursor.control.allocate(count)
+        let control = &mut self.core.cursor.control;
+        control.stage = ResourceStage::Parser;
+        let result = control.allocate(count);
+        control.stage = ResourceStage::Lexer;
+        result
     }
 
     pub(crate) fn parser_resource_limit<T>(&mut self) -> Result<T, ByteLexFailure> {
         self.ready()?;
         self.core.cursor.control.poll()?;
+        self.parser_record(ResourceCause::Unclassified);
         self.core.cursor.control.fail(ByteLexFailure::ResourceLimit)
+    }
+
+    pub(crate) fn parser_record(&mut self, cause: ResourceCause) {
+        let control = &mut self.core.cursor.control;
+        let stage = control.stage;
+        control.stage = ResourceStage::Parser;
+        control.record(cause);
+        control.stage = stage;
+    }
+
+    pub(crate) fn budget_resource_limit<T>(&mut self, budget: &crate::byte::ParserBudget) -> Result<T, ByteLexFailure> {
+        let cause = budget.resource_cause();
+        if cause != ResourceCause::Unclassified { self.parser_record(cause); }
+        self.parser_resource_limit()
     }
 
     pub(crate) fn rewind_for_parser(&mut self, checkpoint: ByteLexerCheckpoint<'src>) -> Result<(), ByteLexFailure> {
         // Unlike ordinary parser work, restoration is allowed after a source
         // fault. It still charges and polls the original monotonic control.
-        self.core.cursor.control.work(1)?;
+        let control = &mut self.core.cursor.control;
+        control.stage = ResourceStage::Parser;
+        let result = control.work(1);
+        control.stage = ResourceStage::Lexer;
+        result?;
         self.rewind(checkpoint)
     }
 
@@ -361,33 +463,38 @@ impl<'src, 'check> ByteLexer<'src, 'check> {
     pub fn source_text(&mut self, range: TextRange) -> Result<&'src str, ByteViewError> {
         // Poll before range checking so terminal limits cannot be bypassed with
         // empty or invalid views. A UTF-8 view error never commits a source fault.
-        self.core.cursor.control.poll().and_then(|()| self.core.source_text(range))
+        let stage = self.core.cursor.control.stage;
+        self.core.cursor.control.stage = ResourceStage::SourceView;
+        let result = self.core.cursor.control.poll().and_then(|()| self.core.source_text(range))
             .map_err(|error| match error {
                 ByteLexFailure::Source(_) => ByteViewError::InvalidUtf8,
                 ByteLexFailure::ResourceLimit => ByteViewError::ResourceLimit,
                 ByteLexFailure::Cancelled => ByteViewError::Cancelled,
                 ByteLexFailure::InvalidState | ByteLexFailure::ForeignCheckpoint | ByteLexFailure::Incomplete => ByteViewError::InvalidRange,
-            })
+            });
+        self.core.cursor.control.stage = stage;
+        result
     }
 
     pub fn checkpoint(&mut self) -> Result<ByteLexerCheckpoint<'src>, ByteLexFailure> {
         self.core.cursor.control.poll()?;
         let control = &mut self.core.cursor.control;
-        let Some(next) = control.stats.checkpoints.checked_add(1) else { return control.fail(ByteLexFailure::ResourceLimit) };
-        if control.limits.is_some_and(|limit| next > limit.checkpoints) { return control.fail(ByteLexFailure::ResourceLimit) }
+        let Some(next) = control.stats.checkpoints.checked_add(1) else { return control.resource(ResourceCause::ArithmeticOverflow) };
+        if let Some(limit) = control.limits.filter(|limit| next > limit.checkpoints) { return control.resource(ResourceCause::Quota {
+            counter: ResourceCounter::LexerCheckpoints, used: control.stats.checkpoints, requested: 1, limit: limit.checkpoints }) }
         control.stats.checkpoints = next;
         // Precharge cloned values and both stacks before the legacy snapshot clones.
         if let Err(error) = self.core.charge_checkpoint() { return self.core.cursor.control.fail(error) }
         // Preserve diagnostics even if snapshots are restored in non-LIFO order.
         let mut errors = Vec::new();
         let control = &mut self.core.cursor.control;
-        let Some(bytes) = self.core.errors.len().checked_mul(256) else { return control.fail(ByteLexFailure::ResourceLimit) };
+        let Some(bytes) = self.core.errors.len().checked_mul(256) else { return control.resource(ResourceCause::ArithmeticOverflow) };
         control.allocate(bytes)?;
-        if errors.try_reserve(self.core.errors.len()).is_err() { return control.fail(ByteLexFailure::ResourceLimit) }
+        if errors.try_reserve(self.core.errors.len()).is_err() { return control.resource(ResourceCause::Allocation) }
         for error in &self.core.errors {
             control.work(1)?;
             if let crate::error::LexicalErrorType::OtherError(message) = error.error() {
-                let Some(bytes) = message.len().checked_mul(2) else { return control.fail(ByteLexFailure::ResourceLimit) };
+                let Some(bytes) = message.len().checked_mul(2) else { return control.resource(ResourceCause::ArithmeticOverflow) };
                 control.allocate(bytes)?;
                 control.work(message.len())?;
             }
@@ -395,7 +502,10 @@ impl<'src, 'check> ByteLexer<'src, 'check> {
         }
         let state = match self.core.try_checkpoint() {
             Ok(state) => state,
-            Err(error) => return self.core.cursor.control.fail(error),
+            Err(error) => {
+                if matches!(error, ByteLexFailure::ResourceLimit) { self.core.cursor.control.record(ResourceCause::Allocation); }
+                return self.core.cursor.control.fail(error);
+            }
         };
         Ok(ByteLexerCheckpoint { owner: self.owner, state,
             initialized: self.initialized, source_fault: self.source_fault.clone(), errors, source: std::marker::PhantomData })
@@ -423,6 +533,7 @@ impl<'src, 'check> ByteLexer<'src, 'check> {
             Err(error) => {
                 self.initialized = false;
                 if matches!(error, ByteLexFailure::Source(_)) { self.source_fault = Some(error.clone()); }
+                if matches!(error, ByteLexFailure::ResourceLimit) { self.core.cursor.control.record(ResourceCause::Unclassified); }
                 if matches!(error, ByteLexFailure::ResourceLimit | ByteLexFailure::Cancelled) {
                     self.core.cursor.control.terminal = Some(error.clone());
                 }
@@ -444,6 +555,7 @@ impl<'src, 'check> ByteLexer<'src, 'check> {
     }
 
     pub(crate) fn finish_for_parser(mut self) -> Result<(Vec<LexicalError>, SourceControl<'src, 'check>), ByteLexFailure> {
+        self.core.cursor.control.stage = ResourceStage::Finish;
         self.ready()?;
         self.core.cursor.control.poll()?;
         if !self.initialized || !self.core.current_kind.is_eof() || !self.core.cursor.is_eof() {
@@ -474,4 +586,54 @@ pub fn legacy_trace(source: &str, mode: Mode) -> (Vec<String>, String) {
         }
     }
     (tokens, format!("{:?}", lexer.finish()))
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn work_boundary_overflow_and_replay() {
+        let calls = Cell::new(0);
+        let observe = |_| calls.set(calls.get() + 1);
+        let mut check = || false;
+        let mut control: Control<'_> = Control { limits: Some(ByteLexerLimits {
+            work: usize::MAX, ..ByteLexerLimits::default()
+        }), check: Some(&mut check), stats: ByteLexerStats::default(), terminal: None,
+            observe: Some(&observe), first_resource: None, stage: ResourceStage::Lexer };
+        control.work(usize::MAX).unwrap();
+        assert_eq!(control.work(1), Err(ByteLexFailure::ResourceLimit));
+        assert_eq!(control.first_resource.unwrap().cause, ResourceCause::ArithmeticOverflow);
+        assert_eq!(control.work(0), Err(ByteLexFailure::ResourceLimit));
+        assert_eq!(calls.get(), 1);
+    }
+
+    #[test]
+    fn cancellation_poll_precedes_work_and_observation() {
+        let calls = Cell::new(0);
+        let observe = |_| calls.set(calls.get() + 1);
+        let mut check = || true;
+        let mut control: Control<'_> = Control { limits: Some(ByteLexerLimits {
+            work: 0, ..ByteLexerLimits::default()
+        }), check: Some(&mut check), stats: ByteLexerStats::default(), terminal: None,
+            observe: Some(&observe), first_resource: None, stage: ResourceStage::Lexer };
+        assert_eq!(control.work(1), Err(ByteLexFailure::Cancelled));
+        control.record(ResourceCause::Unclassified);
+        assert_eq!(control.poll(), Err(ByteLexFailure::Cancelled));
+        assert_eq!(calls.get(), 0);
+    }
+
+    #[test]
+    fn actual_cause_precedes_later_cancellation_without_changing_error() {
+        let first = Cell::new(None);
+        let observe = |failure| first.set(Some(failure));
+        let mut check = || true;
+        let mut control: Control<'_> = Control { limits: Some(ByteLexerLimits::default()),
+            check: Some(&mut check), stats: ByteLexerStats::default(), terminal: None,
+            observe: Some(&observe), first_resource: None, stage: ResourceStage::Parser };
+        control.record(ResourceCause::Allocation);
+        assert_eq!(control.poll(), Err(ByteLexFailure::Cancelled));
+        assert_eq!(first.get(), Some(ResourceFailure { stage: ResourceStage::Parser, cause: ResourceCause::Allocation }));
+    }
 }

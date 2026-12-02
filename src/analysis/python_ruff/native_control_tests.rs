@@ -188,7 +188,7 @@ fn success_preserves_legacy_records_replay_hashes_and_one_parse() {
     );
     assert_eq!(
         report.identity.policy,
-        "python-native-target-312-v1-private-controls-2"
+        "python-native-target-312-v1-private-controls-3"
     );
     assert_eq!(report.cpython_compatibility, CompatibilityStatus::Pending);
     let target = report.identity.native_target.as_ref().unwrap();
@@ -1029,55 +1029,87 @@ fn diagnostic_warning_capacity_is_not_a_local_semantic_quota() {
 }
 
 #[test]
-fn opaque_context_limits_are_terminal_without_a_guessed_quota() {
-    let sources = sources(&[b"value=call() # type: int\n", b"middle()\n", b"last()\n"]);
+fn observed_context_limits_are_local_with_actual_debits() {
+    let sources = sources(&[b"before()\n", b"value=call() # type: int\n", b"last()\n"]);
     assert!(native(&sources, NativeLimits::default()).complete);
-    for limits in [
-        NativeLimits {
-            context_nodes: 0,
-            ..NativeLimits::default()
-        },
-        NativeLimits {
-            context_depth: 0,
-            ..NativeLimits::default()
-        },
+    for (limits, counter) in [
+        (
+            NativeLimits {
+                context_nodes: 0,
+                ..NativeLimits::default()
+            },
+            NativeCounter::ContextNodes,
+        ),
+        (
+            NativeLimits {
+                context_depth: 0,
+                ..NativeLimits::default()
+            },
+            NativeCounter::ContextDepth,
+        ),
     ] {
-        let (error, checkpoints) = terminal(&sources, limits);
+        let debit = isolated(&sources, limits, counter, NativePhase::Context);
         assert_eq!(
-            error.primary,
-            NativeFailure::invocation(
-                NativeCause::UnclassifiedNativeBound {
-                    origin: BoundOrigin::Context
-                },
-                NativePhase::Context,
-                Some(0),
-            )
+            debit,
+            CheckedDebit {
+                used: 0,
+                requested: 1,
+                limit: 0
+            }
         );
-        assert!(!checkpoints.contains(&Checkpoint::PostDrop));
     }
 }
 
 #[test]
-fn opaque_parser_and_lexer_work_limits_are_terminal_without_stats_inference() {
+fn observed_parser_and_lexer_zero_work_limits_are_local_without_stats_inference() {
     let sources = sources(&[b"call('literal')\n", b"middle()\n", b"last()\n"]);
     let mut parser = NativeLimits::default();
     parser.parse.parser_work = 0;
     let mut lexer = NativeLimits::default();
     lexer.parse.lexer.work = 0;
-    for limits in [parser, lexer] {
-        let (error, checkpoints) = terminal(&sources, limits);
-        assert_eq!(
-            error.primary,
-            NativeFailure::invocation(
-                NativeCause::UnclassifiedNativeBound {
-                    origin: BoundOrigin::LexParse
-                },
-                NativePhase::LexParse,
-                Some(0),
-            )
-        );
+    for (limits, counter) in [
+        (parser, NativeCounter::ParserWork),
+        (lexer, NativeCounter::LexerWork),
+    ] {
+        let mut checkpoints = Vec::new();
+        let result = extract_native_v1_with(
+            &sources,
+            |at| {
+                checkpoints.push(at);
+                false
+            },
+            limits,
+            None,
+        )
+        .unwrap();
+        assert!(!result.complete);
+        for (index, failure) in result.controls.iter().enumerate() {
+            let failure = failure.unwrap();
+            assert_eq!(failure.scope, NativeScope::File { index });
+            assert_eq!(failure.phase, NativePhase::LexParse);
+            let debit = quota(failure, counter);
+            assert_eq!(debit.used, 0);
+            assert_eq!(debit.limit, 0);
+            assert!(debit.requested > 0);
+            assert_eq!(
+                result.candidate.report.files[index].status,
+                FactStatus::ResourceLimit
+            );
+        }
         assert!(!checkpoints.contains(&Checkpoint::Semantic));
-        assert!(!checkpoints.contains(&Checkpoint::PostDrop));
+        assert_eq!(
+            checkpoints
+                .iter()
+                .filter(|&&at| at == Checkpoint::PostDrop)
+                .count(),
+            3
+        );
+        assert!(result
+            .candidate
+            .report
+            .facts
+            .iter()
+            .all(|fact| fact.kind == "module"));
     }
 }
 
@@ -1103,6 +1135,266 @@ fn report_reservation_failure_retains_capacity_debit_and_is_never_partial() {
     assert_eq!(debit.limit, 1);
     assert!(debit.requested > debit.limit.saturating_sub(debit.used));
     assert!(!checkpoints.contains(&Checkpoint::PreParse));
+}
+
+#[test]
+fn observed_vendor_quotas_keep_actual_operands_and_continue_siblings() {
+    use ruff_python_parser::byte::{
+        parse_module_checked, parse_module_checked_observed, ByteParseFailure, ByteParseLimits,
+    };
+    use ruff_python_parser::lexer::byte::{ResourceCause, ResourceCounter, ResourceStage};
+    use std::cell::Cell;
+
+    let wide = format!(
+        "def middle():\n{}",
+        "    with (manager(one(),two())).attribute:pass\n".repeat(8)
+    );
+    let chain = format!("value=root{}\n", ".field".repeat(40));
+    for counter in [
+        ResourceCounter::InputBytes,
+        ResourceCounter::LexerWork,
+        ResourceCounter::LexerTokens,
+        ResourceCounter::LexerDepth,
+        ResourceCounter::LexerCheckpoints,
+        ResourceCounter::LexerDiagnostics,
+        ResourceCounter::LexerBytes,
+        ResourceCounter::ParserWork,
+        ResourceCounter::ParserDepth,
+        ResourceCounter::ConstructionDepth,
+        ResourceCounter::ParserDiagnostics,
+        ResourceCounter::ParserBytes,
+    ] {
+        let payload = match counter {
+            ResourceCounter::LexerDepth => "value=((((((1))))))\n",
+            ResourceCounter::LexerDiagnostics => "value=0xg\n",
+            ResourceCounter::ParserDiagnostics => "value=one() two()\n",
+            ResourceCounter::ParserDepth => "pass\n",
+            ResourceCounter::ConstructionDepth => &chain,
+            _ => &wide,
+        };
+        let stats = match parse_module_checked(
+            payload.as_bytes(),
+            options(),
+            ByteParseLimits::default(),
+            &mut || false,
+        ) {
+            Ok(accepted) => accepted.stats(),
+            Err(ByteParseFailure::Rejected { stats, .. }) => stats,
+            Err(error) => panic!("unexpected baseline: {error:?}"),
+        };
+        let mut parse = ByteParseLimits::default();
+        let native_counter = match counter {
+            ResourceCounter::InputBytes => {
+                parse.lexer.input_bytes = payload.len() - 1;
+                NativeCounter::LexerInputBytes
+            }
+            ResourceCounter::LexerWork => {
+                parse.lexer.work = stats.lexer.work - 1;
+                NativeCounter::LexerWork
+            }
+            ResourceCounter::LexerTokens => {
+                parse.lexer.tokens = stats.lexer.tokens - 1;
+                NativeCounter::LexerTokens
+            }
+            ResourceCounter::LexerDepth => {
+                parse.lexer.depth = 2;
+                NativeCounter::LexerDepth
+            }
+            ResourceCounter::LexerCheckpoints => {
+                parse.lexer.checkpoints = 0;
+                NativeCounter::LexerCheckpoints
+            }
+            ResourceCounter::LexerDiagnostics => {
+                parse.lexer.diagnostics = 0;
+                NativeCounter::LexerDiagnostics
+            }
+            ResourceCounter::LexerBytes => {
+                parse.lexer.working = stats.lexer.allocated - 1;
+                NativeCounter::LexerBytes
+            }
+            ResourceCounter::ParserWork => {
+                parse.parser_work = stats.parser_work - 1;
+                NativeCounter::ParserWork
+            }
+            ResourceCounter::ParserDepth => {
+                parse.parser_depth = 0;
+                NativeCounter::ParserDepth
+            }
+            ResourceCounter::ConstructionDepth => {
+                parse.parser_depth = stats.construction_entries_peak - 1;
+                NativeCounter::ConstructionDepth
+            }
+            ResourceCounter::ParserDiagnostics => {
+                parse.parser_diagnostics = 0;
+                NativeCounter::ParserDiagnostics
+            }
+            ResourceCounter::ParserBytes => {
+                parse.parser_working = stats.parser_working - 1;
+                NativeCounter::ParserBytes
+            }
+        };
+        let first = Cell::new(None);
+        let observe = |failure| {
+            if first.get().is_none() {
+                first.set(Some(failure));
+            }
+        };
+        let mut polls = 0;
+        let observed_error = parse_module_checked_observed(
+            payload.as_bytes(),
+            options(),
+            parse,
+            &mut || {
+                polls += 1;
+                false
+            },
+            &observe,
+        )
+        .unwrap_err();
+        let mut legacy_polls = 0;
+        let legacy_error = parse_module_checked(payload.as_bytes(), options(), parse, &mut || {
+            legacy_polls += 1;
+            false
+        })
+        .unwrap_err();
+        assert_eq!(observed_error, legacy_error);
+        assert_eq!(polls, legacy_polls);
+        let failure = first.get().expect("actual guard observation");
+        let ResourceCause::Quota {
+            counter: actual,
+            used,
+            requested,
+            limit,
+        } = failure.cause
+        else {
+            panic!("expected actual quota for {counter:?}: {failure:?}");
+        };
+        assert_eq!(actual, counter);
+        if counter == ResourceCounter::InputBytes {
+            assert_eq!(
+                (used, requested, limit),
+                (0, payload.len(), payload.len() - 1)
+            );
+        }
+        if counter == ResourceCounter::ParserDepth {
+            assert_eq!((used, requested, limit), (0, 1, 0));
+        }
+        let phase = match failure.stage {
+            ResourceStage::Lexer | ResourceStage::Parser => NativePhase::LexParse,
+            ResourceStage::SourceView => NativePhase::SourceView,
+            ResourceStage::Finish => NativePhase::ParserFinish,
+        };
+        let siblings: &[u8] = if counter == ResourceCounter::ParserDepth {
+            b""
+        } else {
+            b"pass\n"
+        };
+        let sources = sources(&[siblings, payload.as_bytes(), siblings]);
+        if counter == ResourceCounter::ParserDepth {
+            // No file, including an empty module, fits zero parser frames.
+            // Continuation is still local: all three files reach PostDrop.
+            let mut completed = 0;
+            let result = extract_native_v1_with(
+                &sources,
+                |at| {
+                    completed += usize::from(at == Checkpoint::PostDrop);
+                    false
+                },
+                NativeLimits {
+                    parse,
+                    ..NativeLimits::default()
+                },
+                None,
+            )
+            .unwrap();
+            assert_eq!(completed, 3);
+            assert!(!result.complete);
+            for (index, failure) in result.controls.iter().enumerate() {
+                let failure = failure.unwrap();
+                assert_eq!(failure.scope, NativeScope::File { index });
+                assert_eq!(
+                    quota(failure, native_counter),
+                    CheckedDebit {
+                        used,
+                        requested,
+                        limit
+                    }
+                );
+            }
+            assert!(result
+                .candidate
+                .report
+                .facts
+                .iter()
+                .all(|fact| fact.kind == "module"));
+            continue;
+        }
+        assert_eq!(
+            isolated(
+                &sources,
+                NativeLimits {
+                    parse,
+                    ..NativeLimits::default()
+                },
+                native_counter,
+                phase
+            ),
+            CheckedDebit {
+                used,
+                requested,
+                limit
+            }
+        );
+    }
+}
+
+#[test]
+fn accepted_source_view_resource_is_local_and_keeps_its_observer() {
+    use ruff_python_parser::byte::{parse_module_checked, ByteParseLimits};
+    let payload = b"middle('a checked spelling')\n";
+    let stats = parse_module_checked(payload, options(), ByteParseLimits::default(), &mut || {
+        false
+    })
+    .unwrap()
+    .stats();
+    let mut limits = NativeLimits::default();
+    limits.parse.lexer.work = stats.lexer.work;
+    let sources = sources(&[b"pass\n", payload, b"pass\n"]);
+    let debit = isolated(
+        &sources,
+        limits,
+        NativeCounter::LexerWork,
+        NativePhase::SourceView,
+    );
+    assert_eq!(debit.used, stats.lexer.work);
+    assert_eq!(debit.limit, stats.lexer.work);
+    assert_eq!(debit.requested, 2 * b"'a checked spelling'".len());
+}
+
+#[test]
+fn parser_finish_quota_retains_finish_phase_and_continues_siblings() {
+    use ruff_python_parser::byte::{parse_module_checked, ByteParseLimits};
+    let payload = format!("middle()\n# {}\n", "padding".repeat(128));
+    let stats = parse_module_checked(
+        payload.as_bytes(),
+        options(),
+        ByteParseLimits::default(),
+        &mut || false,
+    )
+    .unwrap()
+    .stats();
+    let mut limits = NativeLimits::default();
+    limits.parse.lexer.work = stats.lexer.work - 1;
+    let sources = sources(&[b"pass\n", payload.as_bytes(), b"pass\n"]);
+    let debit = isolated(
+        &sources,
+        limits,
+        NativeCounter::LexerWork,
+        NativePhase::ParserFinish,
+    );
+    assert_eq!(debit.requested, payload.len());
+    assert_eq!(debit.limit, stats.lexer.work - 1);
+    assert_eq!(debit.used + debit.requested, stats.lexer.work);
 }
 
 #[test]

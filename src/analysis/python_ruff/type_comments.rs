@@ -28,6 +28,22 @@ pub(super) enum Error {
     UnsupportedCategory(&'static str),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ContextResource {
+    Nodes {
+        used: usize,
+        requested: usize,
+        limit: usize,
+    },
+    Depth {
+        used: usize,
+        requested: usize,
+        limit: usize,
+    },
+    Allocation,
+    ArithmeticOverflow,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum NodeKind {
     Assign,
@@ -199,12 +215,27 @@ pub(super) fn analyze_module_with_limits(
     check: &mut dyn FnMut() -> bool,
     limits: Limits,
 ) -> Result<CommentPlan, Error> {
+    analyze_module_with_limits_observed(bytes, module, tokens, budget, check, limits, &mut |_| {})
+}
+
+/// Observe only resources rejected by this pass, before lowering to WorkingLimit.
+/// Caller budget failures retain their caller-owned resource origin.
+pub(super) fn analyze_module_with_limits_observed(
+    bytes: &[u8],
+    module: &ModModule,
+    tokens: &Tokens,
+    budget: &mut impl FnMut(usize) -> Result<(), Error>,
+    check: &mut dyn FnMut() -> bool,
+    limits: Limits,
+    observe: &mut dyn FnMut(ContextResource),
+) -> Result<CommentPlan, Error> {
     let mut pass = Pass {
         bytes,
         tokens,
         events: Vec::new(),
         budget,
         check,
+        observe,
         limits,
         plan: CommentPlan {
             overrides: Vec::new(),
@@ -222,7 +253,10 @@ pub(super) fn analyze_module_with_limits(
     for token in tokens {
         pass.tick()?;
         if token.kind() == TokenKind::Comment && pass.comment_kind(token.range())? == Some(false) {
-            count = count.checked_add(1).ok_or(Error::WorkingLimit)?;
+            count = count.checked_add(1).ok_or_else(|| {
+                (pass.observe)(ContextResource::ArithmeticOverflow);
+                Error::WorkingLimit
+            })?;
         }
     }
     pass.reserve(count)?;
@@ -320,6 +354,7 @@ struct Pass<'a, 'b, B> {
     events: Vec<Event>,
     budget: &'b mut B,
     check: &'b mut dyn FnMut() -> bool,
+    observe: &'b mut dyn FnMut(ContextResource),
     limits: Limits,
     plan: CommentPlan,
 }
@@ -329,17 +364,30 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
         if (self.check)() {
             return Err(Error::Cancelled);
         }
-        self.plan.normalization_work = self
-            .plan
-            .normalization_work
-            .checked_add(1)
-            .ok_or(Error::WorkingLimit)?;
+        self.plan.normalization_work =
+            self.plan.normalization_work.checked_add(1).ok_or_else(|| {
+                (self.observe)(ContextResource::ArithmeticOverflow);
+                Error::WorkingLimit
+            })?;
         Ok(())
     }
 
     fn node(&mut self, depth: usize) -> Result<(), Error> {
         self.tick()?;
-        if depth > self.limits.depth || self.plan.compatibility_nodes >= self.limits.nodes {
+        if depth > self.limits.depth {
+            (self.observe)(ContextResource::Depth {
+                used: 0,
+                requested: depth,
+                limit: self.limits.depth,
+            });
+            return Err(Error::WorkingLimit);
+        }
+        if self.plan.compatibility_nodes >= self.limits.nodes {
+            (self.observe)(ContextResource::Nodes {
+                used: self.plan.compatibility_nodes,
+                requested: 1,
+                limit: self.limits.nodes,
+            });
             return Err(Error::WorkingLimit);
         }
         self.plan.compatibility_nodes += 1;
@@ -350,16 +398,20 @@ impl<B: FnMut(usize) -> Result<(), Error>> Pass<'_, '_, B> {
     fn reserve(&mut self, count: usize) -> Result<(), Error> {
         let bytes = count
             .checked_mul(size_of::<Event>() + size_of::<Override>())
-            .ok_or(Error::WorkingLimit)?;
+            .ok_or_else(|| {
+                (self.observe)(ContextResource::ArithmeticOverflow);
+                Error::WorkingLimit
+            })?;
         (self.budget)(bytes)?;
         self.plan.working_charge = bytes;
-        self.events
-            .try_reserve_exact(count)
-            .map_err(|_| Error::WorkingLimit)?;
-        self.plan
-            .overrides
-            .try_reserve_exact(count)
-            .map_err(|_| Error::WorkingLimit)?;
+        self.events.try_reserve_exact(count).map_err(|_| {
+            (self.observe)(ContextResource::Allocation);
+            Error::WorkingLimit
+        })?;
+        self.plan.overrides.try_reserve_exact(count).map_err(|_| {
+            (self.observe)(ContextResource::Allocation);
+            Error::WorkingLimit
+        })?;
         Ok(())
     }
 
@@ -739,6 +791,237 @@ mod tests {
 
     fn plan(text: &str) -> Result<CommentPlan, Error> {
         analyze(text, &parse(text), &mut |_| Ok(()), &mut || false)
+    }
+
+    #[test]
+    fn observed_wrapper_preserves_reports_charges_and_every_cancellation_poll() {
+        for text in [
+            "x=1 # type: A\n",
+            "def f(a, # type: A\n):\n x=1 # type: B\n",
+            "# type: ignore[unit]\nx=1\n",
+            "pass # type: A\n",
+            "def f(a=A if B\n # type:X\n else C):pass\n",
+        ] {
+            let parsed = parse(text);
+            let Mod::Module(module) = parsed.syntax() else {
+                panic!()
+            };
+            let mut total = 0;
+            let _ = analyze_module_with_limits(
+                text.as_bytes(),
+                module,
+                parsed.tokens(),
+                &mut |_| Ok(()),
+                &mut || {
+                    total += 1;
+                    false
+                },
+                Limits::default(),
+            );
+            for cancel_at in 0..=total {
+                let mut expected_polls = 0;
+                let mut expected_charges = Vec::new();
+                let expected = analyze_module_with_limits(
+                    text.as_bytes(),
+                    module,
+                    parsed.tokens(),
+                    &mut |bytes| {
+                        expected_charges.push(bytes);
+                        Ok(())
+                    },
+                    &mut || {
+                        expected_polls += 1;
+                        expected_polls == cancel_at
+                    },
+                    Limits::default(),
+                );
+                let mut actual_polls = 0;
+                let mut actual_charges = Vec::new();
+                let mut observed = Vec::new();
+                let actual = analyze_module_with_limits_observed(
+                    text.as_bytes(),
+                    module,
+                    parsed.tokens(),
+                    &mut |bytes| {
+                        actual_charges.push(bytes);
+                        Ok(())
+                    },
+                    &mut || {
+                        actual_polls += 1;
+                        actual_polls == cancel_at
+                    },
+                    Limits::default(),
+                    &mut |resource| observed.push(resource),
+                );
+                // Debug includes every plan field and every attachment range.
+                assert_eq!(format!("{actual:?}"), format!("{expected:?}"), "{text:?}");
+                assert_eq!(actual_polls, expected_polls);
+                assert_eq!(actual_charges, expected_charges);
+                assert!(observed.is_empty());
+                if cancel_at != 0 {
+                    assert_eq!(actual.unwrap_err(), Error::Cancelled);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn observed_context_limits_report_actual_debits_and_depth_first_rejection() {
+        let text =
+            "match value:\n case _:\n  class C:\n   def f(a, # type: A\n   ):\n    x=1 # type: B\n";
+        let parsed = parse(text);
+        let Mod::Module(module) = parsed.syntax() else {
+            panic!()
+        };
+        for (limits, expected) in [
+            (
+                Limits {
+                    nodes: 6,
+                    depth: 256,
+                },
+                ContextResource::Nodes {
+                    used: 6,
+                    requested: 1,
+                    limit: 6,
+                },
+            ),
+            (
+                Limits {
+                    nodes: 200_000,
+                    depth: 5,
+                },
+                ContextResource::Depth {
+                    used: 0,
+                    requested: 6,
+                    limit: 5,
+                },
+            ),
+            (
+                Limits { nodes: 0, depth: 0 },
+                ContextResource::Depth {
+                    used: 0,
+                    requested: 1,
+                    limit: 0,
+                },
+            ),
+        ] {
+            let mut observed = Vec::new();
+            let result = analyze_module_with_limits_observed(
+                text.as_bytes(),
+                module,
+                parsed.tokens(),
+                &mut |_| Ok(()),
+                &mut || false,
+                limits,
+                &mut |resource| observed.push(resource),
+            );
+            assert_eq!(result.unwrap_err(), Error::WorkingLimit);
+            assert_eq!(observed, [expected]);
+        }
+    }
+
+    #[test]
+    fn observed_caller_budget_failures_do_not_invent_context_origins() {
+        let text = "x=1 # type: A\n";
+        let parsed = parse(text);
+        let Mod::Module(module) = parsed.syntax() else {
+            panic!()
+        };
+        for error in [Error::WorkingLimit, Error::Cancelled] {
+            let mut observed = Vec::new();
+            let mut charges = Vec::new();
+            let result = analyze_module_with_limits_observed(
+                text.as_bytes(),
+                module,
+                parsed.tokens(),
+                &mut |bytes| {
+                    charges.push(bytes);
+                    Err(error)
+                },
+                &mut || false,
+                Limits::default(),
+                &mut |resource| observed.push(resource),
+            );
+            assert_eq!(result.unwrap_err(), error);
+            assert_eq!(charges, [size_of::<Event>() + size_of::<Override>()]);
+            assert!(observed.is_empty());
+        }
+    }
+
+    #[test]
+    fn observed_guards_reject_before_increment_and_preserve_cancel_before_overflow() {
+        use std::cell::Cell;
+
+        let cancelled = Cell::new(false);
+        let polls = Cell::new(0);
+        let budget_calls = Cell::new(0);
+        let mut observed = Vec::new();
+        {
+            let mut budget = |_| {
+                budget_calls.set(budget_calls.get() + 1);
+                Ok(())
+            };
+            let mut check = || {
+                polls.set(polls.get() + 1);
+                cancelled.get()
+            };
+            let mut observe = |resource| observed.push(resource);
+            let mut pass = Pass {
+                bytes: b"",
+                tokens: &[],
+                events: Vec::new(),
+                budget: &mut budget,
+                check: &mut check,
+                observe: &mut observe,
+                limits: Limits { nodes: 1, depth: 2 },
+                plan: CommentPlan {
+                    overrides: Vec::new(),
+                    working_charge: 0,
+                    normalization_work: 0,
+                    compatibility_nodes: 0,
+                    max_depth: 0,
+                    ignore_count: 0,
+                },
+            };
+            pass.node(2).unwrap();
+            assert_eq!(pass.node(3), Err(Error::WorkingLimit));
+            assert_eq!(pass.node(2), Err(Error::WorkingLimit));
+            assert_eq!(pass.plan.compatibility_nodes, 1);
+            assert_eq!(pass.plan.max_depth, 2);
+            assert_eq!(pass.plan.normalization_work, 3);
+
+            // Exercise real checked arithmetic without enormous fixtures or OOM.
+            assert_eq!(pass.reserve(usize::MAX), Err(Error::WorkingLimit));
+            assert_eq!(budget_calls.get(), 0);
+            assert_eq!(pass.plan.working_charge, 0);
+            assert!(pass.events.is_empty());
+            assert!(pass.plan.overrides.is_empty());
+            pass.plan.normalization_work = usize::MAX;
+            cancelled.set(true);
+            assert_eq!(pass.tick(), Err(Error::Cancelled));
+            assert_eq!(pass.plan.normalization_work, usize::MAX);
+            cancelled.set(false);
+            assert_eq!(pass.tick(), Err(Error::WorkingLimit));
+            assert_eq!(pass.plan.normalization_work, usize::MAX);
+            assert_eq!(polls.get(), 5);
+        }
+        assert_eq!(
+            observed,
+            [
+                ContextResource::Depth {
+                    used: 0,
+                    requested: 3,
+                    limit: 2,
+                },
+                ContextResource::Nodes {
+                    used: 1,
+                    requested: 1,
+                    limit: 1,
+                },
+                ContextResource::ArithmeticOverflow,
+                ContextResource::ArithmeticOverflow,
+            ]
+        );
     }
 
     #[test]

@@ -12,6 +12,7 @@ use ruff_python_ast::{self as ast, ModModule};
 use ruff_text_size::{TextRange, TextSize};
 
 use crate::lexer::byte::{ByteLexFailure, ByteLexerLimits, ByteLexerStats, ByteViewError, SourceControl};
+use crate::lexer::byte::{ResourceCause, ResourceCounter, ResourceFailure};
 use crate::parser::{PResult, Parser};
 use crate::token_source::FinishedSource;
 use crate::{Mode, ParseError, ParseOptions, Parsed, Tokens, UnsupportedSyntaxError};
@@ -202,6 +203,7 @@ struct BudgetState {
     sibling_scope_next: usize,
     sibling_scope_top: usize,
     failed: bool,
+    first_resource: Option<ResourceCause>,
 }
 
 #[derive(Debug)]
@@ -223,10 +225,15 @@ impl ParserBudget {
     }
 
     fn update(&self, update: impl FnOnce(&mut BudgetState, ByteParseLimits) -> Option<()>) -> PResult<()> {
+        self.update_cause(|state, limits| update(state, limits).ok_or(ResourceCause::Invariant))
+    }
+
+    fn update_cause(&self, update: impl FnOnce(&mut BudgetState, ByteParseLimits) -> Result<(), ResourceCause>) -> PResult<()> {
         let mut state = self.0.state.get();
         if state.failed { return Err(ByteLexFailure::ResourceLimit.into()); }
-        if update(&mut state, self.0.limits).is_none() {
+        if let Err(cause) = update(&mut state, self.0.limits) {
             state.failed = true;
+            if state.first_resource.is_none() { state.first_resource = Some(cause); }
             self.0.state.set(state);
             return Err(ByteLexFailure::ResourceLimit.into());
         }
@@ -235,57 +242,63 @@ impl ParserBudget {
     }
 
     pub(crate) fn work(&self, count: usize) -> PResult<()> {
-        self.update(|state, limits| {
-            let next = state.stats.parser_work.checked_add(count)?;
-            if next > limits.parser_work { return None; }
+        self.update_cause(|state, limits| {
+            let next = state.stats.parser_work.checked_add(count).ok_or(ResourceCause::ArithmeticOverflow)?;
+            if next > limits.parser_work { return Err(ResourceCause::Quota {
+                counter: ResourceCounter::ParserWork, used: state.stats.parser_work, requested: count, limit: limits.parser_work }); }
             state.stats.parser_work = next;
-            Some(())
+            Ok(())
         })
     }
 
     pub(crate) fn allocate(&self, count: usize) -> PResult<()> {
-        self.update(|state, limits| {
-            let next = state.stats.parser_working.checked_add(count)?;
-            if next > limits.parser_working { return None; }
+        self.update_cause(|state, limits| {
+            let next = state.stats.parser_working.checked_add(count).ok_or(ResourceCause::ArithmeticOverflow)?;
+            if next > limits.parser_working { return Err(ResourceCause::Quota {
+                counter: ResourceCounter::ParserBytes, used: state.stats.parser_working, requested: count, limit: limits.parser_working }); }
             state.stats.parser_working = next;
-            Some(())
+            Ok(())
         })
     }
 
     pub(crate) fn diagnostics(&self, count: usize) -> PResult<()> {
-        self.update(|state, limits| {
-            let next = state.stats.parser_diagnostics.checked_add(count)?;
-            if next > limits.parser_diagnostics { return None; }
+        self.update_cause(|state, limits| {
+            let next = state.stats.parser_diagnostics.checked_add(count).ok_or(ResourceCause::ArithmeticOverflow)?;
+            if next > limits.parser_diagnostics { return Err(ResourceCause::Quota {
+                counter: ResourceCounter::ParserDiagnostics, used: state.stats.parser_diagnostics, requested: count, limit: limits.parser_diagnostics }); }
             state.stats.parser_diagnostics = next;
-            Some(())
+            Ok(())
         })
     }
 
     pub(crate) fn begin_parse(&self) -> PResult<()> {
-        self.update(|state, _| {
-            state.stats.parse_invocations = state.stats.parse_invocations.checked_add(1)?;
-            Some(())
+        self.update_cause(|state, _| {
+            state.stats.parse_invocations = state.stats.parse_invocations.checked_add(1).ok_or(ResourceCause::ArithmeticOverflow)?;
+            Ok(())
         })
     }
 
     pub(crate) fn relex(&self, applied: bool) -> PResult<()> {
-        self.update(|state, _| {
+        self.update_cause(|state, _| {
             let counter = if applied { &mut state.stats.relex_applied } else { &mut state.stats.relex_requests };
-            *counter = counter.checked_add(1)?;
-            Some(())
+            *counter = counter.checked_add(1).ok_or(ResourceCause::ArithmeticOverflow)?;
+            Ok(())
         })
     }
 
     pub(crate) fn enter(&self) -> PResult<ParseGuard> {
-        self.update(|state, limits| {
-            let depth = state.depth.checked_add(1)?;
-            let construction_entries = state.construction_entries.checked_add(1)?;
-            if depth > limits.parser_depth || construction_entries > limits.parser_depth { return None; }
+        self.update_cause(|state, limits| {
+            let depth = state.depth.checked_add(1).ok_or(ResourceCause::ArithmeticOverflow)?;
+            let construction_entries = state.construction_entries.checked_add(1).ok_or(ResourceCause::ArithmeticOverflow)?;
+            if depth > limits.parser_depth { return Err(ResourceCause::Quota {
+                counter: ResourceCounter::ParserDepth, used: state.depth, requested: 1, limit: limits.parser_depth }); }
+            if construction_entries > limits.parser_depth { return Err(ResourceCause::Quota {
+                counter: ResourceCounter::ConstructionDepth, used: state.construction_entries, requested: 1, limit: limits.parser_depth }); }
             state.depth = depth;
             state.construction_entries = construction_entries;
             state.stats.parser_depth_peak = state.stats.parser_depth_peak.max(depth);
             state.stats.construction_entries_peak = state.stats.construction_entries_peak.max(construction_entries);
-            Some(())
+            Ok(())
         })?;
         Ok(ParseGuard { budget: Some(self.clone()), entries: 1 })
     }
@@ -349,12 +362,12 @@ impl ParserBudget {
     fn begin_sibling_construction(&self) -> PResult<SiblingConstructionScope> {
         let mut id = 0;
         let mut parent = 0;
-        self.update(|state, _| {
-            id = state.sibling_scope_next.checked_add(1)?;
+        self.update_cause(|state, _| {
+            id = state.sibling_scope_next.checked_add(1).ok_or(ResourceCause::IdentityExhausted)?;
             parent = state.sibling_scope_top;
             state.sibling_scope_next = id;
             state.sibling_scope_top = id;
-            Some(())
+            Ok(())
         })?;
         let state = self.0.state.get();
         Ok(SiblingConstructionScope {
@@ -374,6 +387,10 @@ impl ParserBudget {
     }
 
     pub(crate) fn stats(&self) -> ParserStats { self.0.state.get().stats }
+
+    pub(crate) fn resource_cause(&self) -> ResourceCause {
+        self.0.state.get().first_resource.unwrap_or(ResourceCause::Unclassified)
+    }
 }
 
 /// Closed, non-cloneable whole-call-argument scope; not a general list reset.
@@ -709,6 +726,9 @@ impl SiblingConstructionScope {
     }
 
     fn next_sibling_at(&mut self, budget: &ParserBudget, expected_depth: Option<usize>) -> PResult<()> {
+        if expected_depth.is_none() {
+            return budget.update_cause(|_, _| Err(ResourceCause::ArithmeticOverflow));
+        }
         let owned = self.active && Rc::ptr_eq(&self.budget.0, &budget.0);
         budget.update(|state, _| {
             if !owned || state.sibling_scope_top != self.id
@@ -731,6 +751,9 @@ impl SiblingConstructionScope {
     }
 
     fn finish_at(&mut self, budget: &ParserBudget, expected_depth: Option<usize>) -> PResult<()> {
+        if expected_depth.is_none() {
+            return budget.update_cause(|_, _| Err(ResourceCause::ArithmeticOverflow));
+        }
         let owned = self.active && Rc::ptr_eq(&self.budget.0, &budget.0);
         budget.update(|state, _| {
             if !owned || state.sibling_scope_top != self.id || expected_depth != Some(state.depth) {
@@ -756,6 +779,7 @@ impl Drop for SiblingConstructionScope {
             state.sibling_scope_top = self.parent;
         } else {
             state.failed = true;
+            if state.first_resource.is_none() { state.first_resource = Some(ResourceCause::Invariant); }
         }
         self.budget.0.state.set(state);
     }
@@ -867,8 +891,27 @@ pub fn parse_module_checked<'src, 'check>(
     limits: ByteParseLimits,
     check: &'check mut dyn FnMut() -> bool,
 ) -> Result<AcceptedByteModule<'src, 'check>, ByteParseFailure> {
+    parse_module_checked_inner(source, options, limits, check, None)
+}
+
+/// Reports the first actual resource guard without changing legacy error priority.
+/// A later cancellation poll can still determine the returned legacy error.
+pub fn parse_module_checked_observed<'src, 'check>(
+    source: &'src [u8], options: ParseOptions, limits: ByteParseLimits,
+    check: &'check mut dyn FnMut() -> bool, observe: &'check dyn Fn(ResourceFailure),
+) -> Result<AcceptedByteModule<'src, 'check>, ByteParseFailure> {
+    parse_module_checked_inner(source, options, limits, check, Some(observe))
+}
+
+fn parse_module_checked_inner<'src, 'check>(
+    source: &'src [u8], options: ParseOptions, limits: ByteParseLimits,
+    check: &'check mut dyn FnMut() -> bool, observe: Option<&'check dyn Fn(ResourceFailure)>,
+) -> Result<AcceptedByteModule<'src, 'check>, ByteParseFailure> {
     if options.mode != Mode::Module { return Err(ByteParseFailure::UnsupportedMode); }
-    let parser = Parser::new_bytes(source, options, limits, check)?;
+    let parser = match observe {
+        Some(observe) => Parser::new_bytes_observed(source, options, limits, check, Some(observe))?,
+        None => Parser::new_bytes(source, options, limits, check)?,
+    };
     let (parsed, mut finished) = parser.parse_inner()?;
     // Reject before any AST callback, including unsupported-version-only parses.
     if !parsed.has_no_syntax_errors() {
@@ -898,5 +941,91 @@ pub fn parse_module_checked<'src, 'check>(
             Ok(AcceptedByteModule { parsed, control, owner, budget, line_starts })
         }
         _ => Err(ByteLexFailure::InvalidState.into()),
+    }
+}
+
+#[cfg(test)]
+mod resource_tests {
+    use super::*;
+    use crate::lexer::byte::{ResourceStage, ResourceCounter};
+
+    #[test]
+    fn quota_boundary_and_first_cause_are_sticky() {
+        let budget = ParserBudget::new(ByteParseLimits { parser_work: 3, ..ByteParseLimits::default() });
+        budget.work(3).unwrap();
+        assert!(budget.work(1).is_err());
+        let expected = ResourceCause::Quota { counter: ResourceCounter::ParserWork, used: 3, requested: 1, limit: 3 };
+        assert_eq!(budget.resource_cause(), expected);
+        assert!(budget.allocate(usize::MAX).is_err());
+        assert_eq!(budget.resource_cause(), expected);
+    }
+
+    #[test]
+    fn arithmetic_and_depth_guard_order() {
+        let budget = ParserBudget::new(ByteParseLimits { parser_work: usize::MAX, ..ByteParseLimits::default() });
+        budget.work(usize::MAX).unwrap();
+        assert!(budget.work(1).is_err());
+        assert_eq!(budget.resource_cause(), ResourceCause::ArithmeticOverflow);
+        let budget = ParserBudget::new(ByteParseLimits { parser_depth: 0, ..ByteParseLimits::default() });
+        assert!(budget.enter().is_err());
+        assert_eq!(budget.resource_cause(), ResourceCause::Quota {
+            counter: ResourceCounter::ParserDepth, used: 0, requested: 1, limit: 0 });
+    }
+
+    #[test]
+    fn scope_drop_retains_invariant_without_replacing_primary() {
+        let budget = ParserBudget::new(ByteParseLimits::default());
+        let outer = budget.begin_sibling_construction().unwrap();
+        let inner = budget.begin_sibling_construction().unwrap();
+        drop(outer);
+        assert_eq!(budget.resource_cause(), ResourceCause::Invariant);
+        drop(inner);
+        assert_eq!(budget.resource_cause(), ResourceCause::Invariant);
+        assert!(budget.work(0).is_err());
+    }
+
+    #[test]
+    fn wrong_owner_and_phase_are_invariants() {
+        let budget = ParserBudget::new(ByteParseLimits::default());
+        let other = ParserBudget::new(ByteParseLimits::default());
+        let mut scope = budget.begin_sibling_construction().unwrap();
+        assert!(scope.finish(&other).is_err());
+        assert_eq!(other.resource_cause(), ResourceCause::Invariant);
+        let mut scope = budget.begin_class_field_construction().unwrap();
+        assert!(scope.begin_body(&budget).is_err());
+        assert_eq!(budget.resource_cause(), ResourceCause::Invariant);
+    }
+
+    #[test]
+    fn observer_matches_legacy_and_never_replays() {
+        let first = Cell::new(None);
+        let calls = Cell::new(0);
+        let observe = |failure| { first.set(Some(failure)); calls.set(calls.get() + 1); };
+        let limits = ByteParseLimits { parser_work: 0, ..ByteParseLimits::default() };
+        let legacy = parse_module_checked(b"pass\n", Mode::Module.into(), limits, &mut || false).unwrap_err();
+        let observed = parse_module_checked_observed(b"pass\n", Mode::Module.into(), limits, &mut || false, &observe).unwrap_err();
+        assert_eq!(legacy, observed);
+        assert_eq!(calls.get(), 1);
+        assert_eq!(first.get(), Some(ResourceFailure { stage: ResourceStage::Parser,
+            cause: ResourceCause::Quota { counter: ResourceCounter::ParserWork, used: 0, requested: 1, limit: 0 } }));
+    }
+
+    #[test]
+    fn accepted_source_view_retains_observer_and_legacy_parity() {
+        let first = Cell::new(None);
+        let calls = Cell::new(0);
+        let observe = |failure| { first.set(Some(failure)); calls.set(calls.get() + 1); };
+        let mut check = || false;
+        let mut legacy_check = || false;
+        let mut accepted = parse_module_checked_observed(b"pass\n", Mode::Module.into(), ByteParseLimits::default(), &mut check, &observe).unwrap();
+        let mut legacy = parse_module_checked(b"pass\n", Mode::Module.into(), ByteParseLimits::default(), &mut legacy_check).unwrap();
+        assert_eq!(accepted.stats(), legacy.stats());
+        let range = TextRange::new(0.into(), 5.into());
+        accepted.control.control_limit_for_test(accepted.stats().lexer.work);
+        legacy.control.control_limit_for_test(legacy.stats().lexer.work);
+        assert_eq!(accepted.source_text(range), legacy.source_text(range));
+        assert!(matches!(first.get(), Some(ResourceFailure { stage: ResourceStage::SourceView, .. })));
+        assert_eq!(accepted.source_text(range), Err(ByteSourceError::ResourceLimit));
+        assert_eq!(calls.get(), 1);
     }
 }

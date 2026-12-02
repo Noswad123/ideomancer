@@ -19,7 +19,7 @@ import tomllib
 COMMIT = "87f0feb21a1af67195bebf94d811770393f9f447"
 ARCHIVE_SHA256 = "e4613ad9fe6f7293510586649aab788e10610ab80fe9dd509ba7ac2364413631"
 LOCK_SHA256 = "ccc843838d16f203d18a3410dd120e72e750a89ee42164145ae9cbf181fb6f47"
-PROVENANCE_SHA256 = "b9ac3e0b90163dfb5b3e8cf18123117eb44a8fa51fbba1ac8dd144d1405aa6ed"
+PROVENANCE_SHA256 = "53b6232be3f02d49e4f18b7a91dc31efa0b11545efa196c08f19b9cf57495bb3"
 ARGUMENT_PATCH_SHA256 = "86adf7b07725e475632949159eeb895eceb7d89d9bc9c1ca5503b624d1c1fc3f"
 ARGUMENT_SOURCE_SHA256 = "34162bcf2c6f5179a38a787c9ce1bd49751dac7b243ababe24644ce01bee7df4"
 PARAMETER_PATCH_SHA256 = "5a98d1ccd3823c48037d4770200ba4c7145446a58fde4863ea83a0468f18ec98"
@@ -40,6 +40,28 @@ PLAIN_NAME_FIRST_CALL_PATCH_SHA256 = "db1f5291a0b5dd44235c70ca79be916c2274d14d97
 PLAIN_NAME_FIRST_CALL_SOURCE_SHA256 = "20a2b6164669604e320df93fecadfa273eeb1b30325566fd20cf55c6095d29b2"
 CLASS_FIELD_PATCH_SHA256 = "282e2e864cfc13a17f5e9f0998044867fee2ae6cdaa20e516b6c103fb1ef3b03"
 CLASS_FIELD_SOURCE_SHA256 = "6b71abc84dd335881d29344c2b37f7bf5c6e8633d295058c58fc962185dbb375"
+RESOURCE_PATCH = "patches/resource-origin-experiment.patch"
+RESOURCE_PATCH_SHA256 = "cabc9a605c058c790e90941e416c0de7183b95ff78a31b3e1a26a3b74df9c5fc"
+RESOURCE_BYTE_SOURCE_SHA256 = "7f9de1888234952a0c1e5e00917448f6a5305944f758fe71b1a77fb2cc35baab"
+RESOURCE_PARSER_SOURCE_SHA256 = "c02457eb3d107bd2782ba144a5d2e97a402be7bff765a5e2652161ecd129d30e"
+RESOURCE_FILES = (
+    "crates/ruff_python_parser/src/byte.rs",
+    "crates/ruff_python_parser/src/lexer.rs",
+    "crates/ruff_python_parser/src/lexer/byte.rs",
+    "crates/ruff_python_parser/src/lexer/cursor.rs",
+    "crates/ruff_python_parser/src/parser/mod.rs",
+    "crates/ruff_python_parser/src/token_source.rs",
+)
+# Exact committed schema-13 inputs at 72ba04fdb30f1bc451c332dd171811f9890fc193.
+# None of the thirteen older layers or WORKTREE predecessor receipts is rebased.
+RESOURCE_PREDECESSORS = dict(zip(RESOURCE_FILES, (
+    {"bytes": 34639, "sha256": CLASS_FIELD_SOURCE_SHA256},
+    {"bytes": 102650, "sha256": "b2a695c560189a04302b909d5a44b4634ac1aaa94a145de395d5b2e4a0963479"},
+    {"bytes": 20182, "sha256": "51e1a17a6f917b099e2f418286a1e9dea1a44630ccb0e2adc9c8a96223c6e40f"},
+    {"bytes": 6402, "sha256": "944e7dda4765d66159fb926e3b2e60d276dc1b1749ccfbff0e478f1195bf03f7"},
+    {"bytes": 62034, "sha256": "b25859a73c4a4d00e7f80e309d52231fd8217db2664b4093cd955a1fa8fff035"},
+    {"bytes": 42575, "sha256": "59c896e30ea9525b7b32da1de61c5ba8ec34c345ea539f5ce41e70ab252fb775"},
+), strict=True))
 PRISTINE_SHA256 = "7e25402b858763700567914d71410161c80128b29605de3cdb29c8f03eafe44b"
 POLICY_PATCH_SHA256 = "e79a66530f58f63371c0423f5f0469ff82f9b0193f57b6ba8672c3c33aa4e90e"
 BYTE_PATCH_SHA256 = "4f4d3a244236a3e730ab805716f23f581483fa6e7a38060b1ea10c344fe5aac5"
@@ -294,8 +316,9 @@ def parse_provenance(data):
         "function_field_construction_experiment",
         "plain_name_first_call_construction_experiment",
         "class_field_construction_experiment",
+        "resource_origin_experiment",
     }, "unknown or missing provenance fields")
-    require(type(value["schema_version"]) is int and value["schema_version"] == 13, "unknown schema version")
+    require(type(value["schema_version"]) is int and value["schema_version"] == 14, "unknown schema version")
     require(value["upstream"] == {
         "repository": "https://github.com/astral-sh/ruff", "tag": "0.12.0",
         "commit": COMMIT,
@@ -312,7 +335,9 @@ def parse_provenance(data):
     ), "unexpected pristine source membership")
     canonical = json.dumps(pristine, sort_keys=True, separators=(",", ":")).encode()
     require(digest(canonical) == PRISTINE_SHA256, "pristine source reference changed")
-    files = value["files"]
+    current_files = value["files"]
+    # Historical mappings describe historical outputs, never the moving inventory.
+    files = {**current_files, **RESOURCE_PREDECESSORS}
     require("provenance.json" not in files, "provenance must not inventory itself")
     for group, names in (("policy", POLICY_FILES), ("byte_lexer_experiment", BYTE_LEXER_FILES),
                          ("byte_parser_experiment", BYTE_PARSER_FILES),
@@ -334,7 +359,7 @@ def parse_provenance(data):
                              "plain_name_first_call_construction_experiment", "class_field_construction_experiment"):
             require(set(names) <= set(pristine), f"non-upstream {group} files")
         for name in names:
-            require(name in files, f"missing {group} inventory: {name}")
+            require(name in current_files, f"missing {group} inventory: {name}")
             if group == "parameter_construction_experiment":
                 require(value[group][name] == {
                     "original_bytes": F3C1_PREDECESSORS[name]["bytes"],
@@ -443,11 +468,12 @@ def parse_provenance(data):
                 "original_sha256": original,
                 "patched_sha256": patched,
             }, f"{group} hash mapping changed: {name}")
+    files = current_files
     local = value["local_sources"]
     require(isinstance(local, dict) and set(local) == {BYTE_SOURCE, BYTE_PARSER_SOURCE}, "unexpected local source files")
     require(set(local).isdisjoint(pristine), "local source claimed as upstream pristine")
-    for name, expected in ((BYTE_SOURCE, BYTE_SOURCE_SHA256),
-                           (BYTE_PARSER_SOURCE, CLASS_FIELD_SOURCE_SHA256)):
+    for name, expected in ((BYTE_SOURCE, RESOURCE_BYTE_SOURCE_SHA256),
+                           (BYTE_PARSER_SOURCE, RESOURCE_PARSER_SOURCE_SHA256)):
         require(name in files, f"missing local source inventory: {name}")
         metadata = {**files[name], "origin": "Ideomancer-authored", "license": "MIT"}
         if name == BYTE_SOURCE:
@@ -456,6 +482,17 @@ def parse_provenance(data):
             metadata["previous_sha256"] = BYTE_PARSER_SOURCE_SHA256
         require(local[name] == metadata, f"local source metadata or inventory mismatch: {name}")
         require(files[name]["sha256"] == expected, f"reviewed local source hash changed: {name}")
+    mappings = value["resource_origin_experiment"]
+    require(isinstance(mappings, dict) and set(mappings) == set(RESOURCE_FILES),
+            "unexpected resource_origin_experiment files")
+    for name in RESOURCE_FILES:
+        require(name in files, f"missing resource_origin_experiment inventory: {name}")
+        require(mappings[name] == {
+            "original_bytes": RESOURCE_PREDECESSORS[name]["bytes"],
+            "original_sha256": RESOURCE_PREDECESSORS[name]["sha256"],
+            "patched_sha256": files[name]["sha256"],
+        } and type(mappings[name].get("original_bytes")) is int,
+                f"resource_origin_experiment hash mapping changed: {name}")
     require({name for name in files if "/src/" in name} == set(pristine) | set(local), "source set changed")
     require({name for name in pristine if files[name] != pristine[name]}
             == set(POLICY_FILES) | set(BYTE_LEXER_FILES) | set(BYTE_PARSER_FILES), "modified upstream source set changed")
@@ -471,9 +508,10 @@ def parse_provenance(data):
                              (DICTIONARY_ITEM_PATCH, DICTIONARY_ITEM_PATCH_SHA256),
                               (FUNCTION_FIELD_PATCH, FUNCTION_FIELD_PATCH_SHA256),
                                (PLAIN_NAME_FIRST_CALL_PATCH, PLAIN_NAME_FIRST_CALL_PATCH_SHA256),
-                               (CLASS_FIELD_PATCH, CLASS_FIELD_PATCH_SHA256)):
+                                (CLASS_FIELD_PATCH, CLASS_FIELD_PATCH_SHA256),
+                                (RESOURCE_PATCH, RESOURCE_PATCH_SHA256)):
         require(name in files and files[name]["sha256"] == expected, f"reviewed patch hash changed: {name}")
-    require(len(files) == 98, "unexpected reviewed file count")
+    require(len(files) == 99, "unexpected reviewed file count")
     # Pin the whole reviewed inventory, not hashes supplied by a mutable sidecar.
     require(digest(data) == PROVENANCE_SHA256, "reviewed provenance digest changed")
     return value
@@ -840,6 +878,23 @@ def reverse_class_field_patch(patch, sources, mappings):
     return intermediate
 
 
+def reverse_resource_patch(patch, sources, mappings):
+    """Remove only patch 14 before any historical reversal; no fuzz or rebasing."""
+    require(set(sources) == set(mappings) == set(RESOURCE_FILES), "unexpected resource source files")
+    for name, content in sources.items():
+        require(mappings[name] == {
+            "original_bytes": RESOURCE_PREDECESSORS[name]["bytes"],
+            "original_sha256": RESOURCE_PREDECESSORS[name]["sha256"],
+            "patched_sha256": digest(content),
+        } and type(mappings[name].get("original_bytes")) is int,
+                f"resource output or predecessor mapping mismatch: {name}")
+    restored = reverse_policy_patch(patch, sources)
+    for name, content in restored.items():
+        require({"bytes": len(content), "sha256": digest(content)} == RESOURCE_PREDECESSORS[name],
+                f"resource schema-13 predecessor mismatch: {name}")
+    return restored
+
+
 def check_vendor(root):
     root = Path(root)
     require(not root.is_symlink() and not root.parent.is_symlink(), "symlink vendor boundary")
@@ -851,13 +906,21 @@ def check_vendor(root):
     files = {**provenance["files"], "provenance.json": {"bytes": len(data), "sha256": digest(data)}}
     validate_inventory(root, files)
     pristine = provenance["pristine_sources"]
+    resource_inputs = reverse_resource_patch(
+        (root / RESOURCE_PATCH).read_bytes().decode("utf-8"),
+        {name: (root / name).read_bytes() for name in RESOURCE_FILES},
+        provenance["resource_origin_experiment"])
+
+    def historical_source(name):
+        return resource_inputs[name] if name in resource_inputs else (root / name).read_bytes()
+
     f3c9 = reverse_class_field_patch(
         (root / CLASS_FIELD_PATCH).read_bytes().decode("utf-8"),
-        {name: (root / name).read_bytes() for name in CLASS_FIELD_FILES},
+        {name: historical_source(name) for name in CLASS_FIELD_FILES},
         provenance["class_field_construction_experiment"])
     f3c8 = reverse_plain_name_first_call_patch(
         (root / PLAIN_NAME_FIRST_CALL_PATCH).read_bytes().decode("utf-8"),
-        {name: f3c9[name] if name in f3c9 else (root / name).read_bytes() for name in PLAIN_NAME_FIRST_CALL_FILES},
+        {name: f3c9[name] if name in f3c9 else historical_source(name) for name in PLAIN_NAME_FIRST_CALL_FILES},
         provenance["plain_name_first_call_construction_experiment"])
     restored = {**f3c9, **f3c8}
     f3c7 = reverse_function_field_patch(
@@ -896,7 +959,7 @@ def check_vendor(root):
         {name: restored[name] for name in ARGUMENT_FILES},
         provenance["argument_construction_experiment"])
     restored.update(f2)
-    parser_patched = {name: restored[name] if name in restored else (root / name).read_bytes()
+    parser_patched = {name: restored[name] if name in restored else historical_source(name)
                       for name in BYTE_PARSER_FILES}
     originals = reverse_parser_patch(
         (root / "patches/byte-parser-experiment.patch").read_bytes().decode("utf-8"),
@@ -907,7 +970,7 @@ def check_vendor(root):
         (root / "patches/ast-only-policy.patch").read_bytes().decode("utf-8"), patched)
     validate_policy(patched, policy_originals)
     originals.update(policy_originals)
-    byte_patched = {name: (root / name).read_bytes() for name in BYTE_LEXER_FILES}
+    byte_patched = {name: historical_source(name) for name in BYTE_LEXER_FILES}
     originals.update(reverse_policy_patch(
         (root / "patches/byte-lexer-experiment.patch").read_bytes().decode("utf-8"), byte_patched))
     for name, expected in pristine.items():

@@ -5,9 +5,12 @@ use super::native_target::{
 };
 use super::*;
 use ruff_python_parser::byte::{
-    parse_module_checked, ByteParseFailure, ByteParseLimits, ByteSourceError, ParserStats,
+    parse_module_checked, parse_module_checked_observed, ByteParseFailure, ByteParseLimits,
+    ByteSourceError, ParserStats,
 };
-use ruff_python_parser::lexer::byte::{ByteLexFailure, ByteViewError};
+use ruff_python_parser::lexer::byte::{
+    ByteLexFailure, ByteViewError, ResourceCause, ResourceCounter, ResourceFailure, ResourceStage,
+};
 use std::cell::{Cell, RefCell};
 
 #[derive(Debug)]
@@ -110,6 +113,70 @@ struct Execution<'a> {
     parse_limits: ByteParseLimits,
     control: Option<&'a NativeControl>,
     limits: Limits,
+}
+
+fn native_parser_failure(index: usize, failure: ResourceFailure) -> NativeFailure {
+    let (phase, site, origin) = match failure.stage {
+        ResourceStage::Lexer => (
+            NativePhase::LexParse,
+            AllocationSite::LexerStorage,
+            BoundOrigin::LexParse,
+        ),
+        ResourceStage::Parser => (
+            NativePhase::LexParse,
+            AllocationSite::ParserStorage,
+            BoundOrigin::LexParse,
+        ),
+        ResourceStage::SourceView => (
+            NativePhase::SourceView,
+            AllocationSite::SourceView,
+            BoundOrigin::SourceView,
+        ),
+        ResourceStage::Finish => (
+            NativePhase::ParserFinish,
+            AllocationSite::ParserFinish,
+            BoundOrigin::ParserFinish,
+        ),
+    };
+    let cause = match failure.cause {
+        ResourceCause::Quota {
+            counter,
+            used,
+            requested,
+            limit,
+        } => {
+            let counter = match counter {
+                ResourceCounter::InputBytes => NativeCounter::LexerInputBytes,
+                ResourceCounter::LexerWork => NativeCounter::LexerWork,
+                ResourceCounter::LexerTokens => NativeCounter::LexerTokens,
+                ResourceCounter::LexerDepth => NativeCounter::LexerDepth,
+                ResourceCounter::LexerCheckpoints => NativeCounter::LexerCheckpoints,
+                ResourceCounter::LexerDiagnostics => NativeCounter::LexerDiagnostics,
+                ResourceCounter::LexerBytes => NativeCounter::LexerBytes,
+                ResourceCounter::ParserWork => NativeCounter::ParserWork,
+                ResourceCounter::ParserDepth => NativeCounter::ParserDepth,
+                ResourceCounter::ConstructionDepth => NativeCounter::ConstructionDepth,
+                ResourceCounter::ParserDiagnostics => NativeCounter::ParserDiagnostics,
+                ResourceCounter::ParserBytes => NativeCounter::ParserBytes,
+            };
+            return NativeFailure::file_quota(index, phase, counter, used, requested, limit);
+        }
+        ResourceCause::Allocation => NativeCause::Allocation { site },
+        ResourceCause::ArithmeticOverflow => NativeCause::InternalInvariant {
+            site: InvariantSite::AccountingOverflow,
+        },
+        ResourceCause::RepresentationLimit => NativeCause::InternalInvariant {
+            site: InvariantSite::ParserRepresentation,
+        },
+        ResourceCause::IdentityExhausted => NativeCause::InternalInvariant {
+            site: InvariantSite::ParserIdentity,
+        },
+        ResourceCause::Invariant => NativeCause::InternalInvariant {
+            site: InvariantSite::InvalidScope,
+        },
+        ResourceCause::Unclassified => NativeCause::UnclassifiedNativeBound { origin },
+    };
+    NativeFailure::invocation(cause, phase, Some(index))
 }
 
 impl Execution<'_> {
@@ -641,17 +708,37 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
     let cancel = RefCell::new(cancel);
     let mut parser_check =
         || execution.poll(&mut cancel.borrow_mut(), Checkpoint::Token, Some(index));
+    let control = execution.control;
+    let observed = Cell::new(None);
+    let observe = |failure| {
+        if observed.get().is_none() {
+            observed.set(Some(failure));
+            if let Some(control) = control {
+                control.record(native_parser_failure(index, failure));
+            }
+        }
+    };
     // Legacy always uses F2 defaults; only the controlled Native path injects limits.
-    let parsed = parse_module_checked(bytes, options(), execution.parse_limits, &mut parser_check);
+    let parsed = if control.is_some() {
+        parse_module_checked_observed(
+            bytes,
+            options(),
+            execution.parse_limits,
+            &mut parser_check,
+            &observe,
+        )
+    } else {
+        parse_module_checked(bytes, options(), execution.parse_limits, &mut parser_check)
+    };
     if let Err(failure) = &parsed {
         match failure {
-            ByteParseFailure::Input(ByteLexFailure::ResourceLimit) => {
+            ByteParseFailure::Input(ByteLexFailure::ResourceLimit) if observed.get().is_none() => {
                 execution.unknown(BoundOrigin::LexParse, NativePhase::LexParse, Some(index))
             }
             ByteParseFailure::View {
                 error: ByteViewError::ResourceLimit,
                 ..
-            } => execution.unknown(
+            } if observed.get().is_none() => execution.unknown(
                 BoundOrigin::SourceView,
                 NativePhase::SourceView,
                 Some(index),
@@ -1013,11 +1100,13 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
                     deadline
                 }
                 ByteSourceError::ResourceLimit => {
-                    execution.unknown(
-                        BoundOrigin::SourceView,
-                        NativePhase::SourceView,
-                        Some(index),
-                    );
+                    if observed.get().is_none() {
+                        execution.unknown(
+                            BoundOrigin::SourceView,
+                            NativePhase::SourceView,
+                            Some(index),
+                        );
+                    }
                     resource
                 }
                 ByteSourceError::ForeignOwner => {
@@ -1070,6 +1159,7 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
         } else if diagnostic == Diagnostic::CompatibilityLimit
             && !budget_failed.get()
             && !execution.terminal()
+            && observed.get().is_none()
         {
             execution.unknown(
                 BoundOrigin::Compatibility,
@@ -1094,6 +1184,171 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn observed_resource_mapping_preserves_actual_stage_and_terminal_cause() {
+        for (stage, phase, allocation, origin) in [
+            (
+                ResourceStage::Lexer,
+                NativePhase::LexParse,
+                AllocationSite::LexerStorage,
+                BoundOrigin::LexParse,
+            ),
+            (
+                ResourceStage::Parser,
+                NativePhase::LexParse,
+                AllocationSite::ParserStorage,
+                BoundOrigin::LexParse,
+            ),
+            (
+                ResourceStage::SourceView,
+                NativePhase::SourceView,
+                AllocationSite::SourceView,
+                BoundOrigin::SourceView,
+            ),
+            (
+                ResourceStage::Finish,
+                NativePhase::ParserFinish,
+                AllocationSite::ParserFinish,
+                BoundOrigin::ParserFinish,
+            ),
+        ] {
+            for (cause, expected) in [
+                (
+                    ResourceCause::Allocation,
+                    NativeCause::Allocation { site: allocation },
+                ),
+                (
+                    ResourceCause::ArithmeticOverflow,
+                    NativeCause::InternalInvariant {
+                        site: InvariantSite::AccountingOverflow,
+                    },
+                ),
+                (
+                    ResourceCause::RepresentationLimit,
+                    NativeCause::InternalInvariant {
+                        site: InvariantSite::ParserRepresentation,
+                    },
+                ),
+                (
+                    ResourceCause::IdentityExhausted,
+                    NativeCause::InternalInvariant {
+                        site: InvariantSite::ParserIdentity,
+                    },
+                ),
+                (
+                    ResourceCause::Invariant,
+                    NativeCause::InternalInvariant {
+                        site: InvariantSite::InvalidScope,
+                    },
+                ),
+                (
+                    ResourceCause::Unclassified,
+                    NativeCause::UnclassifiedNativeBound { origin },
+                ),
+            ] {
+                let control = NativeControl::new(1).unwrap();
+                let failure = native_parser_failure(0, ResourceFailure { stage, cause });
+                assert_eq!(failure, NativeFailure::invocation(expected, phase, Some(0)));
+                control.record(failure);
+                control.record_cancelled(NativePhase::LexParse, Some(0));
+                assert_eq!(control.terminal().unwrap().primary, failure);
+                assert!(control.local_failure(0).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn cancellation_after_observed_local_parser_quota_is_terminal_not_partial() {
+        let sources = [Source {
+            path: "unit.py".into(),
+            module: "unit".into(),
+            bytes: b"pass\n".to_vec(),
+            hex: "706173730a".into(),
+        }];
+        let control = NativeControl::new(1).unwrap();
+        let mut outcomes = Vec::new();
+        let result = run_native_context(
+            &sources,
+            Limits::default(),
+            &mut Cancellation {
+                expired: false,
+                check: |_| control.local_failure(0).is_some(),
+            },
+            &mut |_, _, _, _, _| panic!("failed parse must not consume"),
+            &mut outcomes,
+            &control,
+            NativeByteLimits {
+                source_limits: ByteSourceLimits::default(),
+                parse_limits: ByteParseLimits {
+                    parser_work: 0,
+                    ..ByteParseLimits::default()
+                },
+            },
+        );
+        assert_eq!(result.unwrap_err(), FrontEndError::ReportLimit);
+        assert!(outcomes.is_empty());
+        assert_eq!(
+            control.local_failure(0),
+            Some(NativeFailure::file_quota(
+                0,
+                NativePhase::LexParse,
+                NativeCounter::ParserWork,
+                0,
+                1,
+                0,
+            ))
+        );
+        assert_eq!(
+            control.terminal().unwrap().primary,
+            NativeFailure::cancelled(NativePhase::LexParse, Some(0))
+        );
+    }
+
+    #[test]
+    fn vendor_cancelled_after_observation_preserves_legacy_poll_and_error_priority() {
+        let limits = ByteParseLimits {
+            parser_work: 0,
+            ..ByteParseLimits::default()
+        };
+        let first = Cell::new(None);
+        let mut observed_polls = 0;
+        let observed_error = parse_module_checked_observed(
+            b"pass\n",
+            options(),
+            limits,
+            &mut || {
+                observed_polls += 1;
+                first.get().is_some()
+            },
+            &|failure| first.set(Some(failure)),
+        )
+        .unwrap_err();
+        assert!(matches!(
+            observed_error,
+            ByteParseFailure::Input(ByteLexFailure::Cancelled)
+        ));
+        assert!(matches!(
+            first.get(),
+            Some(ResourceFailure {
+                stage: ResourceStage::Parser,
+                cause: ResourceCause::Quota {
+                    counter: ResourceCounter::ParserWork,
+                    used: 0,
+                    requested: 1,
+                    limit: 0
+                },
+            })
+        ));
+        let mut legacy_polls = 0;
+        let legacy_error = parse_module_checked(b"pass\n", options(), limits, &mut || {
+            legacy_polls += 1;
+            legacy_polls == observed_polls
+        })
+        .unwrap_err();
+        assert_eq!(observed_error, legacy_error);
+        assert_eq!(observed_polls, legacy_polls);
+    }
 
     #[test]
     fn native_report_capacity_records_actual_writer_debit_before_source_work() {
@@ -1635,7 +1890,7 @@ mod tests {
     }
 
     #[test]
-    fn native_known_compatibility_guard_is_local_but_opaque_parser_bound_is_terminal() {
+    fn native_known_compatibility_and_observed_parser_guards_are_local() {
         let sources = [Source {
             path: "unit.py".into(),
             module: "unit".into(),
@@ -1684,19 +1939,21 @@ mod tests {
                 );
                 assert!(control.terminal().is_none());
             } else {
-                assert!(matches!(result, Err(FrontEndError::ReportLimit)));
-                assert!(outcomes.is_empty());
+                let report = result.unwrap();
+                assert_eq!(report.files[0].admission, Admission::ResourceLimit);
+                assert_eq!(outcomes.len(), 1);
                 assert_eq!(
-                    control.terminal().unwrap().primary,
-                    NativeFailure::invocation(
-                        NativeCause::UnclassifiedNativeBound {
-                            origin: BoundOrigin::LexParse,
-                        },
+                    control.local_failure(0),
+                    Some(NativeFailure::file_quota(
+                        0,
                         NativePhase::LexParse,
-                        Some(0),
-                    )
+                        NativeCounter::ParserWork,
+                        0,
+                        1,
+                        0,
+                    ))
                 );
-                assert!(control.local_failure(0).is_none());
+                assert!(control.terminal().is_none());
             }
         }
     }
