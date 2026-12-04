@@ -292,7 +292,7 @@ impl Driver<'_> {
         let (head, tail) = callee
             .find('.')
             .map_or((callee, ""), |i| (&callee[..i], &callee[i..]));
-        let alias = self.projection.lookup(
+        let alias = self.projection.lookup_detailed(
             self.scope,
             head,
             &mut work(self.sink, self.check, None, self.semantic_working),

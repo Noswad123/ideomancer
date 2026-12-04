@@ -135,7 +135,7 @@ impl<'src, 'check> Parser<'src, 'check> {
                 self.add_error(ParseErrorType::InvalidStarPatternUsage, &lhs)?;
             }
 
-            let ident = self.parse_identifier()?;
+            let ident = self.parse_pattern_capture_target()?;
             lhs = Pattern::MatchAs(ast::PatternMatchAs {
                 range: self.node_range(start),
                 name: Some(ident),
@@ -152,6 +152,9 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/compound_stmts.html#grammar-token-python-grammar-closed_pattern>
     fn parse_match_pattern_lhs(&mut self, allow_star_pattern: AllowStarPattern) -> PResult<Pattern> {
         let _guard = self.enter_parse()?;
+        if self.options.ast_only {
+            return self.parse_closed_pattern_ast_only(allow_star_pattern);
+        }
         let start = self.node_start();
 
         let mut lhs = match self.current_token_kind() {
@@ -181,6 +184,165 @@ impl<'src, 'check> Parser<'src, 'check> {
         Ok(lhs)
     }
 
+    /// Keep concrete closed-pattern productions separate from expression suffixes.
+    /// The caller already holds the pattern's parse guard.
+    fn parse_closed_pattern_ast_only(
+        &mut self,
+        allow_star_pattern: AllowStarPattern,
+    ) -> PResult<Pattern> {
+        match self.current_token_kind() {
+            TokenKind::Lbrace => Ok(Pattern::MatchMapping(self.parse_match_pattern_mapping()?)),
+            TokenKind::Star => {
+                let pattern = self.parse_match_pattern_star()?;
+                if allow_star_pattern.is_no() {
+                    self.add_error(ParseErrorType::InvalidStarPatternUsage, &pattern)?;
+                }
+                Ok(Pattern::MatchStar(pattern))
+            }
+            TokenKind::Lpar | TokenKind::Lsqb => self.parse_parenthesized_or_sequence_pattern(),
+            TokenKind::Minus | TokenKind::Int | TokenKind::Float | TokenKind::Complex => {
+                self.parse_numeric_pattern_ast_only()
+            }
+            TokenKind::None | TokenKind::True | TokenKind::False | TokenKind::String
+            | TokenKind::FStringStart | TokenKind::TStringStart => self.parse_match_pattern_literal(),
+            _ if self.at_name_or_soft_keyword() => self.parse_name_pattern_ast_only(false),
+            _ => {
+                self.add_error(
+                    ParseErrorType::UnexpectedExpressionToken,
+                    self.current_token_range(),
+                )?;
+                // Sequence recovery recognizes '+' as an element start, even when
+                // no numeric token follows. Consume the prefix, not a delimiter.
+                if self.eat(TokenKind::Plus)? {
+                    self.parse_match_pattern_lhs(AllowStarPattern::No)
+                } else {
+                    self.parse_match_pattern_literal()
+                }
+            }
+        }
+    }
+
+    fn parse_pattern_capture_target(&mut self) -> PResult<ast::Identifier> {
+        if self.options.ast_only
+            && self.at(TokenKind::Name)
+            && self.source_bytes(self.current_token_range())? == b"_"
+        {
+            self.add_error(
+                ParseErrorType::UnexpectedExpressionToken,
+                self.current_token_range(),
+            )?;
+        }
+        self.parse_identifier()
+    }
+
+    /// Mapping attributes allow a raw `_` root, unlike whole value/class patterns.
+    fn parse_name_pattern_ast_only(&mut self, mapping_key: bool) -> PResult<Pattern> {
+        let start = self.node_start();
+        let wildcard = self.at(TokenKind::Name)
+            && self.source_bytes(self.current_token_range())? == b"_";
+        let ident = self.parse_identifier()?;
+        if wildcard && !mapping_key {
+            return Ok(Pattern::MatchAs(ast::PatternMatchAs {
+                range: ident.range,
+                name: None,
+                pattern: None,
+                node_index: AtomicNodeIndex::dummy(),
+            }));
+        }
+
+        let pattern = if self.at(TokenKind::Dot) {
+            let name = Expr::Name(ast::ExprName {
+                range: ident.range,
+                id: ident.id,
+                ctx: ExprContext::Load,
+                node_index: AtomicNodeIndex::dummy(),
+            });
+            let value = self.parse_attr_expr_for_match_pattern(name, start)?;
+            Pattern::MatchValue(ast::PatternMatchValue {
+                range: self.node_range(start),
+                value: Box::new(value),
+                node_index: AtomicNodeIndex::dummy(),
+            })
+        } else {
+            if mapping_key {
+                self.add_error(ParseErrorType::UnexpectedExpressionToken, ident.range)?;
+            }
+            Pattern::MatchAs(ast::PatternMatchAs {
+                range: ident.range,
+                name: Some(ident),
+                pattern: None,
+                node_index: AtomicNodeIndex::dummy(),
+            })
+        };
+        if !mapping_key && self.at(TokenKind::Lpar) {
+            Ok(Pattern::MatchClass(self.parse_match_pattern_class(pattern, start)?))
+        } else {
+            Ok(pattern)
+        }
+    }
+
+    /// Consume signed_number, optionally followed by a direct imaginary token.
+    fn parse_numeric_pattern_ast_only(&mut self) -> PResult<Pattern> {
+        let start = self.node_start();
+        let negative = self.eat(TokenKind::Minus)?;
+        let kind = self.current_token_kind();
+        if !matches!(kind, TokenKind::Int | TokenKind::Float | TokenKind::Complex) {
+            self.add_error(ParseErrorType::ExpectedRealNumber, self.current_token_range())?;
+            return self.parse_match_pattern_lhs(AllowStarPattern::No);
+        }
+        let Pattern::MatchValue(mut literal) = self.parse_match_pattern_literal()? else {
+            unreachable!()
+        };
+        if negative {
+            literal.value = Box::new(Expr::UnaryOp(ast::ExprUnaryOp {
+                op: ast::UnaryOp::USub,
+                operand: literal.value,
+                range: self.node_range(start),
+                node_index: AtomicNodeIndex::dummy(),
+            }));
+            literal.range = self.node_range(start);
+        }
+        if matches!(self.current_token_kind(), TokenKind::Plus | TokenKind::Minus) {
+            if kind == TokenKind::Complex {
+                self.add_error(ParseErrorType::ExpectedRealNumber, &literal)?;
+            }
+            let op = if self.eat(TokenKind::Plus)? {
+                Operator::Add
+            } else {
+                self.bump(TokenKind::Minus)?;
+                Operator::Sub
+            };
+            if !self.at(TokenKind::Complex) {
+                self.add_error(
+                    ParseErrorType::ExpectedImaginaryNumber,
+                    self.current_token_range(),
+                )?;
+                return Ok(Pattern::MatchValue(literal));
+            }
+            let Pattern::MatchValue(rhs) = self.parse_match_pattern_literal()? else {
+                unreachable!()
+            };
+            literal.value = Box::new(Expr::BinOp(ast::ExprBinOp {
+                left: literal.value,
+                op,
+                right: rhs.value,
+                range: self.node_range(start),
+                node_index: AtomicNodeIndex::dummy(),
+            }));
+            literal.range = self.node_range(start);
+        }
+        Ok(Pattern::MatchValue(literal))
+    }
+
+    fn parse_mapping_key_ast_only(&mut self) -> PResult<Pattern> {
+        let _guard = self.enter_parse()?;
+        if self.at_name_or_soft_keyword() {
+            self.parse_name_pattern_ast_only(true)
+        } else {
+            self.parse_closed_pattern_ast_only(AllowStarPattern::No)
+        }
+    }
+
     /// Parses a mapping pattern.
     ///
     /// # Panics
@@ -201,7 +363,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             let mapping_item_start = parser.node_start();
 
             if parser.eat(TokenKind::DoubleStar)? {
-                let identifier = parser.parse_identifier()?;
+                let identifier = parser.parse_pattern_capture_target()?;
                 if rest.is_some() {
                     parser.add_error(
                         ParseErrorType::OtherError(
@@ -218,7 +380,12 @@ impl<'src, 'check> Parser<'src, 'check> {
             } else {
                 parser.reserve(&mut keys, 1)?;
                 parser.reserve(&mut patterns, 1)?;
-                let key = match parser.parse_match_pattern_lhs(AllowStarPattern::No)? {
+                let key_pattern = if parser.options.ast_only {
+                    parser.parse_mapping_key_ast_only()?
+                } else {
+                    parser.parse_match_pattern_lhs(AllowStarPattern::No)?
+                };
+                let key = match key_pattern {
                     Pattern::MatchValue(ast::PatternMatchValue { value, .. }) => *value,
                     Pattern::MatchSingleton(ast::PatternMatchSingleton {
                         value,
@@ -288,11 +455,19 @@ impl<'src, 'check> Parser<'src, 'check> {
         let start = self.node_start();
         self.bump(TokenKind::Star)?;
 
+        let raw_wildcard = if self.options.ast_only {
+            self.at(TokenKind::Name)
+                && self.source_bytes(self.current_token_range())? == b"_"
+        } else {
+            false
+        };
         let ident = self.parse_identifier()?;
 
         Ok(ast::PatternMatchStar {
             range: self.node_range(start),
-            name: if ident.is_valid() && ident.id == "_" {
+            name: if (self.options.ast_only && raw_wildcard)
+                || (!self.options.ast_only && ident.is_valid() && ident.id == "_")
+            {
                 None
             } else {
                 Some(ident)
@@ -351,6 +526,9 @@ impl<'src, 'check> Parser<'src, 'check> {
                 Some(parentheses),
             )?);
         } else {
+            if self.options.ast_only && pattern.is_match_star() {
+                self.add_error(ParseErrorType::InvalidStarPatternUsage, &pattern)?;
+            }
             self.expect(parentheses.closing_kind())?;
         }
 
@@ -724,9 +902,30 @@ impl<'src, 'check> Parser<'src, 'check> {
             RecoveryContextKind::MatchPatternClassArguments,
             |parser| {
                 let pattern_start = parser.node_start();
+                if parser.options.ast_only
+                    && parser.at_name_or_soft_keyword()
+                    && parser.peek()? == TokenKind::Equal
+                {
+                    let key = parser.parse_identifier()?;
+                    parser.bump(TokenKind::Equal)?;
+                    has_seen_pattern = false;
+                    has_seen_keyword_pattern = true;
+                    parser.reserve(&mut keywords, 1)?;
+                    let value_pattern = parser.parse_match_pattern(AllowStarPattern::No)?;
+                    keywords.push(ast::PatternKeyword {
+                        attr: key,
+                        pattern: value_pattern,
+                        range: parser.node_range(pattern_start),
+                        node_index: AtomicNodeIndex::dummy(),
+                    });
+                    return Ok(());
+                }
                 let pattern = parser.parse_match_pattern(AllowStarPattern::No)?;
 
                 if parser.eat(TokenKind::Equal)? {
+                    if parser.options.ast_only {
+                        parser.add_error(ParseErrorType::UnexpectedExpressionToken, &pattern)?;
+                    }
                     has_seen_pattern = false;
                     has_seen_keyword_pattern = true;
 

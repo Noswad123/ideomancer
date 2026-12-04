@@ -1,7 +1,8 @@
 //! Private finite reference intent, distinct from the legacy Python >=3.12 helper.
 //! Metadata presence does not establish G4 acceptance or resource compliance.
 
-use super::CompatibilityStatus;
+use super::{failures, CompatibilityStatus};
+use crate::analysis::python_projection as projection;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::cell::RefCell;
@@ -175,9 +176,79 @@ pub(in crate::analysis) enum NativeCause {
     InternalInvariant {
         site: InvariantSite,
     },
+    ProjectionBound {
+        site: projection::Site,
+        debit: CheckedDebit,
+    },
+    ProjectionAllocation {
+        site: projection::Site,
+    },
+    ProjectionArithmeticOverflow {
+        site: projection::Site,
+    },
+    ProjectionInvariant {
+        site: projection::Site,
+    },
+    CompatibilityBound {
+        site: failures::ResourceSite,
+        debit: CheckedDebit,
+    },
+    CompatibilityAllocation {
+        site: failures::ResourceSite,
+    },
+    CompatibilityArithmeticOverflow {
+        site: failures::ResourceSite,
+    },
     UnclassifiedNativeBound {
         origin: BoundOrigin,
     },
+}
+
+impl From<projection::Failure> for NativeCause {
+    fn from(failure: projection::Failure) -> Self {
+        let site = failure.site;
+        match failure.cause {
+            projection::Cause::Bound {
+                used,
+                requested,
+                limit,
+            } => Self::ProjectionBound {
+                site,
+                debit: CheckedDebit {
+                    used,
+                    requested,
+                    limit,
+                },
+            },
+            projection::Cause::Allocation => Self::ProjectionAllocation { site },
+            projection::Cause::ArithmeticOverflow => Self::ProjectionArithmeticOverflow { site },
+            projection::Cause::Invariant => Self::ProjectionInvariant { site },
+        }
+    }
+}
+
+impl From<failures::ResourceFailure> for NativeCause {
+    fn from(failure: failures::ResourceFailure) -> Self {
+        let site = failure.site;
+        match failure.cause {
+            failures::ResourceCause::Bound {
+                used,
+                requested,
+                limit,
+            } => Self::CompatibilityBound {
+                site,
+                debit: CheckedDebit {
+                    used,
+                    requested,
+                    limit,
+                },
+            },
+            failures::ResourceCause::Allocation => Self::CompatibilityAllocation { site },
+            failures::ResourceCause::ArithmeticOverflow => {
+                Self::CompatibilityArithmeticOverflow { site }
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -461,8 +532,18 @@ mod control_tests {
     #[test]
     fn terminal_carrier_is_copy_and_bounded_without_heap_storage() {
         fn require_copy<T: Copy>() {}
+        require_copy::<crate::analysis::python_projection::Failure>();
+        require_copy::<failures::ResourceFailure>();
+        require_copy::<NativeCause>();
+        require_copy::<NativeFailure>();
         require_copy::<NativeTerminal>();
-        assert!(std::mem::size_of::<NativeTerminal>() <= 128);
+        let cause_size = std::mem::size_of::<NativeCause>();
+        assert!(cause_size <= 40, "NativeCause size: {cause_size} > 40");
+        let terminal_size = std::mem::size_of::<NativeTerminal>();
+        assert!(
+            terminal_size <= 128,
+            "NativeTerminal size: {terminal_size} > 128"
+        );
     }
 
     #[test]

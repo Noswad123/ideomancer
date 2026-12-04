@@ -424,15 +424,29 @@ fn f3d1_attachment_and_expression_near_misses_remain_uncertified() {
 
 #[test]
 fn f3d1_fstring_type_and_ignore_exclusions_preserve_opaque_debug_comments() {
-    for bytes in [
-        b"sink(f'{x # type: \xff\n}')".as_slice(),
-        b"sink(f'{x # type: ignore[\xff]\n}')",
-        b"sink(f'{x # type: T\n}')",
+    for (bytes, status, line) in [
+        (
+            b"sink(f'{x # type: \xff\n}')".as_slice(),
+            FactStatus::UnsupportedSyntax,
+            None,
+        ),
+        (
+            b"sink(f'{x # type: ignore[\xff]\n}')".as_slice(),
+            FactStatus::UnsupportedSyntax,
+            None,
+        ),
+        (
+            b"sink(f'{x # type: T\n}')".as_slice(),
+            FactStatus::SyntaxError,
+            Some(1),
+        ),
     ] {
         let sources = [source(bytes)];
-        let (report, _, trace) = bytes_with_trace(&sources);
-        assert_eq!(report.files[0].status, FactStatus::UnsupportedSyntax);
+        let (report, outcomes, trace) = bytes_with_trace(&sources);
+        assert_eq!(report.files[0].status, status);
+        assert_eq!(report.files[0].failure_line, line);
         assert_eq!(report.files[0].failure, None);
+        parsed_once(&outcomes[0], OriginalBytes);
         assert_baselines(&report, &trace);
     }
     for bytes in [

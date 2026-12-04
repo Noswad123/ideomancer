@@ -4,8 +4,8 @@ use std::fmt::Debug;
 
 /// The column index of an indentation.
 ///
-/// A space increments the column by one. A tab adds up to 2 (if tab size is 2) indices, but just one
-/// if the column isn't even.
+/// A space increments the column by one. A tab advances to the next multiple of
+/// eight, independently of the alternate character column used to detect ambiguity.
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Default)]
 pub(super) struct Column(u32);
 
@@ -33,7 +33,7 @@ pub(super) struct Indentation {
 }
 
 impl Indentation {
-    const TAB_SIZE: u32 = 2;
+    const TAB_SIZE: u32 = 8;
 
     pub(super) const fn root() -> Self {
         Self {

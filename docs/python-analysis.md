@@ -17,20 +17,76 @@ supports local syntax-only discovery and saved views; Rust remains future work.
 
 ## Overview
 
-**Current compatibility correction: root-lambda parameter comments.**
-Proved cuts in default-free lambda headers reject a type comment at that comment; a
-completed ASCII NAME body prefix can consume it in the outer parameter grammar,
-then fail at the following token. Earlier comments and f-string barriers retain
-precedence. Defaults, grouped/nested and non-ASCII unproved prefixes still decline;
-certificate authority, malformed-byte handling, production and vendor are unchanged.
-The original 787-case matrix now compares 760 outcomes with 27 unresolved
-exclusions (twelve more promoted); the expanded matrix and 126-case integration
-oracle pass. Validation covers all 668 ordinary Ruff tests across the timed-out
-run (420 completed) and resumed run (248 passed), not one uninterrupted run;
-26 API tests, all 206 explicit reference gates, formatting and Clippy pass.
-Initial test assumptions about index headroom and older line-only controls were
-corrected without changing runtime code. G4 remains OPEN. Guarded cleanup removed
-about 1.21 GiB; `target/` is absent, no scratch retained and no Cargo afterward.
+**Current grammar correction: direct nested-star operands.** AST-only parsing now
+rejects a starred expression whose immediate operand is another starred expression,
+including call and class-base arguments such as `f(* *items)`. This is not a
+recursive descendant ban: tuple/list/set-mediated nesting, generators, broader
+call operands and compiler-only-invalid AST controls remain accepted. Default-false
+parsing, tokens/bytes, quotas, policy names and certificate authority are unchanged.
+Rejected files keep module/hash baselines without semantic records; G4 remains OPEN.
+The regression failed before the fix. Pinned CPython agrees on 115 sources checked
+as str and bytes (230 rows): 64 accepted with matching expression edges, contexts
+and spans, 51 rejected. Complete facts/raw replay match on 101 inputs, preserving
+the prior 97 and empty codec/resource exclusions. Validation: 198 ordinary
+regressions, 26 API tests, all 215 explicit gates (including known differences),
+587 unique script tests across discovery/isolation lanes, formatting, Clippy and
+source/vendor checks pass. Read-only review found no material issues. Schema 21
+adds one reversible source patch above all 20 frozen layers. Production/public
+defaults stay unchanged; fingerprints change. No full-project/full construction-suite
+run or rejection class/line certification is claimed.
+
+**Previous grammar correction: grouping provenance after operator reduction.**
+AST-only parsing now clears left-operand grouping when a binary, comparison or
+Boolean operator constructs a new expression. This rejects display unpacking such
+as `[*(a) < b]` and `{**(a) or b}` without rejecting whole-expression grouping
+(`[*(a < b)]`), valid arithmetic operands or the broader call-argument grammar.
+No tokens, source bytes, default-false behavior, quotas or certificate authority
+change. Rejected files keep module/hash baselines without semantic records.
+The regression failed before the fix. Pinned CPython agrees on 220 sources checked
+as str and bytes (440 rows): 126 accepted with matching structure/contexts/spans,
+94 rejected. Complete facts/raw replay match on 97 inputs, preserving the prior 93
+and empty codec/resource exclusions. Validation: 193 ordinary regressions, 26 API
+tests, all 214 explicit gates (including known differences), 579 unique script tests
+across discovery/isolation lanes, formatting, Clippy and source/vendor checks pass.
+Read-only review found no material issues. Schema 20 adds one reversible source
+patch above all 19 frozen layers; private policy names and production/public
+defaults stay unchanged, fingerprints change. G4 remains OPEN; no full-project or
+full construction-suite run or rejection class/line certification is claimed.
+
+**Previous grammar correction: statement-production invariants.** Two independent
+AST-only checks reject impossible productions: `try` may not have `else` without
+an `except`/`except*` handler, and a starred assignment target may not immediately
+contain another starred target. Existing recovery and bounded target recursion
+remain. Tuple/list-mediated nesting, root stars, multiple starred siblings and
+compiler-only-invalid AST controls remain accepted; attribute/subscript load
+children are not revalidated as targets. Original bytes/tokens, default-false
+parsing and production/public defaults stay unchanged. Rejected files retain
+module/hash baselines, no semantic records and no exception certificate.
+Pinned CPython agrees on 1,845 source cases checked as str and bytes (3,690 rows):
+999 accepted with matching clauses/targets/contexts/spans, 846 rejected. Complete
+facts/raw replay match on 93 inputs, preserving the prior 89 with four positives
+and no codec/resource exclusions. Validation: 180 ordinary regressions, 26 API tests,
+all 213 explicit gates (including known differences), 571 script tests across
+discovery/isolation lanes, formatting, Clippy and source/vendor checks pass.
+Schema 19 adds one reversible source patch above all 18 frozen layers. Quotas and
+private policy names remain unchanged; fingerprints change. G4 remains OPEN,
+including general failure precedence; no full-project or full construction-suite
+run is claimed.
+
+**Previous compatibility correction: bounded f-string comment diagnostics.**
+The first field-comment trigger retains a separate CPython report mark for safe
+primaries, interrupted groups/suffixes and nested format fields. Earlier unknowns
+remain guarded; proof never crosses CPython's three-active-field lexical limit.
+Arithmetic, conversion/debug and other unproved prefix paths still decline.
+The original 787 contextual controls are now compared without original exclusions;
+the expanded 2,330-case matrix and 549-case integration oracle pass. This clears
+the historical catalogue, not broader grammar/action or certificate obligations.
+Validation: 196 affected ordinary regressions, 26 API tests, all 208 explicit
+reference gates, formatting, Clippy and source/vendor checks pass. Unchanged ordinary
+construction/certificate stress suites were not rerun. Existing text/byte guard
+differences and malformed-byte admission remain; no certificate authority, public
+default or vendor change. G4 remains OPEN. Guarded cleanup removed about 1.22 GiB;
+`target/` is absent, no scratch retained and no Cargo afterward.
 
 **Historical controls-3 resource-origin checkpoint:**
 Observed lexer/parser/source-view and context origins survive legacy error lowering;

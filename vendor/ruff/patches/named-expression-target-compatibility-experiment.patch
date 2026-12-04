@@ -1,0 +1,25 @@
+--- a/crates/ruff_python_parser/src/parser/expression.rs
++++ b/crates/ruff_python_parser/src/parser/expression.rs
+@@ -187 +187 @@
+-            Expr::Named(self.parse_named_expression(parsed_expr.expr, start)?).into()
++            Expr::Named(self.parse_named_expression(parsed_expr, start)?).into()
+@@ -2910 +2910 @@
+-        mut target: Expr,
++        target: ParsedExpr,
+@@ -2916 +2916,5 @@
+-        if !target.is_name_expr() {
++        // CPython's assignment_expression requires NAME, not a grouped Name.
++        // Grouping the whole named expression remains valid: its target reaches
++        // this boundary before the enclosing group is applied.
++        let ParsedExpr { expr: mut target, is_parenthesized } = target;
++        if !target.is_name_expr() || (self.options.ast_only && is_parenthesized) {
+--- a/crates/ruff_python_parser/src/parser/options.rs
++++ b/crates/ruff_python_parser/src/parser/options.rs
+@@ -29 +29,2 @@
+-    /// Enable narrow AST compatibility for duplicate keywords, patterns and Barry operators.
++    /// Enable narrow AST compatibility for duplicate keywords, patterns, Barry operators
++    /// and syntactically bare named-expression targets.
+@@ -34 +35,2 @@
+-    /// Enable narrow AST compatibility for duplicate keywords, patterns and Barry operators.
++    /// Enable narrow AST compatibility for duplicate keywords, patterns, Barry operators
++    /// and syntactically bare named-expression targets.

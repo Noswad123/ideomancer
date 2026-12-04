@@ -163,6 +163,7 @@ pub(super) enum Error {
     Syntax { line: usize, reason: &'static str },
     Unsupported(&'static str),
     ProjectionInvariant,
+    Projection(projection::Failure),
     Resource,
     Cancelled,
     Sink(shared::Failure),
@@ -179,6 +180,7 @@ impl From<projection::Error> for Error {
             projection::Error::Unsupported => Self::ProjectionInvariant,
             projection::Error::Cancelled => Self::Cancelled,
             projection::Error::WorkingLimit => Self::Resource,
+            projection::Error::Detailed(failure) => Self::Projection(failure),
         }
     }
 }
@@ -259,7 +261,16 @@ fn work<'a>(
             .copied()
             .unwrap_or(0)
             .checked_add(bytes)
-            .ok_or(projection::Error::WorkingLimit)?;
+            .ok_or_else(|| {
+                if semantic_working.is_some() {
+                    projection::Error::Detailed(projection::Failure {
+                        site: projection::Site::PersistentCharge,
+                        cause: projection::Cause::ArithmeticOverflow,
+                    })
+                } else {
+                    projection::Error::WorkingLimit
+                }
+            })?;
         charge_semantic(sink, check, semantic_working, bytes, NativePhase::Semantic).map_err(
             |e| match e {
                 Error::Cancelled | Error::Sink(shared::Failure::Cancelled) => {
@@ -286,6 +297,137 @@ mod semantic_working_tests {
             used: Cell::new(0),
             limit,
         }
+    }
+
+    #[test]
+    fn detailed_projection_causes_survive_recording_before_cleanup() {
+        // Allocation is a synthetic carrier check, not allocator/OOM injection.
+        for (cause, expected_json) in [
+            (
+                projection::Cause::Bound {
+                    used: 2,
+                    requested: 1,
+                    limit: 2,
+                },
+                serde_json::json!({"ProjectionBound": {
+                    "site": "MetadataStorage",
+                    "debit": {"used": 2, "requested": 1, "limit": 2}
+                }}),
+            ),
+            (
+                projection::Cause::Allocation,
+                serde_json::json!({"ProjectionAllocation": {"site": "MetadataStorage"}}),
+            ),
+            (
+                projection::Cause::ArithmeticOverflow,
+                serde_json::json!({"ProjectionArithmeticOverflow": {"site": "MetadataStorage"}}),
+            ),
+            (
+                projection::Cause::Invariant,
+                serde_json::json!({"ProjectionInvariant": {"site": "MetadataStorage"}}),
+            ),
+        ] {
+            let failure = projection::Failure {
+                site: projection::Site::MetadataStorage,
+                cause,
+            };
+            let error = Error::from(projection::Error::Detailed(failure));
+            assert!(matches!(&error, Error::Projection(actual) if *actual == failure));
+            let control = NativeControl::new(1).unwrap();
+            let working = ledger(&control, 8);
+            let mut sink = shared::FactSink::new(shared::SinkLimits::default());
+            let source = Source {
+                path: "projection.py".into(),
+                module: "projection".into(),
+                bytes: Vec::new(),
+                hex: String::new(),
+            };
+            let mut check = || false;
+            let driver = Driver {
+                source: &source,
+                source_text: FactSource::Text(""),
+                sink: &mut sink,
+                check: &mut check,
+                arena: Vec::new(),
+                lines: Vec::new(),
+                pairs: Vec::new(),
+                keywords: Vec::new(),
+                comments: None,
+                projection: Projection::default(),
+                scope: ScopeId::default(),
+                owners: Vec::new(),
+                persistent_work: 0,
+                owner_slots: 0,
+                arena_work: 0,
+                nodes: 0,
+                edges: 0,
+                limits: SemanticLimits::default(),
+                native: Some((&control, 0)),
+                semantic_working: Some(&working),
+                context_limits: None,
+                trace: None,
+            };
+            driver.record_native_error(&error);
+            drop(driver);
+            assert!(control.local_failure(0).is_none());
+            let primary = NativeFailure::invocation(
+                NativeCause::from(failure),
+                NativePhase::Semantic,
+                Some(0),
+            );
+            assert_eq!(control.terminal().unwrap().primary, primary);
+            assert!(!primary.is_file_local_quota());
+            control.record_cancelled(NativePhase::Final, Some(0));
+            assert!(matches!(working.release(1), Err(Error::Resource)));
+            let terminal = control.terminal().unwrap();
+            assert_eq!(terminal.primary, primary);
+            assert_eq!(
+                terminal.cleanup,
+                Some(NativeFailure::invocation(
+                    NativeCause::InternalInvariant {
+                        site: InvariantSite::AccountingUnderflow,
+                    },
+                    NativePhase::PostConsume,
+                    Some(0),
+                ))
+            );
+            assert_eq!(serde_json::to_value(primary.cause).unwrap(), expected_json);
+        }
+    }
+
+    #[test]
+    fn persistent_charge_overflow_retains_native_origin_without_debit_or_poll() {
+        let control = NativeControl::new(1).unwrap();
+        let working = ledger(&control, usize::MAX);
+        let mut sink = shared::FactSink::new(shared::SinkLimits::default());
+        let mut persistent = usize::MAX;
+        let failure = projection::Failure {
+            site: projection::Site::PersistentCharge,
+            cause: projection::Cause::ArithmeticOverflow,
+        };
+        assert_eq!(
+            work(
+                &mut sink,
+                &mut || panic!("overflow precedes polling"),
+                Some(&mut persistent),
+                Some(&working),
+            )(1),
+            Err(projection::Error::Detailed(failure))
+        );
+        assert_eq!(persistent, usize::MAX);
+        assert_eq!(working.used.get(), 0);
+        assert_eq!(sink.working(), 0);
+        assert!(control.local_failure(0).is_none());
+        assert!(control.terminal().is_none());
+        assert_eq!(
+            work(
+                &mut sink,
+                &mut || panic!("legacy overflow precedes polling"),
+                Some(&mut persistent),
+                None,
+            )(1),
+            Err(projection::Error::WorkingLimit)
+        );
     }
 
     #[test]
@@ -932,7 +1074,7 @@ fn extract_lane_context<'a, F: FnMut(Checkpoint) -> bool>(
     };
     if matches!(lane, FactLane::Bytes) {
         report.identity.policy = if native.is_some() {
-            "python-native-target-312-v1-private-controls-3"
+            "python-native-target-312-v1-private-controls-5"
         } else {
             "python-ruff-private-byte-facts-22"
         };
@@ -1103,9 +1245,11 @@ fn extract_lane_context<'a, F: FnMut(Checkpoint) -> bool>(
                         (FactStatus::SyntaxError, Some(reason))
                     }
                     Error::Unsupported(reason) => (FactStatus::UnsupportedSyntax, Some(reason)),
-                    Error::ProjectionInvariant => {
-                        (FactStatus::UnsupportedSyntax, Some("projection"))
-                    }
+                    Error::ProjectionInvariant
+                    | Error::Projection(projection::Failure {
+                        cause: projection::Cause::Invariant,
+                        ..
+                    }) => (FactStatus::UnsupportedSyntax, Some("projection")),
                     Error::Cancelled | Error::Sink(shared::Failure::Cancelled) => {
                         (FactStatus::ResourceLimit, Some("deadline"))
                     }
@@ -1347,6 +1491,7 @@ impl Driver<'_> {
             Error::ProjectionInvariant => NativeCause::InternalInvariant {
                 site: InvariantSite::ProjectionState,
             },
+            Error::Projection(failure) => NativeCause::from(*failure),
             Error::Cancelled | Error::Sink(shared::Failure::Cancelled) => NativeCause::Cancelled,
             Error::Resource if control.local_failure(index).is_some() => return,
             Error::Resource => NativeCause::UnclassifiedNativeBound {
@@ -1681,7 +1826,7 @@ impl Driver<'_> {
         }
         debug_assert!(plan.working_charge <= self.working());
         self.comments = Some(plan);
-        self.projection.root(&mut work(
+        self.projection.root_detailed(&mut work(
             self.sink,
             self.check,
             Some(&mut self.persistent_work),
@@ -1952,7 +2097,7 @@ impl Driver<'_> {
             .map_or((call.callee.as_str(), ""), |i| {
                 (&call.callee[..i], &call.callee[i..])
             });
-        let alias = self.projection.lookup(
+        let alias = self.projection.lookup_detailed(
             self.scope,
             head,
             &mut work(self.sink, self.check, None, self.semantic_working),
@@ -2043,7 +2188,7 @@ impl Driver<'_> {
         if matches!(self.arena[id].shape, Shape::Call { .. }) {
             let call = self.observation(id)?;
             if let Some((schedule, group)) = &mut header {
-                schedule.capture_visit(
+                schedule.capture_visit_detailed(
                     *group,
                     call,
                     200_000,
@@ -2369,7 +2514,7 @@ impl Driver<'_> {
                 } else {
                     name
                 };
-                let replaced = self.projection.import(
+                let replaced = self.projection.import_detailed(
                     self.scope,
                     local,
                     module,
@@ -2538,7 +2683,7 @@ impl Driver<'_> {
 
     fn enter(&mut self, name: &str, class: bool) -> Result<ScopeId> {
         let previous = self.scope;
-        self.scope = self.projection.enter(
+        self.scope = self.projection.enter_detailed(
             previous,
             name,
             256,
@@ -2594,7 +2739,7 @@ impl Driver<'_> {
     }
 
     fn stage(&mut self, schedule: &mut HeaderSchedule, metadata: HeaderMetadata) -> Result<()> {
-        schedule.stage(
+        schedule.stage_detailed(
             metadata,
             0,
             200_000,
@@ -2697,9 +2842,9 @@ impl Driver<'_> {
                 })
             };
             if after {
-                schedule.after(kind, &mut check, &mut emit)
+                schedule.after_detailed(kind, &mut check, &mut emit)
             } else {
-                schedule.before(kind, &mut check, &mut emit)
+                schedule.before_detailed(kind, &mut check, &mut emit)
             }
         };
         if let Some(error) = failure {

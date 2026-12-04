@@ -33,7 +33,17 @@ pub(super) fn inspect(
     budget: &mut impl FnMut(usize) -> Result<(), failures::Error>,
     check: &mut dyn FnMut() -> bool,
 ) -> Result<Option<failures::Failure>, failures::Error> {
-    let Some(witness) = prove_simple_assignment_comment(owner, domain, budget, check)? else {
+    inspect_detailed(owner, domain, budget, check).map_err(failures::Error::erase)
+}
+
+pub(super) fn inspect_detailed(
+    owner: &AcceptedByteModule<'_, '_>,
+    domain: ByteSourceDomain,
+    budget: &mut impl FnMut(usize) -> Result<(), failures::Error>,
+    check: &mut dyn FnMut() -> bool,
+) -> Result<Option<failures::Failure>, failures::Error> {
+    let Some(witness) = prove_simple_assignment_comment_detailed(owner, domain, budget, check)?
+    else {
         return Ok(None);
     };
     budget(std::mem::size_of::<Proof<'_, '_, '_>>())?;
@@ -78,7 +88,18 @@ impl<'owner, 'src, 'check> SimpleAssignmentComment<'owner, 'src, 'check> {
     }
 }
 
+#[allow(dead_code)] // Retained legacy seam; nested inspectors use the detailed witness.
 pub(super) fn prove_simple_assignment_comment<'owner, 'src, 'check>(
+    owner: &'owner AcceptedByteModule<'src, 'check>,
+    domain: ByteSourceDomain,
+    budget: &mut impl FnMut(usize) -> Result<(), failures::Error>,
+    check: &mut dyn FnMut() -> bool,
+) -> Result<Option<SimpleAssignmentComment<'owner, 'src, 'check>>, failures::Error> {
+    prove_simple_assignment_comment_detailed(owner, domain, budget, check)
+        .map_err(failures::Error::erase)
+}
+
+pub(super) fn prove_simple_assignment_comment_detailed<'owner, 'src, 'check>(
     owner: &'owner AcceptedByteModule<'src, 'check>,
     domain: ByteSourceDomain,
     budget: &mut impl FnMut(usize) -> Result<(), failures::Error>,
@@ -115,7 +136,13 @@ pub(super) fn prove_simple_assignment_comment<'owner, 'src, 'check>(
     }
     let bytes = owner.original_bytes();
     if bytes.len() > 2 * 1024 * 1024 {
-        return Err(failures::Error::ResourceLimit);
+        return Err(failures::ResourceSite::AssignmentSource.error(
+            failures::ResourceCause::Bound {
+                used: 0,
+                requested: bytes.len(),
+                limit: 2 * 1024 * 1024,
+            },
+        ));
     }
     // Conservative cumulative compatibility-working charge, before any linear
     // scan; no allocation, payload copy, retained batch state or later refund.
@@ -123,7 +150,10 @@ pub(super) fn prove_simple_assignment_comment<'owner, 'src, 'check>(
         bytes
             .len()
             .checked_add(std::mem::size_of::<SimpleAssignmentComment<'_, '_, '_>>())
-            .ok_or(failures::Error::ResourceLimit)?,
+            .ok_or_else(|| {
+                failures::ResourceSite::AssignmentCharge
+                    .error(failures::ResourceCause::ArithmeticOverflow)
+            })?,
     )?;
     let name_end = tokens[0].end().to_usize();
     let equal_start = tokens[1].start().to_usize();
@@ -174,7 +204,10 @@ pub(super) fn prove_simple_assignment_comment<'owner, 'src, 'check>(
             let at = chunk_index
                 .checked_mul(256)
                 .and_then(|start| start.checked_add(offset))
-                .ok_or(failures::Error::ResourceLimit)?;
+                .ok_or_else(|| {
+                    failures::ResourceSite::AssignmentCoordinate
+                        .error(failures::ResourceCause::ArithmeticOverflow)
+                })?;
             if byte == 0 || (at < comment_end && matches!(byte, b'\r' | b'\n')) {
                 return Ok(None);
             }
@@ -220,6 +253,193 @@ impl Proof<'_, '_, '_> {
         failures::Failure {
             exception: failures::Exception::UnicodeDecodeError,
             line: 0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use failures::{Error, ResourceCause, ResourceSite};
+    use ruff_python_ast::PythonVersion;
+    use ruff_python_parser::byte::{parse_module_checked, ByteParseLimits};
+    use ruff_python_parser::{Mode, ParseOptions};
+    use std::cell::RefCell;
+
+    fn options() -> ParseOptions {
+        ParseOptions::from(Mode::Module)
+            .with_target_version(PythonVersion::PY312)
+            .with_ast_only(true)
+    }
+
+    #[test]
+    fn detailed_assignment_source_cap_uses_accepted_owner() {
+        let mut bytes = b"x=1 # type: ".to_vec();
+        bytes.resize(2 * 1024 * 1024 + 1, b'x');
+        let mut limits = ByteParseLimits::default();
+        limits.lexer.input_bytes = bytes.len();
+        let mut parser_check = || false;
+        let owner = parse_module_checked(&bytes, options(), limits, &mut parser_check).unwrap();
+        let expected = || {
+            ResourceSite::AssignmentSource.error(ResourceCause::Bound {
+                used: 0,
+                requested: bytes.len(),
+                limit: 2 * 1024 * 1024,
+            })
+        };
+        let domain = ByteSourceDomain::OriginalBytes;
+        for detailed in [false, true] {
+            let mut budget = |_| panic!("source cap must precede charging");
+            let mut check = || false;
+            let result = if detailed {
+                inspect_detailed(&owner, domain, &mut budget, &mut check)
+            } else {
+                inspect(&owner, domain, &mut budget, &mut check)
+            };
+            assert_eq!(
+                result,
+                Err(if detailed {
+                    expected()
+                } else {
+                    expected().erase()
+                })
+            );
+            let result = if detailed {
+                prove_simple_assignment_comment_detailed(&owner, domain, &mut budget, &mut check)
+            } else {
+                prove_simple_assignment_comment(&owner, domain, &mut budget, &mut check)
+            };
+            assert_eq!(
+                result.err(),
+                Some(if detailed {
+                    expected()
+                } else {
+                    expected().erase()
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn detailed_assignment_results_and_control_traces_match_legacy() {
+        #[derive(Debug, PartialEq, Eq)]
+        enum Outcome {
+            Witness(TextRange),
+            Failure(failures::Failure),
+        }
+
+        for (bytes, admitted) in [
+            (b"x=1 # type: \xff\n".to_vec(), true),
+            (b"x=- 1 # type: \xff\n".to_vec(), true),
+            (b"x=1 # type: int\n".to_vec(), true),
+            (
+                [
+                    format!("x={} # type: ", "1".repeat(64)).into_bytes(),
+                    b"\xff\n".to_vec(),
+                ]
+                .concat(),
+                true,
+            ),
+            (format!("x={} # type: ", "1".repeat(65)).into_bytes(), false),
+            (b"x=1+2 # type: \xff\n".to_vec(), false),
+        ] {
+            let mut parser_check = || false;
+            let owner = parse_module_checked(
+                &bytes,
+                options(),
+                ByteParseLimits::default(),
+                &mut parser_check,
+            )
+            .unwrap();
+            for witness in [false, true] {
+                let run = |detailed, cancel_at, fail_at, typed| {
+                    // None is a poll; Some(amount) is a debit, preserving interleaving.
+                    let trace = RefCell::new(Vec::new());
+                    let mut polls = 0;
+                    let mut debits = 0;
+                    let mut check = || {
+                        trace.borrow_mut().push(None);
+                        polls += 1;
+                        polls == cancel_at
+                    };
+                    let mut budget = |amount| {
+                        trace.borrow_mut().push(Some(amount));
+                        debits += 1;
+                        if debits == fail_at {
+                            Err(if typed {
+                                ResourceSite::InspectorSource.error(ResourceCause::Bound {
+                                    used: 11,
+                                    requested: 13,
+                                    limit: 17,
+                                })
+                            } else {
+                                Error::ResourceLimit
+                            })
+                        } else {
+                            Ok(())
+                        }
+                    };
+                    let domain = ByteSourceDomain::OriginalBytes;
+                    let result = match (witness, detailed) {
+                        (false, false) => inspect(&owner, domain, &mut budget, &mut check)
+                            .map(|v| v.map(Outcome::Failure)),
+                        (false, true) => inspect_detailed(&owner, domain, &mut budget, &mut check)
+                            .map(|v| v.map(Outcome::Failure)),
+                        (true, false) => {
+                            prove_simple_assignment_comment(&owner, domain, &mut budget, &mut check)
+                                .map(|v| v.map(|w| Outcome::Witness(w.comment_range())))
+                        }
+                        (true, true) => prove_simple_assignment_comment_detailed(
+                            &owner,
+                            domain,
+                            &mut budget,
+                            &mut check,
+                        )
+                        .map(|v| v.map(|w| Outcome::Witness(w.comment_range()))),
+                    };
+                    (result, trace.into_inner())
+                };
+                let baseline = run(false, 0, 0, false);
+                assert_eq!(run(true, 0, 0, false), baseline);
+                if witness && admitted {
+                    let range = owner.tokens()[owner.tokens().len() - 2].range();
+                    assert_eq!(baseline.0, Ok(Some(Outcome::Witness(range))));
+                } else {
+                    let expected = (admitted && bytes.contains(&0xff)).then_some(Outcome::Failure(
+                        failures::Failure {
+                            exception: failures::Exception::UnicodeDecodeError,
+                            line: 0,
+                        },
+                    ));
+                    assert_eq!(baseline.0, Ok(expected));
+                }
+                let polls = baseline.1.iter().filter(|event| event.is_none()).count();
+                let debits = baseline.1.len() - polls;
+                for cancel_at in 1..=polls {
+                    let legacy = run(false, cancel_at, 0, false);
+                    assert_eq!(legacy.0, Err(Error::Cancelled));
+                    assert_eq!(run(true, cancel_at, 0, false), legacy);
+                }
+                for fail_at in 1..=debits {
+                    let legacy = run(false, 0, fail_at, false);
+                    assert_eq!(legacy.0, Err(Error::ResourceLimit));
+                    assert_eq!(run(true, 0, fail_at, false), legacy);
+                    let (result, trace) = run(true, 0, fail_at, true);
+                    assert_eq!(
+                        result,
+                        Err(ResourceSite::InspectorSource.error(ResourceCause::Bound {
+                            used: 11,
+                            requested: 13,
+                            limit: 17
+                        },))
+                    );
+                    assert_eq!(trace, legacy.1);
+                    assert_eq!(
+                        (result.map_err(Error::erase), trace),
+                        run(false, 0, fail_at, true)
+                    );
+                }
+            }
         }
     }
 }

@@ -3,6 +3,207 @@
 use super::super::native_target::{NativeInput, NativeScope, NativeTerminal};
 use super::*;
 
+fn projection_driver(
+    limit: usize,
+    cancel: bool,
+    run: impl FnOnce(&mut Driver<'_>, &NativeControl, &Cell<usize>),
+) {
+    let control = NativeControl::new(1).unwrap();
+    let working = NativeWorking {
+        control: &control,
+        index: 0,
+        used: Cell::new(0),
+        limit,
+    };
+    let inputs = sources(&[b""]);
+    let mut sink = shared::FactSink::new(shared::SinkLimits::default());
+    let polls = Cell::new(0);
+    let mut check = || {
+        polls.set(polls.get() + 1);
+        cancel
+    };
+    let mut trace = Vec::new();
+    let mut projection = Projection::default();
+    projection.root_detailed(&mut |_| Ok(())).unwrap();
+    let mut driver = Driver {
+        source: &inputs[0],
+        source_text: FactSource::Text(""),
+        sink: &mut sink,
+        check: &mut check,
+        arena: Vec::new(),
+        lines: Vec::new(),
+        pairs: Vec::new(),
+        keywords: Vec::new(),
+        comments: None,
+        projection,
+        scope: ScopeId::default(),
+        owners: Vec::new(),
+        persistent_work: 0,
+        owner_slots: 0,
+        arena_work: 0,
+        nodes: 0,
+        edges: 0,
+        limits: SemanticLimits::default(),
+        native: Some((&control, 0)),
+        semantic_working: Some(&working),
+        context_limits: None,
+        trace: Some(&mut trace),
+    };
+    run(&mut driver, &control, &polls);
+    assert!(driver.owners.is_empty());
+    assert_eq!((driver.nodes, driver.edges), (0, 0));
+    drop(driver);
+    assert_eq!(working.used.get(), 0);
+    assert_eq!(sink.working(), 0);
+    let (facts, warnings) = sink.into_records();
+    assert!(facts.is_empty() && warnings.is_empty() && trace.is_empty());
+}
+
+#[test]
+fn driver_enter_scope_depth_retains_actual_projection_bound_before_cleanup() {
+    projection_driver(usize::MAX, false, |driver, control, polls| {
+        // Adapter guard only, not full-input proof: bypass parsing and prepopulate
+        // 256 nested scopes with unlimited helper calls, outside the live ledger.
+        for _ in 0..256 {
+            driver.scope = driver
+                .projection
+                .enter_detailed(driver.scope, "nested", usize::MAX, &mut |_| Ok(()))
+                .unwrap();
+        }
+        let failure = projection::Failure {
+            site: projection::Site::ScopeDepth,
+            cause: projection::Cause::Bound {
+                used: 256,
+                requested: 1,
+                limit: 256,
+            },
+        };
+        let error = driver.enter("blocked", false).unwrap_err();
+        assert!(matches!(&error, Error::Projection(actual) if *actual == failure));
+        assert_eq!(polls.get(), 1);
+        assert!(control.terminal().is_none());
+        driver.record_native_error(&error);
+        let primary =
+            NativeFailure::invocation(NativeCause::from(failure), NativePhase::Semantic, Some(0));
+        assert_eq!(control.terminal().unwrap().primary, primary);
+        assert_eq!(control.terminal().unwrap().cleanup, None);
+        assert!(control.local_failure(0).is_none());
+        assert!(!primary.is_file_local_quota());
+        assert!(matches!(driver.release(1), Err(Error::Resource)));
+        let terminal = control.terminal().unwrap();
+        assert_eq!(terminal.primary, primary);
+        assert_eq!(
+            terminal.cleanup,
+            Some(NativeFailure::invocation(
+                NativeCause::InternalInvariant {
+                    site: InvariantSite::AccountingUnderflow,
+                },
+                NativePhase::PostConsume,
+                Some(0),
+            ))
+        );
+    });
+}
+
+#[test]
+fn driver_drain_after_default_schedule_retains_actual_state_invariant() {
+    projection_driver(usize::MAX, false, |driver, control, polls| {
+        let failure = projection::Failure {
+            site: projection::Site::AfterState,
+            cause: projection::Cause::Invariant,
+        };
+        let error = driver
+            .drain(
+                &mut HeaderSchedule::default(),
+                DefinitionKind::Function,
+                true,
+            )
+            .unwrap_err();
+        assert!(matches!(&error, Error::Projection(actual) if *actual == failure));
+        assert_eq!(polls.get(), 1);
+        driver.record_native_error(&error);
+        assert_eq!(
+            control.terminal().unwrap(),
+            NativeTerminal {
+                primary: NativeFailure::invocation(
+                    NativeCause::from(failure),
+                    NativePhase::Semantic,
+                    Some(0),
+                ),
+                cleanup: None,
+            }
+        );
+        assert!(control.local_failure(0).is_none());
+    });
+}
+
+#[test]
+fn driver_enter_persistent_overflow_retains_actual_callback_origin_without_debit() {
+    projection_driver(usize::MAX, false, |driver, control, polls| {
+        driver.persistent_work = usize::MAX;
+        let failure = projection::Failure {
+            site: projection::Site::PersistentCharge,
+            cause: projection::Cause::ArithmeticOverflow,
+        };
+        let error = driver.enter("child", false).unwrap_err();
+        assert!(matches!(&error, Error::Projection(actual) if *actual == failure));
+        // Initial scope and name-hash checkpoints poll; the positive overflow
+        // fails before its poll or any new positive semantic debit.
+        assert_eq!(polls.get(), 2);
+        assert_eq!(driver.persistent_work, usize::MAX);
+        driver.record_native_error(&error);
+        assert_eq!(
+            control.terminal().unwrap().primary,
+            NativeFailure::invocation(NativeCause::from(failure), NativePhase::Semantic, Some(0),)
+        );
+        assert_eq!(control.terminal().unwrap().cleanup, None);
+        assert!(control.local_failure(0).is_none());
+    });
+}
+
+#[test]
+fn driver_enter_preserves_actual_local_working_debit_and_sticky_cancellation() {
+    for cancel in [false, true] {
+        projection_driver(0, cancel, |driver, control, polls| {
+            let error = driver.enter("child", false).unwrap_err();
+            assert!(matches!(
+                (&error, cancel),
+                (Error::Resource, false) | (Error::Cancelled, true)
+            ));
+            driver.record_native_error(&error);
+            assert_eq!(driver.persistent_work, 0);
+            if cancel {
+                let terminal = control.terminal().unwrap();
+                assert_eq!(terminal.primary.cause, NativeCause::Cancelled);
+                assert_eq!(terminal.primary.phase, NativePhase::Semantic);
+                assert_eq!(
+                    terminal.primary.scope,
+                    NativeScope::Invocation { file: Some(0) }
+                );
+                assert_eq!(terminal.cleanup, None);
+                assert!(control.local_failure(0).is_none());
+                assert_eq!(polls.get(), 1);
+                assert!(matches!(driver.enter("retry", false), Err(Error::Resource)));
+                assert_eq!(control.terminal(), Some(terminal));
+                assert_eq!(polls.get(), 1);
+            } else {
+                assert_eq!(polls.get(), 3);
+                assert!(control.terminal().is_none());
+                let local = control.local_failure(0).unwrap();
+                assert_eq!(local.scope, NativeScope::File { index: 0 });
+                assert_eq!(local.phase, NativePhase::Semantic);
+                let debit = quota(local, NativeCounter::SemanticWorking);
+                let expected = 4
+                    * (std::mem::size_of::<projection::AliasScope>()
+                        + std::mem::size_of::<([u8; 32], (String, ScopeId))>()
+                        + 64)
+                    + "child".len();
+                assert_eq!((debit.used, debit.requested, debit.limit), (0, expected, 0));
+            }
+        });
+    }
+}
+
 fn sources(payloads: &[&[u8]]) -> Vec<Source> {
     payloads
         .iter()
@@ -40,7 +241,7 @@ fn conditional_rejection(bytes: &[u8], status: FactStatus, line: Option<usize>) 
     let report = &result.candidate.report;
     assert_eq!(
         report.identity.policy,
-        "python-native-target-312-v1-private-controls-3"
+        "python-native-target-312-v1-private-controls-5"
     );
     assert_eq!(
         old.report.identity.policy,
@@ -165,7 +366,7 @@ fn conditional_context_precedence_uses_trigger_order_not_reported_body_line() {
         for (text, status, line) in [
             (format!("# type:earlier\n# type:second\n{conditional}"), FactStatus::SyntaxError, Some(1)),
             (format!("{conditional}{fstring}"), FactStatus::SyntaxError, Some(2)),
-            (format!("{fstring}{conditional}"), FactStatus::UnsupportedSyntax, None),
+            (format!("{fstring}{conditional}"), FactStatus::SyntaxError, Some(1)),
             (format!("# type:earlier\n{fstring}{conditional}"), FactStatus::SyntaxError, Some(1)),
             // An earlier attached parameter comment is valid, not a competing
             // rejection; the later conditional still reports its own body.
@@ -192,36 +393,457 @@ fn conditional_context_does_not_override_malformed_byte_payload_gate() {
 }
 
 #[test]
-fn remaining_complex_parameter_and_fstring_families_stay_excluded() {
+fn original_three_fstring_controls_report_bounded_syntax_without_certificates() {
     let mut count = 0;
-    for expression in [
-        "[x for x # type:X\n in xs]",
-        "[x for x in xs # type:X\n if x]",
-        "(yield A # type:X\n)",
-        "[x async # type:X\n for x in xs]",
-    ] {
-        for slot in [
-            "a: EXPR",
-            "a=EXPR",
-            "*, a=EXPR",
-            "*args: EXPR",
-            "**kw: EXPR",
-            "a: T=EXPR",
-        ] {
-            let text = format!("def f({}):pass\n", slot.replace("EXPR", expression));
-            conditional_rejection(text.as_bytes(), FactStatus::UnsupportedSyntax, None);
-            count += 1;
-        }
-    }
     for text in [
         "value=f'{call() # type:X\n}'\n",
         "value=f'''{(\ncall() # type:X\n)}'''\n",
         "value=f'''{[\ncall() # type:X\n]}'''\n",
     ] {
-        conditional_rejection(text.as_bytes(), FactStatus::UnsupportedSyntax, None);
+        conditional_rejection(text.as_bytes(), FactStatus::SyntaxError, Some(1));
         count += 1;
     }
-    assert_eq!(count, 27);
+    assert_eq!(count, 3);
+}
+
+#[test]
+fn fstring_safe_primaries_report_comment_root_or_first_unfinished_suffix() {
+    for (text, line) in [
+        ("value=f'{x # type:X\n}'\n", 1),
+        ("value=f'{000 # type:X\n}'\n", 1),
+        ("value=f'{read()() # type:X\n}'\n", 1),
+        ("value=f'''{\nread() # type:X\n}'''\n", 2),
+        ("value=f'''{\n(\nread() # type:X\n)}'''\n", 2),
+        ("value=f'''{\n[\nread() # type:X\n]}'''\n", 2),
+        ("value=f'''{\nbase\n(\ninner\n# type:X\n)}'''\n", 3),
+        ("value=f'''{\nbase\n[\ninner\n# type:X\n]}'''\n", 3),
+        ("value=f'{x:{width # type:X\n}}'\n", 1),
+        ("value=f'''{x:ascii\n{\nwidth # type:X\n}}'''\n", 3),
+    ] {
+        conditional_rejection(text.as_bytes(), FactStatus::SyntaxError, Some(line));
+    }
+    let text = format!("value=f'{{{} # type:X\n}}'\n", "9".repeat(64));
+    conditional_rejection(text.as_bytes(), FactStatus::SyntaxError, Some(1));
+}
+
+#[test]
+fn fstring_unproven_expressions_and_frame_bound_are_not_quotas_or_certificates() {
+    for expression in [
+        "1+2",
+        "x and y",
+        "(lambda: x)",
+        "[x for x in xs]",
+        "call(x)",
+        "x[1:2]",
+        "{'x': x}",
+        "{x}",
+        "f\"{x}\"",
+        "x!r",
+        "x=",
+        "1_0",
+        "0x10",
+        "(((((((((x)))))))))",
+    ] {
+        let text = format!("value=f'{{ {expression} # type:X\n}}'\n");
+        // Keep conversion/debug tokens before the target comment. A comment
+        // before either token instead follows an already proved NAME primary.
+        conditional_rejection(text.as_bytes(), FactStatus::UnsupportedSyntax, None);
+    }
+    let text = format!("value=f'{{{} # type:X\n}}'\n", "9".repeat(65));
+    conditional_rejection(text.as_bytes(), FactStatus::UnsupportedSyntax, None);
+}
+
+#[test]
+fn fstring_comments_before_conversion_or_debug_report_the_first_comment() {
+    for (text, line) in [
+        ("value=f'{x # type:X\n!r}'\n", 1),
+        ("value=f'{x # type:X\n=}'\n", 1),
+        (
+            "value=f'''{\nx # type:FIRST\n!r}{y # type:SECOND\n}'''\n",
+            2,
+        ),
+    ] {
+        conditional_rejection(text.as_bytes(), FactStatus::SyntaxError, Some(line));
+    }
+}
+
+#[test]
+fn fstring_fourth_format_field_keeps_the_earlier_lexical_compatibility_guard() {
+    // Ordinary text retains its historical depth certificate; an actual type
+    // comment makes precedence unresolved in both inspectors, before this pass.
+    for (text, certified) in [
+        ("x=f'''{a:\n{b:\n{c:\n{d\n#TC\n}}}}'''", true),
+        ("x=f'''{a:\n{b:\n{c:\n{d\n# type:X\n}}}}'''", false),
+    ] {
+        let inputs = sources(&[text.as_bytes()]);
+        let (old, old_trace) = legacy(&inputs);
+        let mut trace = Vec::new();
+        let result = extract_native_v1_with(
+            &inputs,
+            |_| false,
+            NativeLimits::default(),
+            Some(&mut trace),
+        )
+        .unwrap();
+        assert!(!result.complete);
+        assert_eq!(result.controls, vec![None]);
+        let report = &result.candidate.report;
+        assert_eq!(report.facts, old.report.facts);
+        assert_eq!(report.diagnostics, old.report.diagnostics);
+        assert_eq!(trace, old_trace);
+        assert!(report.diagnostics.is_empty() && trace.is_empty());
+        assert_eq!(report.facts.len(), 1);
+        assert_eq!(report.facts[0].kind, "module");
+        assert_eq!(report.facts[0].path, inputs[0].path);
+        let file = &report.files[0];
+        assert_eq!(
+            serde_json::to_value(file).unwrap(),
+            serde_json::to_value(&old.report.files[0]).unwrap()
+        );
+        assert_eq!(
+            file.sha256,
+            format!("{:x}", Sha256::digest(&inputs[0].bytes))
+        );
+        assert_eq!(file.status, FactStatus::UnsupportedSyntax);
+        let reason = if certified {
+            "f-string format field depth"
+        } else {
+            "competing failure precedence"
+        };
+        assert_eq!(file.reason, Some(reason));
+        assert_eq!(file.failure, None);
+        assert_eq!(file.failure_line, None);
+        assert_eq!((file.nodes, file.edges), (0, 0));
+        for outcome in [&result.candidate.outcomes[0], &old.outcomes[0]] {
+            let ByteOutcome::Parsed { stats, .. } = outcome else {
+                panic!("lexical compatibility guard must retain its parse: {outcome:?}");
+            };
+            assert_eq!(stats.parse_invocations, 1);
+        }
+        let mut text_trace = Vec::new();
+        let text_report = extract_impl(
+            &inputs,
+            |_| false,
+            SemanticLimits::default(),
+            Some(&mut text_trace),
+        )
+        .unwrap();
+        let text_file = &text_report.files[0];
+        assert_eq!(
+            text_file.status,
+            if certified {
+                FactStatus::SyntaxError
+            } else {
+                FactStatus::UnsupportedSyntax
+            }
+        );
+        assert_eq!(text_file.reason, Some(reason));
+        assert_eq!(text_file.failure_line, certified.then_some(4));
+        assert_eq!(
+            text_file.failure,
+            certified.then_some(failures::Failure {
+                exception: failures::Exception::SyntaxError,
+                line: 4,
+            })
+        );
+        assert_eq!(text_file.sha256, file.sha256);
+        assert_eq!((text_file.nodes, text_file.edges), (0, 0));
+        assert_eq!(text_report.facts, report.facts);
+        assert!(text_report.diagnostics.is_empty() && text_trace.is_empty());
+    }
+}
+
+#[test]
+fn fstring_first_barrier_trigger_order_does_not_rewrite_earlier_unknowns() {
+    let known = "value=f'{1 # type:X\n}'\n";
+    let unknown = "value=f'{1+2 # type:X\n}'\n";
+    let complex = "def f(a=(A) if B\n # type:X\n else C):pass\n";
+    for (text, status, line) in [
+        (
+            format!("{unknown}{known}"),
+            FactStatus::UnsupportedSyntax,
+            None,
+        ),
+        (
+            format!("{complex}{known}"),
+            FactStatus::UnsupportedSyntax,
+            None,
+        ),
+        (
+            format!("{unknown}def f(a=lambda x: A # type:X\n + B):pass\n"),
+            FactStatus::UnsupportedSyntax,
+            None,
+        ),
+        (
+            format!("{unknown}def f(a=[x for x # type:X\n in xs]):pass\n"),
+            FactStatus::UnsupportedSyntax,
+            None,
+        ),
+        (
+            format!("def f(a=lambda x: A # type:X\n + B):pass\n{unknown}"),
+            FactStatus::SyntaxError,
+            Some(2),
+        ),
+        (
+            format!("{known}{unknown}"),
+            FactStatus::SyntaxError,
+            Some(1),
+        ),
+        (
+            format!("# type:earlier\n{unknown}"),
+            FactStatus::SyntaxError,
+            Some(1),
+        ),
+        (
+            format!("def f(a=A if B\n # type:X\n else C):pass\n{unknown}"),
+            FactStatus::SyntaxError,
+            Some(1),
+        ),
+        (
+            "value=f'{1+2 # type:first\n}{1 # type:second\n}'\n".to_owned(),
+            FactStatus::UnsupportedSyntax,
+            None,
+        ),
+    ] {
+        conditional_rejection(text.as_bytes(), status, line);
+    }
+}
+
+#[test]
+fn fstring_proved_comment_does_not_override_malformed_payload_gate() {
+    let known = b"value=f'{1 # type:X\n}'\n".as_slice();
+    for payload in [b"# type: \xff\n".as_slice(), b"# type: ignore[\xff]\n"] {
+        for bytes in [[payload, known].concat(), [known, payload].concat()] {
+            conditional_rejection(&bytes, FactStatus::UnsupportedSyntax, None);
+        }
+    }
+}
+
+#[test]
+fn fstring_ordinary_ignore_and_closed_outer_comments_preserve_legacy() {
+    for text in [
+        "value=f'{read() # ordinary\n}'\n",
+        "value=f'{read() # type:ignore[control]\n}'\n",
+        "value=f'{read() # ordinary\n=}'\n",
+        "def f(a: f'{read()}', # type:X\n):pass\n",
+    ] {
+        let inputs = sources(&[text.as_bytes()]);
+        preserves_legacy(&inputs, NativeLimits::default());
+    }
+}
+
+#[test]
+fn fstring_context_tiny_limits_keep_actual_debits_and_terminal_cancellation() {
+    let text = format!(
+        "def f(a=f'{{x # type:X\n}}'):pass\n{}# {}\n",
+        "# type: extra\n".repeat(8),
+        "x".repeat(16 * 1024)
+    );
+    // One function parenthesis plus the replacement-field brace in the live
+    // index stack; actual comments include the field event reserved up front.
+    parameter_context_limits(&text, 1, 1, 2);
+    let inputs = sources(&[b"before()\n", text.as_bytes(), b"after()\n"]);
+    let debit = isolated(
+        &inputs,
+        NativeLimits {
+            context_depth: 0,
+            ..NativeLimits::default()
+        },
+        NativeCounter::ContextDepth,
+        NativePhase::Context,
+    );
+    assert_eq!((debit.used, debit.requested, debit.limit), (0, 1, 0));
+}
+
+#[test]
+fn root_comprehension_and_yield_parameter_comments_remain_unconsumed_in_six_slots() {
+    let mut count = 0;
+    for slot in [
+        "a: EXPR",
+        "a=EXPR",
+        "*, a=EXPR",
+        "*args: EXPR",
+        "**kw: EXPR",
+        "a: T=EXPR",
+    ] {
+        for expression in [
+            "[x for x # type:CONDITIONAL_PAYLOAD_SECRET\n in xs]",
+            "[x for x in xs # type:CONDITIONAL_PAYLOAD_SECRET\n if x]",
+            "(yield A # type:CONDITIONAL_PAYLOAD_SECRET\n)",
+            "[x async # type:CONDITIONAL_PAYLOAD_SECRET\n for x in xs]",
+        ] {
+            let text = format!("def f({}):pass\n", slot.replace("EXPR", expression));
+            conditional_rejection(text.as_bytes(), FactStatus::SyntaxError, Some(1));
+            count += 1;
+        }
+    }
+    assert_eq!(count, 24);
+}
+
+#[test]
+fn root_comprehension_generator_and_yield_relocations_use_the_actual_comment_line() {
+    // Header, element, comment and following token deliberately occupy different
+    // lines. In particular, Yield's normalized AST ends before its open group.
+    for (leader, expression, newline, line) in [
+        ("def f(", "\n [\n x\n for\n x # type:X\n in xs]", "\n", 5),
+        (
+            "def f(",
+            "\n [\n x\n for\n x\n in\n xs # type:X\n if x]",
+            "\r\n",
+            7,
+        ),
+        (
+            "async def f(",
+            "\n [x\n async\n # type:X\n for x in xs]",
+            "\r",
+            4,
+        ),
+        ("def f(", "\n (yield\n A\n # type:X\n)", "\n", 4),
+        (
+            "def f(",
+            "\n (match for case # ordinary\n # type:ignore[prefix]\n # type:X\n in type)",
+            "\r\n",
+            4,
+        ),
+        ("async def f(", "(x for x in xs # type:X\n if x)", "\r", 1),
+    ] {
+        let text = format!("{leader}a={expression}):pass\n");
+        conditional_rejection(
+            text.replace('\n', newline).as_bytes(),
+            FactStatus::SyntaxError,
+            Some(line),
+        );
+    }
+}
+
+#[test]
+fn generator_prefix_states_reject_before_in_after_iterable_and_before_async_for() {
+    for expression in [
+        "(x for x # type:X\n in xs)",
+        "(x for x in xs # type:X\n if x)",
+        "(x async # type:X\n for x in xs)",
+    ] {
+        let text = format!("def f(a={expression}):pass\n");
+        conditional_rejection(text.as_bytes(), FactStatus::SyntaxError, Some(1));
+    }
+}
+
+#[test]
+fn comprehension_context_preserves_trigger_order_and_malformed_payload_gate() {
+    let root = "def f(a=\n [x for x\n # type:CONDITIONAL_PAYLOAD_SECRET\n in xs]):pass\n";
+    let fstring = "value=f'{call() # type:X\n}'\n";
+    for (text, status, line) in [
+        (
+            format!("# type:earlier\n{root}"),
+            FactStatus::SyntaxError,
+            Some(1),
+        ),
+        (format!("{root}{fstring}"), FactStatus::SyntaxError, Some(3)),
+        (format!("{fstring}{root}"), FactStatus::SyntaxError, Some(1)),
+        (
+            format!("# type:earlier\n{fstring}{root}"),
+            FactStatus::SyntaxError,
+            Some(1),
+        ),
+        (
+            format!("a=1 # type:attached\n{root}"),
+            FactStatus::SyntaxError,
+            Some(4),
+        ),
+        (
+            "def f(a=(yield A # type:first\n # type:second\n)):pass\n".to_owned(),
+            FactStatus::SyntaxError,
+            Some(1),
+        ),
+    ] {
+        conditional_rejection(text.as_bytes(), status, line);
+    }
+    for payload in [b"# type: \xff\n".as_slice(), b"# type: ignore[\xff]\n"] {
+        for before in [true, false] {
+            let bytes = if before {
+                [payload, root.as_bytes()].concat()
+            } else {
+                [root.as_bytes(), payload].concat()
+            };
+            conditional_rejection(&bytes, FactStatus::UnsupportedSyntax, None);
+        }
+    }
+}
+
+#[test]
+fn unproved_comprehension_and_yield_prefixes_keep_legacy_fallback_without_certificates() {
+    for expression in [
+        "[call() for x # type:X\n in xs]",
+        "[x for (x, y) # type:X\n in xs]",
+        "[x for x in call() # type:X\n if x]",
+        "[x for \u{03b1} # type:X\n in xs]",
+        "([x for x # type:X\n in xs])",
+        "[{x for x # type:X\n in xs}]",
+        "{x: x for x # type:X\n in xs}",
+        "(yield from xs # type:X\n)",
+        "(yield call() # type:X\n)",
+    ] {
+        let text = format!("def f(a={expression}):pass\n");
+        let inputs = sources(&[text.as_bytes()]);
+        let (old, _) = legacy(&inputs);
+        let file = &old.report.files[0];
+        assert!(matches!(
+            file.status,
+            FactStatus::SyntaxError | FactStatus::UnsupportedSyntax
+        ));
+        // Some ordinary fallbacks already diagnose SyntaxError. Do not turn
+        // conservative prefix exclusions into a new UnsupportedSyntax contract.
+        conditional_rejection(text.as_bytes(), file.status, file.failure_line);
+    }
+}
+
+#[test]
+fn comprehension_and_yield_ignore_ordinary_and_closed_outer_comments_preserve_arg_spans() {
+    // These are Module-AST positives, not compiler-context/executability claims.
+    for expression in [
+        "[x for x MARK\n in xs]",
+        "(x for x in xs MARK\n if x)",
+        "[x async MARK\n for x in xs]",
+        "(yield A MARK\n)",
+    ] {
+        for comment in ["# ordinary", "# type:ignore[control]"] {
+            let text = format!("def f(a: {}):pass\n", expression.replace("MARK", comment));
+            let inputs = sources(&[text.as_bytes()]);
+            preserves_legacy(&inputs, NativeLimits::default());
+            let result = native(&inputs, NativeLimits::default());
+            let parameters: Vec<_> = result
+                .candidate
+                .report
+                .facts
+                .iter()
+                .filter(|fact| matches!(fact.kind.as_str(), "parameter" | "parameter_annotation"))
+                .collect();
+            assert_eq!(parameters.len(), 2);
+            for fact in parameters {
+                assert_eq!((fact.line, fact.end_line), (1, 2));
+            }
+        }
+    }
+    for expression in ["[x for x in xs]", "(x for x in xs)", "(yield A)"] {
+        let text = format!("def f(a: {expression}, # type:CONDITIONAL_PAYLOAD_SECRET\n):pass\n");
+        let inputs = sources(&[text.as_bytes()]);
+        preserves_legacy(&inputs, NativeLimits::default());
+        let result = native(&inputs, NativeLimits::default());
+        let parameters: Vec<_> = result
+            .candidate
+            .report
+            .facts
+            .iter()
+            .filter(|fact| matches!(fact.kind.as_str(), "parameter" | "parameter_annotation"))
+            .collect();
+        assert_eq!(parameters.len(), 2);
+        for fact in parameters {
+            assert_eq!((fact.line, fact.end_line), (1, 1));
+        }
+        assert!(!serde_json::to_string(&result.candidate.report)
+            .unwrap()
+            .contains("CONDITIONAL_PAYLOAD_SECRET"));
+    }
 }
 
 #[test]
@@ -316,8 +938,8 @@ fn lambda_context_precedence_keeps_fstring_barriers_and_unconsumed_actual_commen
             ),
             (
                 format!("{fstring}{lambda}"),
-                FactStatus::UnsupportedSyntax,
-                None,
+                FactStatus::SyntaxError,
+                Some(1),
             ),
             (
                 format!("# type:earlier\n{lambda}"),
@@ -412,12 +1034,27 @@ fn lambda_context_tiny_limits_keep_actual_local_debits_and_terminal_cancellation
         "# type: extra\n".repeat(8),
         "x".repeat(16 * 1024)
     );
+    parameter_context_limits(&text, 2, 1, 1);
+}
+
+#[test]
+fn generator_context_tiny_limits_keep_actual_local_debits_and_terminal_cancellation() {
+    let text = format!(
+        "def f(a=(x for x # type:X\n in xs)):pass\n{}# {}\n",
+        "# type: extra\n".repeat(8),
+        "x".repeat(16 * 1024)
+    );
+    parameter_context_limits(&text, 1, 2, 2);
+}
+
+fn parameter_context_limits(text: &str, line: usize, parens: usize, depth: usize) {
     let index_live = (text.len() + 1) * std::mem::size_of::<usize>()
         + 4 * std::mem::size_of::<(TokenKind, TextRange)>()
-        + 4 * std::mem::size_of::<super::Paren>();
-    let temporary = 4 * std::mem::size_of::<(TokenKind, Option<usize>)>();
-    // Admit the one-Def/one-Lpar index peak. Context reserves nine comment
-    // events and overrides after the temporary delimiter stack is released.
+        + 4 * parens * std::mem::size_of::<super::Paren>();
+    let temporary = 4 * depth * std::mem::size_of::<(TokenKind, Option<usize>)>();
+    // Admit the actual one-Def/delimiter index peak. Nine actual comments
+    // require more Context reserve than the released temporary stack charge.
+    assert_eq!(text.matches("# type:").count(), 9);
     let index_peak = index_live + temporary;
     let inputs = sources(&[b"before()\n", text.as_bytes(), b"after()\n"]);
     for (limits, counter, phase) in [
@@ -457,7 +1094,7 @@ fn lambda_context_tiny_limits_keep_actual_local_debits_and_terminal_cancellation
             result.candidate.report.files[0].status,
             FactStatus::SyntaxError
         );
-        assert_eq!(result.candidate.report.files[0].failure_line, Some(2));
+        assert_eq!(result.candidate.report.files[0].failure_line, Some(line));
         assert_eq!(result.candidate.report.files[0].failure, None);
     }
     let denied = native(&single, semantic_limits(0));
@@ -522,20 +1159,12 @@ fn attachable_comments_do_not_erase_earlier_fstring_barriers_or_expand_condition
         "def f(*args: f'{1 # type:Y\n}', # type:X\n):pass\n",
     ] {
         for (prefix, status, line) in [
-            ("", FactStatus::UnsupportedSyntax, None),
+            ("", FactStatus::SyntaxError, Some(1)),
             ("# type:X\n", FactStatus::SyntaxError, Some(1)),
-            ("a=1 # type:X\n", FactStatus::UnsupportedSyntax, None),
+            ("a=1 # type:X\n", FactStatus::SyntaxError, Some(2)),
         ] {
             let text = format!("{prefix}{fixture}");
             conditional_rejection(text.as_bytes(), status, line);
-            if status == FactStatus::UnsupportedSyntax {
-                let inputs = sources(&[text.as_bytes()]);
-                let result = native(&inputs, NativeLimits::default());
-                assert_eq!(
-                    result.candidate.report.files[0].reason,
-                    Some("actual type comment in f-string replacement field")
-                );
-            }
         }
     }
     for expression in [
@@ -757,7 +1386,7 @@ fn success_preserves_legacy_records_replay_hashes_and_one_parse() {
     );
     assert_eq!(
         report.identity.policy,
-        "python-native-target-312-v1-private-controls-3"
+        "python-native-target-312-v1-private-controls-5"
     );
     assert_eq!(report.cpython_compatibility, CompatibilityStatus::Pending);
     let target = report.identity.native_target.as_ref().unwrap();
@@ -2139,6 +2768,771 @@ fn legacy_tiny_semantic_limit_and_cancellation_still_return_resource_reports() {
         NativeScope::Invocation { .. }
     ));
     assert_eq!(old.identity.policy, "python-ruff-private-byte-facts-22");
+}
+
+#[test]
+fn compatibility_frame_cap_is_terminal_at_the_actual_helper_not_a_file_quota() {
+    let payload = format!("{}1{}\n", "(".repeat(257), ")".repeat(257));
+    // Raise only the test parser headroom to expose the unchanged helper cap.
+    // This is resource-adapter coverage, not CPython grammar admission: CPython
+    // has its own earlier parenthesis limit. Production defaults do not change.
+    let mut limits = NativeLimits::default();
+    limits.parse.lexer.depth = 512;
+    limits.parse.parser_depth = 4096;
+    let mut parser_check = || false;
+    let observed = Cell::new(None);
+    let observe = |failure| observed.set(Some(failure));
+    let accepted = ruff_python_parser::byte::parse_module_checked_observed(
+        payload.as_bytes(),
+        options(),
+        limits.parse,
+        &mut parser_check,
+        &observe,
+    )
+    .unwrap_or_else(|error| panic!("test parser headroom: {error:?}; {:?}", observed.get()));
+    assert_eq!(accepted.stats().parse_invocations, 1);
+    drop(accepted);
+    let inputs = sources(&[b"before()\n", payload.as_bytes(), b"after()\n"]);
+    let (error, checkpoints) = terminal(&inputs, limits);
+    assert_eq!(
+        error.primary,
+        NativeFailure::invocation(
+            NativeCause::CompatibilityBound {
+                site: failures::ResourceSite::InspectorFrames,
+                debit: CheckedDebit {
+                    used: 256,
+                    requested: 1,
+                    limit: 256,
+                },
+            },
+            NativePhase::Compatibility,
+            Some(1),
+        )
+    );
+    assert!(!error.primary.is_file_local_quota());
+    assert_eq!(
+        checkpoints
+            .iter()
+            .filter(|&&at| at == Checkpoint::PreParse)
+            .count(),
+        2,
+        "the last sibling must not be parsed"
+    );
+}
+
+#[test]
+fn compatibility_proof_shape_limits_remain_declines_not_resource_controls() {
+    let assignment = [
+        format!("x={} # type: ", "1".repeat(65)).into_bytes(),
+        b"\xff\n".to_vec(),
+    ]
+    .concat();
+    let sequence = [
+        b"# ordinary\n".repeat(64),
+        b"# type: ignore[\xff]\n".to_vec(),
+    ]
+    .concat();
+    for payload in [assignment, sequence] {
+        let inputs = sources(&[b"before()\n", &payload, b"after()\n"]);
+        let result = native(&inputs, NativeLimits::default());
+        assert!(!result.complete);
+        assert_eq!(result.controls, vec![None; 3]);
+        let report = &result.candidate.report;
+        assert_eq!(report.files[0].status, FactStatus::AcceptedFacts);
+        assert_eq!(report.files[1].status, FactStatus::UnsupportedSyntax);
+        assert_eq!(report.files[1].failure, None);
+        assert_eq!(report.files[2].status, FactStatus::AcceptedFacts);
+        assert_eq!(
+            report
+                .facts
+                .iter()
+                .filter(|fact| fact.path == inputs[1].path)
+                .count(),
+            1,
+            "an unproved malformed payload retains only its module baseline"
+        );
+    }
+}
+
+#[test]
+fn indentation_eight_column_tabs_fix_admission_without_exception_authority() {
+    for newline in ["\n", "\r\n", "\r"] {
+        for (text, valid) in [
+            ("if True:\n\t    \tpass\n \t   \teval('value')\n", true),
+            ("if True:\n\t  \tpass\n\t\t  eval('value')\n", false),
+        ] {
+            let text = text.replace('\n', newline);
+            let inputs = sources(&[b"before()\n", text.as_bytes(), b"after()\n"]);
+            let (byte, byte_trace) = legacy(&inputs);
+            let mut native_trace = Vec::new();
+            let native = extract_native_v1_with(
+                &inputs,
+                |_| false,
+                NativeLimits::default(),
+                Some(&mut native_trace),
+            )
+            .unwrap();
+            let mut text_trace = Vec::new();
+            let text = extract_impl(
+                &inputs,
+                |_| false,
+                SemanticLimits::default(),
+                Some(&mut text_trace),
+            )
+            .unwrap();
+            assert_eq!(native.controls, vec![None; 3]);
+            assert_eq!(native.complete, valid);
+            assert_eq!(native.candidate.report.facts, byte.report.facts);
+            assert_eq!(text.facts, byte.report.facts);
+            assert_eq!(native.candidate.report.diagnostics, byte.report.diagnostics);
+            assert_eq!(text.diagnostics, byte.report.diagnostics);
+            assert_eq!(native_trace, byte_trace);
+            assert_eq!(text_trace, byte_trace);
+            for report in [&text, &byte.report, &native.candidate.report] {
+                assert_eq!(report.files[0].status, FactStatus::AcceptedFacts);
+                assert_eq!(report.files[2].status, FactStatus::AcceptedFacts);
+                let file = &report.files[1];
+                assert_eq!(
+                    file.sha256,
+                    format!("{:x}", Sha256::digest(&inputs[1].bytes))
+                );
+                assert_eq!(
+                    file.failure, None,
+                    "layout rejection is not a class certificate"
+                );
+                if valid {
+                    assert_eq!(file.status, FactStatus::AcceptedFacts);
+                    assert!(report.facts.iter().any(|fact| fact.path == inputs[1].path
+                        && fact.kind == "call"
+                        && fact.line == 3));
+                } else {
+                    assert_ne!(file.status, FactStatus::AcceptedFacts);
+                    assert_eq!((file.nodes, file.edges), (0, 0));
+                    assert_eq!(
+                        report
+                            .facts
+                            .iter()
+                            .filter(|fact| fact.path == inputs[1].path)
+                            .count(),
+                        1
+                    );
+                    assert!(report
+                        .diagnostics
+                        .iter()
+                        .all(|warning| warning.path != inputs[1].path));
+                }
+            }
+            if !valid {
+                for outcome in [&byte.outcomes[1], &native.candidate.outcomes[1]] {
+                    let ByteOutcome::Rejected { stats, .. } = outcome else {
+                        panic!("invalid indentation must not expose an accepted AST: {outcome:?}");
+                    };
+                    assert_eq!(stats.parse_invocations, 1);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn barry_source_order_preserves_facts_and_withdraws_preempted_certificates() {
+    for (payload, valid) in [
+        ("from __future__ import barry_as_FLUFL\nconsume(left() <> right())\n", true),
+        ("before() != other()\nfrom __future__ import barry_as_FLUFL\nafter() <> last()\n", true),
+        ("def outer(x=left() != right()):\n from __future__ import barry_as_FLUFL\n return start() <> end()\ntail() <> finish()\n", true),
+        ("from __future__ import barry_as_FLUFL\nleft() != right()\n", false),
+        ("from __future__ import barry_as_FLUFL\nx != f'{0:\\xZZ}'\n", false),
+        ("x <> f'{0:\\xZZ}'\n", false),
+        ("left() <> right()\n", false),
+    ] {
+        let inputs = sources(&[b"before() != other()\n", payload.as_bytes(), b"after() != last()\n"]);
+        let (byte, byte_trace) = legacy(&inputs);
+        let mut native_trace = Vec::new();
+        let native = extract_native_v1_with(
+            &inputs, |_| false, NativeLimits::default(), Some(&mut native_trace),
+        ).unwrap();
+        let mut text_trace = Vec::new();
+        let text = extract_impl(
+            &inputs, |_| false, SemanticLimits::default(), Some(&mut text_trace),
+        ).unwrap();
+        assert_eq!(native.controls, vec![None; 3]);
+        assert_eq!(native.complete, valid);
+        assert_eq!(native.candidate.report.facts, byte.report.facts);
+        assert_eq!(text.facts, byte.report.facts);
+        assert_eq!(native.candidate.report.diagnostics, byte.report.diagnostics);
+        assert_eq!(text.diagnostics, byte.report.diagnostics);
+        assert_eq!(native_trace, byte_trace);
+        assert_eq!(text_trace, byte_trace);
+        for report in [&text, &byte.report, &native.candidate.report] {
+            assert_eq!(report.files[0].status, FactStatus::AcceptedFacts);
+            assert_eq!(report.files[2].status, FactStatus::AcceptedFacts, "future state leaked to a sibling");
+            let file = &report.files[1];
+            assert_eq!(file.sha256, format!("{:x}", Sha256::digest(&inputs[1].bytes)));
+            assert_eq!(file.failure, None, "Barry diagnostics do not create exception certificates");
+            if valid {
+                assert_eq!(file.status, FactStatus::AcceptedFacts, "{payload}");
+            } else {
+                assert_ne!(file.status, FactStatus::AcceptedFacts);
+                assert_eq!((file.nodes, file.edges), (0, 0));
+                assert_eq!(report.facts.iter().filter(|fact| fact.path == inputs[1].path).count(), 1);
+                assert!(report.diagnostics.iter().all(|warning| warning.path != inputs[1].path));
+            }
+        }
+        for outcome in [&byte.outcomes[1], &native.candidate.outcomes[1]] {
+            let stats = match outcome {
+                ByteOutcome::Parsed { stats, .. } if valid => stats,
+                ByteOutcome::Rejected { stats, .. } if !valid => stats,
+                other => panic!("unexpected Barry outcome: {other:?}"),
+            };
+            assert_eq!(stats.parse_invocations, 1);
+        }
+    }
+    // The format-text failure has a closed text certificate only when the
+    // earlier Barry action does not prevent its reduction. No byte authority is added.
+    let inputs = sources(&[b"x != f'{0:\\xZZ}'\n"]);
+    let report = extract_impl(&inputs, |_| false, SemanticLimits::default(), None).unwrap();
+    assert_eq!(
+        report.files[0].failure,
+        Some(failures::Failure {
+            exception: failures::Exception::UnicodeDecodeError,
+            line: 0,
+        })
+    );
+}
+
+#[test]
+fn barry_diagnostic_quota_remains_actual_and_file_local() {
+    let inputs = sources(&[
+        b"before()\n",
+        b"from __future__ import barry_as_FLUFL\nleft() != right()\n",
+        b"after()\n",
+    ]);
+    let mut limits = NativeLimits::default();
+    limits.parse.parser_diagnostics = 0;
+    assert_eq!(
+        isolated(
+            &inputs,
+            limits,
+            NativeCounter::ParserDiagnostics,
+            NativePhase::LexParse
+        ),
+        CheckedDebit {
+            used: 0,
+            requested: 1,
+            limit: 0
+        }
+    );
+}
+
+#[test]
+fn named_expression_target_provenance_controls_admission_without_certification() {
+    for (payload, valid) in [
+        ("if value := source(): consume(value)\n", true),
+        ("if ((value := source())): consume(value)\n", true),
+        ("if outer := (inner := source()): consume(inner)\n", true),
+        ("text=f'{(value) := 1}'\n", true),
+        ("if (value) := source(): consume(value)\n", false),
+        ("while ((value)) := source(): body()\n", false),
+        ("if outer := ((inner) := source()): consume(inner)\n", false),
+        ("text=f'{((value) := source())}'\n", false),
+        ("if (value) := f'{0:\\xZZ}': pass\n", false),
+    ] {
+        let inputs = sources(&[b"before()\n", payload.as_bytes(), b"after()\n"]);
+        let (byte, byte_trace) = legacy(&inputs);
+        let mut native_trace = Vec::new();
+        let native = extract_native_v1_with(
+            &inputs,
+            |_| false,
+            NativeLimits::default(),
+            Some(&mut native_trace),
+        )
+        .unwrap();
+        let mut text_trace = Vec::new();
+        let text = extract_impl(
+            &inputs,
+            |_| false,
+            SemanticLimits::default(),
+            Some(&mut text_trace),
+        )
+        .unwrap();
+        assert_eq!(native.controls, vec![None; 3]);
+        assert_eq!(native.complete, valid);
+        assert_eq!(native.candidate.report.facts, byte.report.facts);
+        assert_eq!(text.facts, byte.report.facts);
+        assert_eq!(native.candidate.report.diagnostics, byte.report.diagnostics);
+        assert_eq!(text.diagnostics, byte.report.diagnostics);
+        assert_eq!(native_trace, byte_trace);
+        assert_eq!(text_trace, byte_trace);
+        for report in [&text, &byte.report, &native.candidate.report] {
+            assert_eq!(report.files[0].status, FactStatus::AcceptedFacts);
+            assert_eq!(report.files[2].status, FactStatus::AcceptedFacts);
+            let file = &report.files[1];
+            assert_eq!(
+                file.sha256,
+                format!("{:x}", Sha256::digest(&inputs[1].bytes))
+            );
+            assert_eq!(
+                file.failure, None,
+                "grammar diagnostics do not certify CPython's first failure"
+            );
+            if valid {
+                assert_eq!(file.status, FactStatus::AcceptedFacts, "{payload}");
+            } else {
+                assert_ne!(file.status, FactStatus::AcceptedFacts);
+                assert_eq!((file.nodes, file.edges), (0, 0));
+                assert_eq!(
+                    report
+                        .facts
+                        .iter()
+                        .filter(|fact| fact.path == inputs[1].path)
+                        .count(),
+                    1
+                );
+                assert!(report
+                    .diagnostics
+                    .iter()
+                    .all(|warning| warning.path != inputs[1].path));
+            }
+        }
+        for outcome in [&byte.outcomes[1], &native.candidate.outcomes[1]] {
+            let stats = match outcome {
+                ByteOutcome::Parsed { stats, .. } if valid => stats,
+                ByteOutcome::Rejected { stats, .. } if !valid => stats,
+                other => panic!("unexpected named-expression outcome: {other:?}"),
+            };
+            assert_eq!(stats.parse_invocations, 1);
+        }
+    }
+}
+
+#[test]
+fn named_expression_target_diagnostic_quota_is_file_local_with_real_operands() {
+    let inputs = sources(&[
+        b"before()\n",
+        b"if (value) := source(): consume(value)\n",
+        b"after()\n",
+    ]);
+    let mut limits = NativeLimits::default();
+    limits.parse.parser_diagnostics = 0;
+    assert_eq!(
+        isolated(
+            &inputs,
+            limits,
+            NativeCounter::ParserDiagnostics,
+            NativePhase::LexParse
+        ),
+        CheckedDebit {
+            used: 0,
+            requested: 1,
+            limit: 0
+        }
+    );
+}
+
+#[test]
+fn pattern_productions_quarantine_invalid_roles_and_preserve_valid_facts() {
+    for (pattern, valid) in [
+        ("Record(_=f'{child()}')", true),
+        ("{_.KEY: capture}", true),
+        ("((Record(f'{child()}')))", true),
+        ("{-1-2j: capture, **rest}", true),
+        ("[value, value, *left, *right]", true),
+        ("value as _", false),
+        ("{**_}", false),
+        ("(Record)()", false),
+        ("Record((field)=value)", false),
+        ("(1)+2j", false),
+        ("1+(2j)", false),
+        ("-1**2", false),
+        ("[(*rest)]", false),
+        ("_()", false),
+        ("_.KEY", false),
+        ("{(1): value}", false),
+    ] {
+        let payload = format!("match subject():\n case {pattern}: body()\n");
+        let inputs = sources(&[b"before()\n", payload.as_bytes(), b"after()\n"]);
+        let (byte, byte_trace) = legacy(&inputs);
+        let mut native_trace = Vec::new();
+        let native = extract_native_v1_with(
+            &inputs,
+            |_| false,
+            NativeLimits::default(),
+            Some(&mut native_trace),
+        )
+        .unwrap();
+        let mut text_trace = Vec::new();
+        let text = extract_impl(
+            &inputs,
+            |_| false,
+            SemanticLimits::default(),
+            Some(&mut text_trace),
+        )
+        .unwrap();
+        assert_eq!(native.controls, vec![None; 3]);
+        assert_eq!(native.complete, valid, "{pattern}");
+        assert_eq!(native.candidate.report.facts, byte.report.facts);
+        assert_eq!(text.facts, byte.report.facts);
+        assert_eq!(native.candidate.report.diagnostics, byte.report.diagnostics);
+        assert_eq!(text.diagnostics, byte.report.diagnostics);
+        assert_eq!(native_trace, byte_trace);
+        assert_eq!(text_trace, byte_trace);
+        for report in [&text, &byte.report, &native.candidate.report] {
+            assert_eq!(report.files[0].status, FactStatus::AcceptedFacts);
+            assert_eq!(report.files[2].status, FactStatus::AcceptedFacts);
+            let file = &report.files[1];
+            assert_eq!(
+                file.sha256,
+                format!("{:x}", Sha256::digest(&inputs[1].bytes))
+            );
+            assert_eq!(
+                file.failure, None,
+                "pattern diagnostics do not certify CPython precedence"
+            );
+            if valid {
+                assert_eq!(file.status, FactStatus::AcceptedFacts, "{pattern}");
+            } else {
+                assert_ne!(file.status, FactStatus::AcceptedFacts);
+                assert_eq!((file.nodes, file.edges), (0, 0));
+                assert_eq!(
+                    report
+                        .facts
+                        .iter()
+                        .filter(|fact| fact.path == inputs[1].path)
+                        .count(),
+                    1
+                );
+                assert!(report
+                    .diagnostics
+                    .iter()
+                    .all(|warning| warning.path != inputs[1].path));
+            }
+        }
+        for outcome in [&byte.outcomes[1], &native.candidate.outcomes[1]] {
+            let stats = match outcome {
+                ByteOutcome::Parsed { stats, .. } if valid => stats,
+                ByteOutcome::Rejected { stats, .. } if !valid => stats,
+                other => panic!("unexpected pattern outcome for {pattern}: {other:?}"),
+            };
+            assert_eq!(stats.parse_invocations, 1);
+        }
+    }
+}
+
+#[test]
+fn pattern_productions_diagnostic_quota_has_actual_local_operands() {
+    let inputs = sources(&[
+        b"before()\n",
+        b"match subject():\n case value as _: body()\n",
+        b"after()\n",
+    ]);
+    let mut limits = NativeLimits::default();
+    limits.parse.parser_diagnostics = 0;
+    assert_eq!(
+        isolated(
+            &inputs,
+            limits,
+            NativeCounter::ParserDiagnostics,
+            NativePhase::LexParse
+        ),
+        CheckedDebit {
+            used: 0,
+            requested: 1,
+            limit: 0
+        }
+    );
+}
+
+#[test]
+fn statement_productions_preserve_valid_facts_and_quarantine_impossible_forms() {
+    for (payload, valid) in [
+        ("try: before()\nfinally: after()\n", true),
+        ("try: before()\nexcept Error: handle()\nelse: otherwise()\nfinally: after()\n", true),
+        ("try: before()\nexcept* Error: return handle()\nelse: otherwise()\nfinally: after()\n", true),
+        ("for *item in iterable(): body(item)\n", true),
+        ("for *(*item,) in iterable(): body(item)\nwith manager() as *[head, *tail]: use(head)\n", true),
+        ("try: before()\nelse: import phantom\nfinally: after()\n", false),
+        ("for * *item in iterable(): body(item)\n", false),
+        ("with manager() as * *item: body(item)\n", false),
+        ("result=[body() for * *item in iterable()]\n", false),
+    ] {
+        let inputs = sources(&[b"first()\n", payload.as_bytes(), b"last()\n"]);
+        let (byte, byte_trace) = legacy(&inputs);
+        let mut native_trace = Vec::new();
+        let native = extract_native_v1_with(
+            &inputs, |_| false, NativeLimits::default(), Some(&mut native_trace),
+        ).unwrap();
+        let mut text_trace = Vec::new();
+        let text = extract_impl(
+            &inputs, |_| false, SemanticLimits::default(), Some(&mut text_trace),
+        ).unwrap();
+        assert_eq!(native.controls, vec![None; 3]);
+        assert_eq!(native.complete, valid, "{payload}");
+        assert_eq!(native.candidate.report.facts, byte.report.facts);
+        assert_eq!(text.facts, byte.report.facts);
+        assert_eq!(native.candidate.report.diagnostics, byte.report.diagnostics);
+        assert_eq!(text.diagnostics, byte.report.diagnostics);
+        assert_eq!(native_trace, byte_trace);
+        assert_eq!(text_trace, byte_trace);
+        for report in [&text, &byte.report, &native.candidate.report] {
+            assert_eq!(report.files[0].status, FactStatus::AcceptedFacts);
+            assert_eq!(report.files[2].status, FactStatus::AcceptedFacts);
+            let file = &report.files[1];
+            assert_eq!(file.sha256, format!("{:x}", Sha256::digest(&inputs[1].bytes)));
+            assert_eq!(file.failure, None, "statement diagnostics do not establish CPython precedence");
+            if valid {
+                assert_eq!(file.status, FactStatus::AcceptedFacts, "{payload}");
+            } else {
+                assert_ne!(file.status, FactStatus::AcceptedFacts);
+                assert_eq!((file.nodes, file.edges), (0, 0));
+                assert_eq!(report.facts.iter().filter(|fact| fact.path == inputs[1].path).count(), 1);
+                assert!(report.diagnostics.iter().all(|warning| warning.path != inputs[1].path));
+            }
+        }
+        for outcome in [&byte.outcomes[1], &native.candidate.outcomes[1]] {
+            let stats = match outcome {
+                ByteOutcome::Parsed { stats, .. } if valid => stats,
+                ByteOutcome::Rejected { stats, .. } if !valid => stats,
+                other => panic!("unexpected statement-production outcome: {other:?}"),
+            };
+            assert_eq!(stats.parse_invocations, 1);
+        }
+    }
+}
+
+#[test]
+fn statement_productions_diagnostic_quotas_keep_actual_local_debits() {
+    for payload in [
+        b"try: before()\nelse: otherwise()\nfinally: after()\n".as_slice(),
+        b"for * *item in iterable(): body(item)\n",
+    ] {
+        let inputs = sources(&[b"first()\n", payload, b"last()\n"]);
+        let mut limits = NativeLimits::default();
+        limits.parse.parser_diagnostics = 0;
+        assert_eq!(
+            isolated(
+                &inputs,
+                limits,
+                NativeCounter::ParserDiagnostics,
+                NativePhase::LexParse
+            ),
+            CheckedDebit {
+                used: 0,
+                requested: 1,
+                limit: 0
+            }
+        );
+    }
+}
+
+#[test]
+fn grouping_precedence_preserves_facts_and_quarantines_invalid_display_operands() {
+    for (payload, valid) in [
+        ("value=[*((left()) < right())]\n", true),
+        ("value={**((left()) or right())}\n", true),
+        ("value={*((left()) and right())}\n", true),
+        ("value=(*(left()) + right(),)\n", true),
+        (
+            "consume(*(left()) < right(), **(left()) or right())\n",
+            true,
+        ),
+        ("value=[*(left()) < right()]\n", false),
+        ("value={**(left()) or right()}\n", false),
+        ("value={*(left()).attr and right()}\n", false),
+        ("value=(*(left()) + right() < other(),)\n", false),
+    ] {
+        let inputs = sources(&[b"first()\n", payload.as_bytes(), b"last()\n"]);
+        let (byte, byte_trace) = legacy(&inputs);
+        let mut native_trace = Vec::new();
+        let native = extract_native_v1_with(
+            &inputs,
+            |_| false,
+            NativeLimits::default(),
+            Some(&mut native_trace),
+        )
+        .unwrap();
+        let mut text_trace = Vec::new();
+        let text = extract_impl(
+            &inputs,
+            |_| false,
+            SemanticLimits::default(),
+            Some(&mut text_trace),
+        )
+        .unwrap();
+        assert_eq!(native.controls, vec![None; 3]);
+        assert_eq!(native.complete, valid, "{payload}");
+        assert_eq!(native.candidate.report.facts, byte.report.facts);
+        assert_eq!(text.facts, byte.report.facts);
+        assert_eq!(native.candidate.report.diagnostics, byte.report.diagnostics);
+        assert_eq!(text.diagnostics, byte.report.diagnostics);
+        assert_eq!(native_trace, byte_trace);
+        assert_eq!(text_trace, byte_trace);
+        for report in [&text, &byte.report, &native.candidate.report] {
+            assert_eq!(report.files[0].status, FactStatus::AcceptedFacts);
+            assert_eq!(report.files[2].status, FactStatus::AcceptedFacts);
+            let file = &report.files[1];
+            assert_eq!(
+                file.sha256,
+                format!("{:x}", Sha256::digest(&inputs[1].bytes))
+            );
+            assert_eq!(
+                file.failure, None,
+                "grouping diagnostics do not establish exception precedence"
+            );
+            if valid {
+                assert_eq!(file.status, FactStatus::AcceptedFacts, "{payload}");
+            } else {
+                assert_ne!(file.status, FactStatus::AcceptedFacts);
+                assert_eq!((file.nodes, file.edges), (0, 0));
+                assert_eq!(
+                    report
+                        .facts
+                        .iter()
+                        .filter(|fact| fact.path == inputs[1].path)
+                        .count(),
+                    1
+                );
+                assert!(report
+                    .diagnostics
+                    .iter()
+                    .all(|warning| warning.path != inputs[1].path));
+            }
+        }
+        for outcome in [&byte.outcomes[1], &native.candidate.outcomes[1]] {
+            let stats = match outcome {
+                ByteOutcome::Parsed { stats, .. } if valid => stats,
+                ByteOutcome::Rejected { stats, .. } if !valid => stats,
+                other => panic!("unexpected grouping-precedence outcome: {other:?}"),
+            };
+            assert_eq!(stats.parse_invocations, 1);
+        }
+    }
+}
+
+#[test]
+fn grouping_precedence_diagnostic_quotas_keep_actual_local_debits() {
+    for payload in [b"[*(a) < b]\n".as_slice(), b"{**(a) or b}\n"] {
+        let inputs = sources(&[b"first()\n", payload, b"last()\n"]);
+        let mut limits = NativeLimits::default();
+        limits.parse.parser_diagnostics = 0;
+        assert_eq!(
+            isolated(
+                &inputs,
+                limits,
+                NativeCounter::ParserDiagnostics,
+                NativePhase::LexParse
+            ),
+            CheckedDebit {
+                used: 0,
+                requested: 1,
+                limit: 0
+            }
+        );
+    }
+}
+
+#[test]
+fn nested_star_expression_preserves_valid_facts_and_quarantines_direct_nesting() {
+    for (payload, valid) in [
+        ("consume(*(*items(),))\n", true),
+        ("consume(*[*items()], *{*other()})\n", true),
+        ("class Container(*(*bases(),)):\n value=factory()\n", true),
+        ("consume(*(item for item in items()), **mapping())\n", true),
+        ("consume(* *items())\n", false),
+        ("consume(* * *items(), key=effect())\n", false),
+        ("class Container(* *bases()):\n value=factory()\n", false),
+        ("holder.method(* *items() if ready() else other())\n", false),
+    ] {
+        let inputs = sources(&[b"first()\n", payload.as_bytes(), b"last()\n"]);
+        let (byte, byte_trace) = legacy(&inputs);
+        let mut native_trace = Vec::new();
+        let native = extract_native_v1_with(
+            &inputs,
+            |_| false,
+            NativeLimits::default(),
+            Some(&mut native_trace),
+        )
+        .unwrap();
+        let mut text_trace = Vec::new();
+        let text = extract_impl(
+            &inputs,
+            |_| false,
+            SemanticLimits::default(),
+            Some(&mut text_trace),
+        )
+        .unwrap();
+        assert_eq!(native.controls, vec![None; 3]);
+        assert_eq!(native.complete, valid, "{payload}");
+        assert_eq!(native.candidate.report.facts, byte.report.facts);
+        assert_eq!(text.facts, byte.report.facts);
+        assert_eq!(native.candidate.report.diagnostics, byte.report.diagnostics);
+        assert_eq!(text.diagnostics, byte.report.diagnostics);
+        assert_eq!(native_trace, byte_trace);
+        assert_eq!(text_trace, byte_trace);
+        for report in [&text, &byte.report, &native.candidate.report] {
+            assert_eq!(report.files[0].status, FactStatus::AcceptedFacts);
+            assert_eq!(report.files[2].status, FactStatus::AcceptedFacts);
+            let file = &report.files[1];
+            assert_eq!(
+                file.sha256,
+                format!("{:x}", Sha256::digest(&inputs[1].bytes))
+            );
+            assert_eq!(
+                file.failure, None,
+                "starred diagnostics do not establish exception precedence"
+            );
+            if valid {
+                assert_eq!(file.status, FactStatus::AcceptedFacts, "{payload}");
+            } else {
+                assert_ne!(file.status, FactStatus::AcceptedFacts);
+                assert_eq!((file.nodes, file.edges), (0, 0));
+                assert_eq!(
+                    report
+                        .facts
+                        .iter()
+                        .filter(|fact| fact.path == inputs[1].path)
+                        .count(),
+                    1
+                );
+                assert!(report
+                    .diagnostics
+                    .iter()
+                    .all(|warning| warning.path != inputs[1].path));
+            }
+        }
+        for outcome in [&byte.outcomes[1], &native.candidate.outcomes[1]] {
+            let stats = match outcome {
+                ByteOutcome::Parsed { stats, .. } if valid => stats,
+                ByteOutcome::Rejected { stats, .. } if !valid => stats,
+                other => panic!("unexpected nested-star-expression outcome: {other:?}"),
+            };
+            assert_eq!(stats.parse_invocations, 1);
+        }
+    }
+}
+
+#[test]
+fn nested_star_expression_diagnostic_quotas_keep_actual_local_debits() {
+    for payload in [
+        b"consume(* *items())\n".as_slice(),
+        b"class Container(* *bases()): pass\n",
+    ] {
+        let inputs = sources(&[b"first()\n", payload, b"last()\n"]);
+        let mut limits = NativeLimits::default();
+        limits.parse.parser_diagnostics = 0;
+        assert_eq!(
+            isolated(
+                &inputs,
+                limits,
+                NativeCounter::ParserDiagnostics,
+                NativePhase::LexParse
+            ),
+            CheckedDebit {
+                used: 0,
+                requested: 1,
+                limit: 0
+            }
+        );
+    }
 }
 
 #[test]

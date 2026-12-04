@@ -184,7 +184,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         let parsed_expr = self.parse_conditional_expression_or_higher_impl(context)?;
 
         Ok(if self.at(TokenKind::ColonEqual) {
-            Expr::Named(self.parse_named_expression(parsed_expr.expr, start)?).into()
+            Expr::Named(self.parse_named_expression(parsed_expr, start)?).into()
         } else {
             parsed_expr
         })
@@ -318,6 +318,11 @@ impl<'src, 'check> Parser<'src, 'check> {
                     })
                 }
             };
+            if self.options.ast_only {
+                // Grouping of the left operand does not enclose this new expression.
+                // A whole-expression group is restored only by parse_parenthesized_expression.
+                left.is_parenthesized = false;
+            }
         }
 
         Ok(left)
@@ -1273,8 +1278,34 @@ impl<'src, 'check> Parser<'src, 'check> {
         })
     }
 
-    /// Bump the appropriate token(s) for the given comparison operator.
-    fn bump_cmp_op(&mut self, op: CmpOp) -> PResult<()> {
+    /// Bump the appropriate token(s) and return the effective comparison operator.
+    fn bump_cmp_op(&mut self, op: CmpOp) -> PResult<CmpOp> {
+        if self.options.ast_only {
+            if op == CmpOp::Lt {
+                let less_range = self.current_token_range();
+                self.bump(TokenKind::Less)?;
+                if self.at(TokenKind::Greater)
+                    && self.current_token_range().start() == less_range.end()
+                {
+                    if !self.barry_as_flufl {
+                        self.add_error(
+                            ParseErrorType::UnexpectedExpressionToken,
+                            TextRange::new(less_range.start(), self.current_token_range().end()),
+                        )?;
+                    }
+                    self.bump(TokenKind::Greater)?;
+                    return Ok(CmpOp::NotEq);
+                }
+                return Ok(op);
+            }
+            if op == CmpOp::NotEq && self.barry_as_flufl {
+                self.add_error(
+                    ParseErrorType::UnexpectedExpressionToken,
+                    self.current_token_range(),
+                )?;
+            }
+        }
+
         let (first, second) = match op {
             CmpOp::Eq => (TokenKind::EqEqual, None),
             CmpOp::NotEq => (TokenKind::NotEqual, None),
@@ -1292,7 +1323,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         if let Some(second) = second {
             self.bump(second)?;
         }
-        Ok(())
+        Ok(op)
     }
 
     /// Parse a comparison expression.
@@ -1315,7 +1346,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         context: ExpressionContext,
     ) -> PResult<ast::ExprCompare> {
         let _guard = self.enter_parse()?;
-        self.bump_cmp_op(op)?;
+        let op = self.bump_cmp_op(op)?;
 
         let mut comparators = vec![];
         let mut operators = Vec::new();
@@ -1345,7 +1376,7 @@ impl<'src, 'check> Parser<'src, 'check> {
                 break;
             };
 
-            self.bump_cmp_op(next_op)?;
+            let next_op = self.bump_cmp_op(next_op)?;
             self.reserve(&mut operators, 1)?;
             operators.push(next_op);
         }
@@ -2747,6 +2778,10 @@ impl<'src, 'check> Parser<'src, 'check> {
             }
         }?;
 
+        if self.options.ast_only && parsed_expr.expr.is_starred_expr() {
+            self.add_error(ParseErrorType::InvalidStarredExpressionUsage, &parsed_expr)?;
+        }
+
         Ok(ast::ExprStarred {
             value: Box::new(parsed_expr.expr),
             ctx: ExprContext::Load,
@@ -2881,13 +2916,17 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/expressions.html#assignment-expressions>
     pub(super) fn parse_named_expression(
         &mut self,
-        mut target: Expr,
+        target: ParsedExpr,
         start: TextSize,
     ) -> PResult<ast::ExprNamed> {
         let _guard = self.enter_parse()?;
         self.bump(TokenKind::ColonEqual)?;
 
-        if !target.is_name_expr() {
+        // CPython's assignment_expression requires NAME, not a grouped Name.
+        // Grouping the whole named expression remains valid: its target reaches
+        // this boundary before the enclosing group is applied.
+        let ParsedExpr { expr: mut target, is_parenthesized } = target;
+        if !target.is_name_expr() || (self.options.ast_only && is_parenthesized) {
             self.add_error(ParseErrorType::InvalidNamedAssignmentTarget, target.range())?;
         }
         helpers::set_expr_ctx(&mut target, ExprContext::Store);

@@ -1,0 +1,17 @@
+--- a/crates/ruff_python_parser/src/parser/statement.rs
++++ b/crates/ruff_python_parser/src/parser/statement.rs
+@@ -1602,0 +1603,4 @@
++        // Only the handler-bearing try productions have an else block.
++        if self.options.ast_only && !has_except && self.at(TokenKind::Else) {
++            self.add_error(ParseErrorType::UnexpectedExpressionToken, self.current_token_range())?;
++        }
+@@ -3959 +3963,8 @@
+-            Expr::Starred(ast::ExprStarred { value, .. }) => self.validate_assignment_target(value)?,
++            Expr::Starred(ast::ExprStarred { value, .. }) => {
++                // star_target forbids a directly nested star. Tuple/list-mediated
++                // destructuring remains valid, including compiler-only-invalid cases.
++                if self.options.ast_only && value.is_starred_expr() {
++                    self.add_error(ParseErrorType::InvalidAssignmentTarget, expr.range())?;
++                }
++                self.validate_assignment_target(value)?;
++            }

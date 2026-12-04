@@ -19,7 +19,43 @@ import tomllib
 COMMIT = "87f0feb21a1af67195bebf94d811770393f9f447"
 ARCHIVE_SHA256 = "e4613ad9fe6f7293510586649aab788e10610ab80fe9dd509ba7ac2364413631"
 LOCK_SHA256 = "ccc843838d16f203d18a3410dd120e72e750a89ee42164145ae9cbf181fb6f47"
-PROVENANCE_SHA256 = "53b6232be3f02d49e4f18b7a91dc31efa0b11545efa196c08f19b9cf57495bb3"
+PROVENANCE_SHA256 = "713408121904bafe752f107dd8d1636e6cfeb46bb1eb4a291f65ef784242333e"
+NESTED_STAR_EXPRESSION_PATCH = "patches/nested-star-expression-compatibility-experiment.patch"
+NESTED_STAR_EXPRESSION_PATCH_SHA256 = "9e016ec9734ae8576c5f8be0ed3522fd64b98e4ae688b39de88ed95043d84d2a"
+NESTED_STAR_EXPRESSION_SOURCE = "crates/ruff_python_parser/src/parser/expression.rs"
+# Frozen schema-20 input, derived by reversing only the four added lines, never HEAD.
+NESTED_STAR_EXPRESSION_PREDECESSOR = {
+    "bytes": 127069,
+    "sha256": "7325aeedfacd8b0db61978c799b6981bf219c93a8e83c71e82d9f8714ae4ec65",
+}
+NESTED_STAR_EXPRESSION_OUTPUT_SHA256 = "4b5aeddde2247b575fc3af96110adfbdcfeb109922919b10b186ea19ee8f4509"
+GROUPING_PRECEDENCE_PATCH = "patches/grouping-precedence-compatibility-experiment.patch"
+GROUPING_PRECEDENCE_PATCH_SHA256 = "7f6e53eb904dd25b1ffb9c4b6c9686baca063cc153009f8dedb05f0a4e0bd6be"
+GROUPING_PRECEDENCE_SOURCE = "crates/ruff_python_parser/src/parser/expression.rs"
+# Frozen schema-19 expression, derived by removing only the five-line addition.
+GROUPING_PRECEDENCE_PREDECESSOR = {
+    "bytes": 126787,
+    "sha256": "73728817362c99e0632c56500a8da6928a1607dea8df16e6e06ecd3ee7de4f8a",
+}
+GROUPING_PRECEDENCE_OUTPUT_SHA256 = "7325aeedfacd8b0db61978c799b6981bf219c93a8e83c71e82d9f8714ae4ec65"
+STATEMENT_PRODUCTION_PATCH = "patches/statement-production-compatibility-experiment.patch"
+STATEMENT_PRODUCTION_PATCH_SHA256 = "89640cf79a13793e5873b88ca67c51ec747947eaa8e3ff41c6e361e8e9bc7189"
+STATEMENT_PRODUCTION_SOURCE = "crates/ruff_python_parser/src/parser/statement.rs"
+# Frozen schema-18 inventory input, including dirty Barry-16, never HEAD.
+STATEMENT_PRODUCTION_PREDECESSOR = {
+    "bytes": 160478,
+    "sha256": "10a8c8659684336867a49309ad7f7e1a8d72023e526b480f3b652595e72007df",
+}
+STATEMENT_PRODUCTION_OUTPUT_SHA256 = "bf53443b3cf1c115fa4d7ccbc5bc85da4acc9ec6389ce71a41c4a79783c8b185"
+PATTERN_PRODUCTION_PATCH = "patches/pattern-production-compatibility-experiment.patch"
+PATTERN_PRODUCTION_PATCH_SHA256 = "84350aefc7b448eda4413ec597e3548bfc79d66ee8dae3eeff088b4e7fe9c10b"
+PATTERN_PRODUCTION_SOURCE = "crates/ruff_python_parser/src/parser/pattern.rs"
+# Frozen schema-17 inventory input, not a moving HEAD or current-sidecar anchor.
+PATTERN_PRODUCTION_PREDECESSOR = {
+    "bytes": 34406,
+    "sha256": "58e711ad13f3aae18e8b136c0be7cce9148545183cb05f6791b101ca24261dee",
+}
+PATTERN_PRODUCTION_OUTPUT_SHA256 = "7bc70bec8d2710ce847c035d45f459113e282188855a55d090b5ee7b52d675a5"
 ARGUMENT_PATCH_SHA256 = "86adf7b07725e475632949159eeb895eceb7d89d9bc9c1ca5503b624d1c1fc3f"
 ARGUMENT_SOURCE_SHA256 = "34162bcf2c6f5179a38a787c9ce1bd49751dac7b243ababe24644ce01bee7df4"
 PARAMETER_PATCH_SHA256 = "5a98d1ccd3823c48037d4770200ba4c7145446a58fde4863ea83a0468f18ec98"
@@ -41,6 +77,44 @@ PLAIN_NAME_FIRST_CALL_SOURCE_SHA256 = "20a2b6164669604e320df93fecadfa273eeb1b303
 CLASS_FIELD_PATCH_SHA256 = "282e2e864cfc13a17f5e9f0998044867fee2ae6cdaa20e516b6c103fb1ef3b03"
 CLASS_FIELD_SOURCE_SHA256 = "6b71abc84dd335881d29344c2b37f7bf5c6e8633d295058c58fc962185dbb375"
 RESOURCE_PATCH = "patches/resource-origin-experiment.patch"
+INDENTATION_PATCH = "patches/indentation-compatibility-experiment.patch"
+INDENTATION_PATCH_SHA256 = "b083d3716523586756e8fe4282aef26da351671ff23117174b7f12b26cf929ad"
+INDENTATION_SOURCE = "crates/ruff_python_parser/src/lexer/indentation.rs"
+BARRY_PATCH = "patches/barry-compatibility-experiment.patch"
+BARRY_PATCH_SHA256 = "3dc23cab722275166f0e6642acfebbfda5eeb676b7962c3587850174e7048791"
+BARRY_FILES = tuple(f"crates/ruff_python_parser/src/parser/{name}.rs"
+                     for name in ("mod", "expression", "statement", "options"))
+NAMED_EXPRESSION_TARGET_PATCH = "patches/named-expression-target-compatibility-experiment.patch"
+NAMED_EXPRESSION_TARGET_PATCH_SHA256 = "f0fcbe205c81603f36d81f89bcc9c9c56f6de0e26129a90bd1f48d14141663a2"
+NAMED_EXPRESSION_TARGET_FILES = tuple(f"crates/ruff_python_parser/src/parser/{name}.rs"
+                                     for name in ("expression", "options"))
+# Frozen schema-16 inventory records, including the dirty Barry-16 checkpoint.
+NAMED_EXPRESSION_TARGET_PREDECESSORS = dict(zip(NAMED_EXPRESSION_TARGET_FILES, (
+    {"bytes": 126448, "sha256": "c5b76e7f7b8164c0eec3e89a674f5c5b169781db1b6fd018495d81fb3388baee"},
+    {"bytes": 2049, "sha256": "1707a43050c286a7140e6a021f9100953f59fa25e9e9fb5101e42f9be25d0d32"},
+), strict=True))
+NAMED_EXPRESSION_TARGET_OUTPUT_SHA256 = dict(zip(NAMED_EXPRESSION_TARGET_FILES, (
+    "73728817362c99e0632c56500a8da6928a1607dea8df16e6e06ecd3ee7de4f8a",
+    "34ac570ee91403c7bd130a5989fb59189c177f7a93f37af05e3fedff416f6ee7",
+), strict=True))
+# Frozen schema-15 inventory records, including the dirty layer-15 checkpoint.
+BARRY_PREDECESSORS = dict(zip(BARRY_FILES, (
+    {"bytes": 62395, "sha256": "c6c3701c5d6d10c9dbeedd1f65fb13ce0671b3d3cbaa25b15535cbc3511af589"},
+    {"bytes": 125382, "sha256": "58d45cc96b3e9dc4a62b94db94dff08626a3cc061a60cd55bb73457e1cc6ef3a"},
+    {"bytes": 159865, "sha256": "60b9d5a6fd4b90245ba5bfb8fd2d27e5b956feab23192fbfe6af570e7f7d89a9"},
+    {"bytes": 2025, "sha256": "9aae4bfecf678023dc9bb49159d96318ec956f208d4e72e9b54e4a8e728ae1cf"},
+), strict=True))
+BARRY_OUTPUT_SHA256 = dict(zip(BARRY_FILES, (
+    "f8e35b42446fb19946f97bf167f2c0cf8bf787d4e606cb7e944e4a00e45e2194",
+    "c5b76e7f7b8164c0eec3e89a674f5c5b169781db1b6fd018495d81fb3388baee",
+    "10a8c8659684336867a49309ad7f7e1a8d72023e526b480f3b652595e72007df",
+    "1707a43050c286a7140e6a021f9100953f59fa25e9e9fb5101e42f9be25d0d32",
+), strict=True))
+# Schema-14 bytes, unchanged since F1; not an inferred current-sidecar anchor.
+INDENTATION_PREDECESSOR = {
+    "bytes": 5229,
+    "sha256": "9af13361dbd78142f499b5fce50218277e2ecb58209c336f1ba8404a971dbb86",
+}
 RESOURCE_PATCH_SHA256 = "cabc9a605c058c790e90941e416c0de7183b95ff78a31b3e1a26a3b74df9c5fc"
 RESOURCE_BYTE_SOURCE_SHA256 = "7f9de1888234952a0c1e5e00917448f6a5305944f758fe71b1a77fb2cc35baab"
 RESOURCE_PARSER_SOURCE_SHA256 = "c02457eb3d107bd2782ba144a5d2e97a402be7bff765a5e2652161ecd129d30e"
@@ -292,7 +366,7 @@ def safe_path(name):
 
 
 def validate_records(records):
-    require(isinstance(records, dict) and 0 < len(records) <= 100, "invalid inventory size")
+    require(isinstance(records, dict) and 0 < len(records) <= 106, "invalid inventory size")
     total = 0
     for name, item in records.items():
         safe_path(name)
@@ -317,8 +391,15 @@ def parse_provenance(data):
         "plain_name_first_call_construction_experiment",
         "class_field_construction_experiment",
         "resource_origin_experiment",
+        "indentation_compatibility_experiment",
+        "barry_compatibility_experiment",
+        "named_expression_target_compatibility_experiment",
+        "pattern_production_compatibility_experiment",
+        "statement_production_compatibility_experiment",
+        "grouping_precedence_compatibility_experiment",
+        "nested_star_expression_compatibility_experiment",
     }, "unknown or missing provenance fields")
-    require(type(value["schema_version"]) is int and value["schema_version"] == 14, "unknown schema version")
+    require(type(value["schema_version"]) is int and value["schema_version"] == 21, "unknown schema version")
     require(value["upstream"] == {
         "repository": "https://github.com/astral-sh/ruff", "tag": "0.12.0",
         "commit": COMMIT,
@@ -337,7 +418,9 @@ def parse_provenance(data):
     require(digest(canonical) == PRISTINE_SHA256, "pristine source reference changed")
     current_files = value["files"]
     # Historical mappings describe historical outputs, never the moving inventory.
-    files = {**current_files, **RESOURCE_PREDECESSORS}
+    files = {**current_files, **BARRY_PREDECESSORS, **RESOURCE_PREDECESSORS,
+             PATTERN_PRODUCTION_SOURCE: PATTERN_PRODUCTION_PREDECESSOR,
+             INDENTATION_SOURCE: INDENTATION_PREDECESSOR}
     require("provenance.json" not in files, "provenance must not inventory itself")
     for group, names in (("policy", POLICY_FILES), ("byte_lexer_experiment", BYTE_LEXER_FILES),
                          ("byte_parser_experiment", BYTE_PARSER_FILES),
@@ -468,7 +551,17 @@ def parse_provenance(data):
                 "original_sha256": original,
                 "patched_sha256": patched,
             }, f"{group} hash mapping changed: {name}")
-    files = current_files
+    files = {**current_files, **BARRY_PREDECESSORS}
+    mappings = value["indentation_compatibility_experiment"]
+    require(isinstance(mappings, dict) and set(mappings) == {INDENTATION_SOURCE},
+            "unexpected indentation_compatibility_experiment files")
+    require(INDENTATION_SOURCE in files, "missing indentation_compatibility_experiment inventory")
+    require(mappings[INDENTATION_SOURCE] == {
+        "original_bytes": INDENTATION_PREDECESSOR["bytes"],
+        "original_sha256": INDENTATION_PREDECESSOR["sha256"],
+        "patched_sha256": files[INDENTATION_SOURCE]["sha256"],
+    } and type(mappings[INDENTATION_SOURCE].get("original_bytes")) is int,
+            "indentation_compatibility_experiment hash mapping changed")
     local = value["local_sources"]
     require(isinstance(local, dict) and set(local) == {BYTE_SOURCE, BYTE_PARSER_SOURCE}, "unexpected local source files")
     require(set(local).isdisjoint(pristine), "local source claimed as upstream pristine")
@@ -493,6 +586,89 @@ def parse_provenance(data):
             "patched_sha256": files[name]["sha256"],
         } and type(mappings[name].get("original_bytes")) is int,
                 f"resource_origin_experiment hash mapping changed: {name}")
+    mappings = value["barry_compatibility_experiment"]
+    require(isinstance(mappings, dict) and set(mappings) == set(BARRY_FILES),
+            "unexpected barry_compatibility_experiment files")
+    for name in BARRY_FILES:
+        require(name in current_files, f"missing barry_compatibility_experiment inventory: {name}")
+        record = (STATEMENT_PRODUCTION_PREDECESSOR if name == STATEMENT_PRODUCTION_SOURCE
+                  else NAMED_EXPRESSION_TARGET_PREDECESSORS.get(name, current_files[name]))
+        require(mappings[name] == {
+            "original_bytes": BARRY_PREDECESSORS[name]["bytes"],
+            "original_sha256": BARRY_PREDECESSORS[name]["sha256"],
+            "patched_sha256": record["sha256"],
+        } and type(mappings[name].get("original_bytes")) is int,
+                f"barry_compatibility_experiment hash mapping changed: {name}")
+        require(record["sha256"] == BARRY_OUTPUT_SHA256[name],
+                f"reviewed Barry source hash changed: {name}")
+    mappings = value["named_expression_target_compatibility_experiment"]
+    require(isinstance(mappings, dict) and set(mappings) == set(NAMED_EXPRESSION_TARGET_FILES),
+            "unexpected named_expression_target_compatibility_experiment files")
+    for name in NAMED_EXPRESSION_TARGET_FILES:
+        require(name in current_files, f"missing named_expression_target_compatibility_experiment inventory: {name}")
+        record = (GROUPING_PRECEDENCE_PREDECESSOR if name == GROUPING_PRECEDENCE_SOURCE
+                  else current_files[name])
+        require(mappings[name] == {
+            "original_bytes": NAMED_EXPRESSION_TARGET_PREDECESSORS[name]["bytes"],
+            "original_sha256": NAMED_EXPRESSION_TARGET_PREDECESSORS[name]["sha256"],
+            "patched_sha256": record["sha256"],
+        } and type(mappings[name].get("original_bytes")) is int,
+                f"named_expression_target_compatibility_experiment hash mapping changed: {name}")
+        require(record["sha256"] == NAMED_EXPRESSION_TARGET_OUTPUT_SHA256[name],
+                f"reviewed named-expression target source hash changed: {name}")
+    mappings = value["pattern_production_compatibility_experiment"]
+    require(isinstance(mappings, dict) and set(mappings) == {PATTERN_PRODUCTION_SOURCE},
+            "unexpected pattern_production_compatibility_experiment files")
+    require(PATTERN_PRODUCTION_SOURCE in current_files,
+            "missing pattern_production_compatibility_experiment inventory")
+    require(mappings[PATTERN_PRODUCTION_SOURCE] == {
+        "original_bytes": PATTERN_PRODUCTION_PREDECESSOR["bytes"],
+        "original_sha256": PATTERN_PRODUCTION_PREDECESSOR["sha256"],
+        "patched_sha256": current_files[PATTERN_PRODUCTION_SOURCE]["sha256"],
+    } and type(mappings[PATTERN_PRODUCTION_SOURCE].get("original_bytes")) is int,
+            "pattern_production_compatibility_experiment hash mapping changed")
+    require(current_files[PATTERN_PRODUCTION_SOURCE]["sha256"] == PATTERN_PRODUCTION_OUTPUT_SHA256,
+            "reviewed pattern-production source hash changed")
+    mappings = value["statement_production_compatibility_experiment"]
+    require(isinstance(mappings, dict) and set(mappings) == {STATEMENT_PRODUCTION_SOURCE},
+            "unexpected statement_production_compatibility_experiment files")
+    require(STATEMENT_PRODUCTION_SOURCE in current_files,
+            "missing statement_production_compatibility_experiment inventory")
+    require(mappings[STATEMENT_PRODUCTION_SOURCE] == {
+        "original_bytes": STATEMENT_PRODUCTION_PREDECESSOR["bytes"],
+        "original_sha256": STATEMENT_PRODUCTION_PREDECESSOR["sha256"],
+        "patched_sha256": current_files[STATEMENT_PRODUCTION_SOURCE]["sha256"],
+    } and type(mappings[STATEMENT_PRODUCTION_SOURCE].get("original_bytes")) is int,
+            "statement_production_compatibility_experiment hash mapping changed")
+    require(current_files[STATEMENT_PRODUCTION_SOURCE]["sha256"] == STATEMENT_PRODUCTION_OUTPUT_SHA256,
+            "reviewed statement-production source hash changed")
+    mappings = value["grouping_precedence_compatibility_experiment"]
+    require(isinstance(mappings, dict) and set(mappings) == {GROUPING_PRECEDENCE_SOURCE},
+            "unexpected grouping_precedence_compatibility_experiment files")
+    require(GROUPING_PRECEDENCE_SOURCE in current_files,
+            "missing grouping_precedence_compatibility_experiment inventory")
+    require(mappings[GROUPING_PRECEDENCE_SOURCE] == {
+        "original_bytes": GROUPING_PRECEDENCE_PREDECESSOR["bytes"],
+        "original_sha256": GROUPING_PRECEDENCE_PREDECESSOR["sha256"],
+        "patched_sha256": NESTED_STAR_EXPRESSION_PREDECESSOR["sha256"],
+    } and type(mappings[GROUPING_PRECEDENCE_SOURCE].get("original_bytes")) is int,
+            "grouping_precedence_compatibility_experiment hash mapping changed")
+    require(NESTED_STAR_EXPRESSION_PREDECESSOR["sha256"] == GROUPING_PRECEDENCE_OUTPUT_SHA256,
+            "reviewed grouping-precedence source hash changed")
+    mappings = value["nested_star_expression_compatibility_experiment"]
+    require(isinstance(mappings, dict) and set(mappings) == {NESTED_STAR_EXPRESSION_SOURCE},
+            "unexpected nested_star_expression_compatibility_experiment files")
+    require(NESTED_STAR_EXPRESSION_SOURCE in current_files,
+            "missing nested_star_expression_compatibility_experiment inventory")
+    require(mappings[NESTED_STAR_EXPRESSION_SOURCE] == {
+        "original_bytes": NESTED_STAR_EXPRESSION_PREDECESSOR["bytes"],
+        "original_sha256": NESTED_STAR_EXPRESSION_PREDECESSOR["sha256"],
+        "patched_sha256": current_files[NESTED_STAR_EXPRESSION_SOURCE]["sha256"],
+    } and type(mappings[NESTED_STAR_EXPRESSION_SOURCE].get("original_bytes")) is int,
+            "nested_star_expression_compatibility_experiment hash mapping changed")
+    require(current_files[NESTED_STAR_EXPRESSION_SOURCE]["sha256"] == NESTED_STAR_EXPRESSION_OUTPUT_SHA256,
+            "reviewed nested-star expression source hash changed")
+    files = current_files
     require({name for name in files if "/src/" in name} == set(pristine) | set(local), "source set changed")
     require({name for name in pristine if files[name] != pristine[name]}
             == set(POLICY_FILES) | set(BYTE_LEXER_FILES) | set(BYTE_PARSER_FILES), "modified upstream source set changed")
@@ -509,9 +685,16 @@ def parse_provenance(data):
                               (FUNCTION_FIELD_PATCH, FUNCTION_FIELD_PATCH_SHA256),
                                (PLAIN_NAME_FIRST_CALL_PATCH, PLAIN_NAME_FIRST_CALL_PATCH_SHA256),
                                 (CLASS_FIELD_PATCH, CLASS_FIELD_PATCH_SHA256),
-                                (RESOURCE_PATCH, RESOURCE_PATCH_SHA256)):
+                                 (RESOURCE_PATCH, RESOURCE_PATCH_SHA256),
+                                  (INDENTATION_PATCH, INDENTATION_PATCH_SHA256),
+                                   (BARRY_PATCH, BARRY_PATCH_SHA256),
+                                    (NAMED_EXPRESSION_TARGET_PATCH, NAMED_EXPRESSION_TARGET_PATCH_SHA256),
+                                     (PATTERN_PRODUCTION_PATCH, PATTERN_PRODUCTION_PATCH_SHA256),
+                                      (STATEMENT_PRODUCTION_PATCH, STATEMENT_PRODUCTION_PATCH_SHA256),
+                                       (GROUPING_PRECEDENCE_PATCH, GROUPING_PRECEDENCE_PATCH_SHA256),
+                                       (NESTED_STAR_EXPRESSION_PATCH, NESTED_STAR_EXPRESSION_PATCH_SHA256)):
         require(name in files and files[name]["sha256"] == expected, f"reviewed patch hash changed: {name}")
-    require(len(files) == 99, "unexpected reviewed file count")
+    require(len(files) == 106, "unexpected reviewed file count")
     # Pin the whole reviewed inventory, not hashes supplied by a mutable sidecar.
     require(digest(data) == PROVENANCE_SHA256, "reviewed provenance digest changed")
     return value
@@ -519,7 +702,12 @@ def parse_provenance(data):
 
 def validate_inventory(root, records):
     """Reject extra/missing files AND directories, links and special entries."""
-    validate_records(records)
+    # The separately pinned sidecar is not one of the 106 inventory records.
+    validate_records({name: item for name, item in records.items() if name != "provenance.json"})
+    if "provenance.json" in records:
+        validate_records({"provenance.json": records["provenance.json"]})
+    require(sum(item["bytes"] for item in records.values()) <= MAX_TOTAL_BYTES,
+            "inventory exceeds byte bound")
     require(not root.is_symlink() and root.is_dir(), "vendor root is not a real directory")
     directories = set()
     for name in records:
@@ -895,6 +1083,126 @@ def reverse_resource_patch(patch, sources, mappings):
     return restored
 
 
+def reverse_indentation_patch(patch, sources, mappings):
+    """Remove only layer 15 and independently restore the frozen schema-14 input."""
+    require(set(sources) == set(mappings) == {INDENTATION_SOURCE}, "unexpected indentation source files")
+    content = sources[INDENTATION_SOURCE]
+    require(mappings[INDENTATION_SOURCE] == {
+        "original_bytes": INDENTATION_PREDECESSOR["bytes"],
+        "original_sha256": INDENTATION_PREDECESSOR["sha256"],
+        "patched_sha256": digest(content),
+    } and type(mappings[INDENTATION_SOURCE].get("original_bytes")) is int,
+            "indentation output or predecessor mapping mismatch")
+    restored = reverse_policy_patch(patch, sources)
+    content = restored[INDENTATION_SOURCE]
+    require({"bytes": len(content), "sha256": digest(content)} == INDENTATION_PREDECESSOR,
+            "indentation schema-14 predecessor mismatch")
+    return restored
+
+
+def reverse_barry_patch(patch, sources, mappings):
+    """After layer 17, independently restore all four frozen schema-15 inputs."""
+    require(set(sources) == set(mappings) == set(BARRY_FILES), "unexpected Barry source files")
+    for name, content in sources.items():
+        require(mappings[name] == {
+            "original_bytes": BARRY_PREDECESSORS[name]["bytes"],
+            "original_sha256": BARRY_PREDECESSORS[name]["sha256"],
+            "patched_sha256": digest(content),
+        } and type(mappings[name].get("original_bytes")) is int,
+                f"Barry output or predecessor mapping mismatch: {name}")
+    restored = reverse_policy_patch(patch, sources)
+    for name, content in restored.items():
+        require({"bytes": len(content), "sha256": digest(content)} == BARRY_PREDECESSORS[name],
+                f"Barry schema-15 predecessor mismatch: {name}")
+    return restored
+
+
+def reverse_named_expression_target_patch(patch, sources, mappings):
+    """After layer 18, restore both independently frozen schema-16 inputs."""
+    require(set(sources) == set(mappings) == set(NAMED_EXPRESSION_TARGET_FILES),
+            "unexpected named-expression target source files")
+    for name, content in sources.items():
+        require(mappings[name] == {
+            "original_bytes": NAMED_EXPRESSION_TARGET_PREDECESSORS[name]["bytes"],
+            "original_sha256": NAMED_EXPRESSION_TARGET_PREDECESSORS[name]["sha256"],
+            "patched_sha256": digest(content),
+        } and type(mappings[name].get("original_bytes")) is int,
+                f"named-expression target output or predecessor mapping mismatch: {name}")
+    restored = reverse_policy_patch(patch, sources)
+    for name, content in restored.items():
+        require({"bytes": len(content), "sha256": digest(content)} == NAMED_EXPRESSION_TARGET_PREDECESSORS[name],
+                f"named-expression target schema-16 predecessor mismatch: {name}")
+    return restored
+
+
+def reverse_pattern_production_patch(patch, sources, mappings):
+    """After layer 19, restore the independently frozen schema-17 input."""
+    name = PATTERN_PRODUCTION_SOURCE
+    require(set(sources) == set(mappings) == {name}, "unexpected pattern-production source files")
+    require(mappings[name] == {
+        "original_bytes": PATTERN_PRODUCTION_PREDECESSOR["bytes"],
+        "original_sha256": PATTERN_PRODUCTION_PREDECESSOR["sha256"],
+        "patched_sha256": digest(sources[name]),
+    } and type(mappings[name].get("original_bytes")) is int,
+            "pattern-production output or predecessor mapping mismatch")
+    restored = reverse_policy_patch(patch, sources)
+    content = restored[name]
+    require({"bytes": len(content), "sha256": digest(content)} == PATTERN_PRODUCTION_PREDECESSOR,
+            "pattern-production schema-17 predecessor mismatch")
+    return restored
+
+
+def reverse_statement_production_patch(patch, sources, mappings):
+    """After layer 20, restore the independently frozen schema-18 input."""
+    name = STATEMENT_PRODUCTION_SOURCE
+    require(set(sources) == set(mappings) == {name}, "unexpected statement-production source files")
+    require(mappings[name] == {
+        "original_bytes": STATEMENT_PRODUCTION_PREDECESSOR["bytes"],
+        "original_sha256": STATEMENT_PRODUCTION_PREDECESSOR["sha256"],
+        "patched_sha256": digest(sources[name]),
+    } and type(mappings[name].get("original_bytes")) is int,
+            "statement-production output or predecessor mapping mismatch")
+    restored = reverse_policy_patch(patch, sources)
+    content = restored[name]
+    require({"bytes": len(content), "sha256": digest(content)} == STATEMENT_PRODUCTION_PREDECESSOR,
+            "statement-production schema-18 predecessor mismatch")
+    return restored
+
+
+def reverse_nested_star_expression_patch(patch, sources, mappings):
+    """Remove layer 21 FIRST and restore the independently frozen schema-20 input."""
+    name = NESTED_STAR_EXPRESSION_SOURCE
+    require(set(sources) == set(mappings) == {name}, "unexpected nested-star expression source files")
+    require(mappings[name] == {
+        "original_bytes": NESTED_STAR_EXPRESSION_PREDECESSOR["bytes"],
+        "original_sha256": NESTED_STAR_EXPRESSION_PREDECESSOR["sha256"],
+        "patched_sha256": digest(sources[name]),
+    } and type(mappings[name].get("original_bytes")) is int,
+            "nested-star expression output or predecessor mapping mismatch")
+    restored = reverse_policy_patch(patch, sources)
+    content = restored[name]
+    require({"bytes": len(content), "sha256": digest(content)} == NESTED_STAR_EXPRESSION_PREDECESSOR,
+            "nested-star expression schema-20 predecessor mismatch")
+    return restored
+
+
+def reverse_grouping_precedence_patch(patch, sources, mappings):
+    """Remove layer 20 after 21 and restore the independently frozen schema-19 input."""
+    name = GROUPING_PRECEDENCE_SOURCE
+    require(set(sources) == set(mappings) == {name}, "unexpected grouping-precedence source files")
+    require(mappings[name] == {
+        "original_bytes": GROUPING_PRECEDENCE_PREDECESSOR["bytes"],
+        "original_sha256": GROUPING_PRECEDENCE_PREDECESSOR["sha256"],
+        "patched_sha256": digest(sources[name]),
+    } and type(mappings[name].get("original_bytes")) is int,
+            "grouping-precedence output or predecessor mapping mismatch")
+    restored = reverse_policy_patch(patch, sources)
+    content = restored[name]
+    require({"bytes": len(content), "sha256": digest(content)} == GROUPING_PRECEDENCE_PREDECESSOR,
+            "grouping-precedence schema-19 predecessor mismatch")
+    return restored
+
+
 def check_vendor(root):
     root = Path(root)
     require(not root.is_symlink() and not root.parent.is_symlink(), "symlink vendor boundary")
@@ -906,13 +1214,51 @@ def check_vendor(root):
     files = {**provenance["files"], "provenance.json": {"bytes": len(data), "sha256": digest(data)}}
     validate_inventory(root, files)
     pristine = provenance["pristine_sources"]
+    nested_star_expression_inputs = reverse_nested_star_expression_patch(
+        (root / NESTED_STAR_EXPRESSION_PATCH).read_bytes().decode("utf-8"),
+        {NESTED_STAR_EXPRESSION_SOURCE: (root / NESTED_STAR_EXPRESSION_SOURCE).read_bytes()},
+        provenance["nested_star_expression_compatibility_experiment"])
+    grouping_precedence_inputs = reverse_grouping_precedence_patch(
+        (root / GROUPING_PRECEDENCE_PATCH).read_bytes().decode("utf-8"),
+        {GROUPING_PRECEDENCE_SOURCE: nested_star_expression_inputs[GROUPING_PRECEDENCE_SOURCE]},
+        provenance["grouping_precedence_compatibility_experiment"])
+    statement_production_inputs = reverse_statement_production_patch(
+        (root / STATEMENT_PRODUCTION_PATCH).read_bytes().decode("utf-8"),
+        {STATEMENT_PRODUCTION_SOURCE: (root / STATEMENT_PRODUCTION_SOURCE).read_bytes()},
+        provenance["statement_production_compatibility_experiment"])
+    pattern_production_inputs = reverse_pattern_production_patch(
+        (root / PATTERN_PRODUCTION_PATCH).read_bytes().decode("utf-8"),
+        {PATTERN_PRODUCTION_SOURCE: (root / PATTERN_PRODUCTION_SOURCE).read_bytes()},
+        provenance["pattern_production_compatibility_experiment"])
+    named_expression_target_inputs = reverse_named_expression_target_patch(
+        (root / NAMED_EXPRESSION_TARGET_PATCH).read_bytes().decode("utf-8"),
+        {name: grouping_precedence_inputs[name] if name in grouping_precedence_inputs
+         else (root / name).read_bytes() for name in NAMED_EXPRESSION_TARGET_FILES},
+        provenance["named_expression_target_compatibility_experiment"])
+    barry_inputs = reverse_barry_patch(
+        (root / BARRY_PATCH).read_bytes().decode("utf-8"),
+        {name: named_expression_target_inputs[name] if name in named_expression_target_inputs
+         else statement_production_inputs[name] if name in statement_production_inputs
+         else (root / name).read_bytes() for name in BARRY_FILES},
+        provenance["barry_compatibility_experiment"])
+    indentation_inputs = reverse_indentation_patch(
+        (root / INDENTATION_PATCH).read_bytes().decode("utf-8"),
+        {INDENTATION_SOURCE: (root / INDENTATION_SOURCE).read_bytes()},
+        provenance["indentation_compatibility_experiment"])
     resource_inputs = reverse_resource_patch(
         (root / RESOURCE_PATCH).read_bytes().decode("utf-8"),
-        {name: (root / name).read_bytes() for name in RESOURCE_FILES},
+        {name: barry_inputs[name] if name in barry_inputs else (root / name).read_bytes()
+         for name in RESOURCE_FILES},
         provenance["resource_origin_experiment"])
 
     def historical_source(name):
-        return resource_inputs[name] if name in resource_inputs else (root / name).read_bytes()
+        if name in pattern_production_inputs:
+            return pattern_production_inputs[name]
+        if name in indentation_inputs:
+            return indentation_inputs[name]
+        if name in resource_inputs:
+            return resource_inputs[name]
+        return barry_inputs[name] if name in barry_inputs else (root / name).read_bytes()
 
     f3c9 = reverse_class_field_patch(
         (root / CLASS_FIELD_PATCH).read_bytes().decode("utf-8"),
@@ -964,7 +1310,7 @@ def check_vendor(root):
     originals = reverse_parser_patch(
         (root / "patches/byte-parser-experiment.patch").read_bytes().decode("utf-8"),
         parser_patched, provenance["byte_parser_experiment"])
-    patched = {name: originals[name] if name in originals else (root / name).read_bytes()
+    patched = {name: originals[name] if name in originals else historical_source(name)
                for name in POLICY_FILES}
     policy_originals = reverse_policy_patch(
         (root / "patches/ast-only-policy.patch").read_bytes().decode("utf-8"), patched)

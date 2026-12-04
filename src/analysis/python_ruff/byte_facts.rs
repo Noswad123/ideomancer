@@ -229,6 +229,40 @@ impl Execution<'_> {
         ));
     }
 
+    fn compatibility_error(
+        &self,
+        index: usize,
+        error: failures::Error,
+    ) -> (Admission, Diagnostic, &'static str) {
+        match error {
+            failures::Error::Detailed(failure) => {
+                self.record(NativeFailure::invocation(
+                    NativeCause::from(failure),
+                    NativePhase::Compatibility,
+                    Some(index),
+                ));
+                (
+                    Admission::ResourceLimit,
+                    Diagnostic::CompatibilityLimit,
+                    "byte compatibility resource limit",
+                )
+            }
+            failures::Error::ResourceLimit => (
+                Admission::ResourceLimit,
+                Diagnostic::CompatibilityLimit,
+                "byte compatibility resource limit",
+            ),
+            failures::Error::Cancelled => {
+                (Admission::ResourceLimit, Diagnostic::Deadline, "deadline")
+            }
+            failures::Error::InvalidSource => (
+                Admission::InvalidSource,
+                Diagnostic::SourceSyntax,
+                "invalid byte token source view",
+            ),
+        }
+    }
+
     fn report_error(&self, cause: NativeCause) -> FrontEndError {
         self.record(NativeFailure::invocation(
             cause,
@@ -904,7 +938,12 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
             Diagnostic::SourceSyntax,
             "invalid byte token source view",
         );
-        match failures::inspect_accepted_bytes(bytes, accepted.tokens(), &mut budget, &mut check) {
+        match failures::inspect_accepted_bytes_detailed(
+            bytes,
+            accepted.tokens(),
+            &mut budget,
+            &mut check,
+        ) {
             Ok(Some(detected)) => {
                 return Err((
                     Admission::UnsupportedCompatibility,
@@ -913,11 +952,14 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
                 ));
             }
             Ok(None) => {}
-            Err(failures::Error::InvalidSource) => return Err(invalid),
-            Err(failures::Error::Cancelled) => return Err(deadline),
-            Err(failures::Error::ResourceLimit) => return Err(resource),
+            Err(error) => return Err(execution.compatibility_error(index, error)),
         }
-        match byte_type_comment_failure::inspect(&accepted, domain, &mut budget, &mut check) {
+        match byte_type_comment_failure::inspect_detailed(
+            &accepted,
+            domain,
+            &mut budget,
+            &mut check,
+        ) {
             Ok(Some(failure)) => {
                 if check() {
                     return Err(deadline);
@@ -930,11 +972,10 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
                 ));
             }
             Ok(None) => {}
-            Err(failures::Error::InvalidSource) => return Err(invalid),
-            Err(failures::Error::Cancelled) => return Err(deadline),
-            Err(failures::Error::ResourceLimit) => return Err(resource),
+            Err(error) => return Err(execution.compatibility_error(index, error)),
         }
-        match byte_type_ignore_failure::inspect(&accepted, domain, &mut budget, &mut check) {
+        match byte_type_ignore_failure::inspect_detailed(&accepted, domain, &mut budget, &mut check)
+        {
             Ok(Some(failure)) => {
                 if check() {
                     return Err(deadline);
@@ -947,11 +988,9 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
                 ));
             }
             Ok(None) => {}
-            Err(failures::Error::InvalidSource) => return Err(invalid),
-            Err(failures::Error::Cancelled) => return Err(deadline),
-            Err(failures::Error::ResourceLimit) => return Err(resource),
+            Err(error) => return Err(execution.compatibility_error(index, error)),
         }
-        match byte_type_ignore_failure::inspect_comment_sequence(
+        match byte_type_ignore_failure::inspect_comment_sequence_detailed(
             &accepted,
             domain,
             &mut budget,
@@ -969,11 +1008,9 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
                 ));
             }
             Ok(None) => {}
-            Err(failures::Error::InvalidSource) => return Err(invalid),
-            Err(failures::Error::Cancelled) => return Err(deadline),
-            Err(failures::Error::ResourceLimit) => return Err(resource),
+            Err(error) => return Err(execution.compatibility_error(index, error)),
         }
-        match byte_type_ignore_failure::inspect_attached_assignment(
+        match byte_type_ignore_failure::inspect_attached_assignment_detailed(
             &accepted,
             domain,
             &mut budget,
@@ -991,11 +1028,9 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
                 ));
             }
             Ok(None) => {}
-            Err(failures::Error::InvalidSource) => return Err(invalid),
-            Err(failures::Error::Cancelled) => return Err(deadline),
-            Err(failures::Error::ResourceLimit) => return Err(resource),
+            Err(error) => return Err(execution.compatibility_error(index, error)),
         }
-        match byte_type_ignore_failure::inspect_attached_pass(
+        match byte_type_ignore_failure::inspect_attached_pass_detailed(
             &accepted,
             domain,
             &mut budget,
@@ -1013,9 +1048,7 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
                 ));
             }
             Ok(None) => {}
-            Err(failures::Error::InvalidSource) => return Err(invalid),
-            Err(failures::Error::Cancelled) => return Err(deadline),
-            Err(failures::Error::ResourceLimit) => return Err(resource),
+            Err(error) => return Err(execution.compatibility_error(index, error)),
         }
         match type_comments::check_byte_comment_payloads(bytes, accepted.tokens(), &mut check) {
             Ok(()) => {}
@@ -1184,6 +1217,355 @@ fn parse_prepared<F: FnMut(Checkpoint) -> bool>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn compatibility_execution(control: Option<&NativeControl>) -> Execution<'_> {
+        Execution {
+            source_budget: SourceBudget {
+                limits: ByteSourceLimits::default(),
+                total: 0,
+                detail: None,
+            },
+            parse_limits: ByteParseLimits::default(),
+            control,
+            limits: Limits::default(),
+        }
+    }
+
+    #[test]
+    fn detailed_compatibility_mapping_preserves_sites_operands_and_terminal_priority() {
+        use failures::{ResourceCause as Cause, ResourceSite as Site};
+
+        let resource = (
+            Admission::ResourceLimit,
+            Diagnostic::CompatibilityLimit,
+            "byte compatibility resource limit",
+        );
+        for site in [
+            Site::InspectorTokens,
+            Site::InspectorSource,
+            Site::InspectorFrames,
+            Site::InspectorFrameStorage,
+            Site::InspectorMalformedStorage,
+            Site::InspectorMalformedCharge,
+            Site::AssignmentSource,
+            Site::AssignmentCharge,
+            Site::AssignmentCoordinate,
+            Site::StandaloneIgnoreSource,
+            Site::StandaloneIgnoreCharge,
+            Site::CommentSequenceSource,
+            Site::CommentSequenceCharge,
+            Site::PassIgnoreSource,
+            Site::PassIgnoreCharge,
+        ] {
+            for debit in [
+                CheckedDebit {
+                    used: 256,
+                    requested: 1,
+                    limit: 256,
+                },
+                CheckedDebit {
+                    used: usize::MAX,
+                    requested: 1,
+                    limit: usize::MAX,
+                },
+            ] {
+                // Allocation is a synthetic carrier only, never an OOM injection.
+                for (cause, expected) in [
+                    (
+                        Cause::Bound {
+                            used: debit.used,
+                            requested: debit.requested,
+                            limit: debit.limit,
+                        },
+                        NativeCause::CompatibilityBound { site, debit },
+                    ),
+                    (
+                        Cause::Allocation,
+                        NativeCause::CompatibilityAllocation { site },
+                    ),
+                    (
+                        Cause::ArithmeticOverflow,
+                        NativeCause::CompatibilityArithmeticOverflow { site },
+                    ),
+                ] {
+                    let detail = failures::ResourceFailure { site, cause };
+                    assert_eq!(NativeCause::from(detail), expected);
+                    assert_eq!(site.error(cause).erase(), failures::Error::ResourceLimit);
+                    let legacy = compatibility_execution(None);
+                    assert_eq!(legacy.compatibility_error(1, site.error(cause)), resource);
+                    assert!(!legacy.terminal());
+                    let failure =
+                        NativeFailure::invocation(expected, NativePhase::Compatibility, Some(1));
+                    assert!(!failure.is_file_local_quota());
+                    let cleanup = NativeFailure::invocation(
+                        NativeCause::InternalInvariant {
+                            site: InvariantSite::AccountingUnderflow,
+                        },
+                        NativePhase::PostDrop,
+                        Some(1),
+                    );
+                    for cancelled_first in [false, true] {
+                        let control = NativeControl::new(2).unwrap();
+                        let execution = compatibility_execution(Some(&control));
+                        let cancelled =
+                            NativeFailure::cancelled(NativePhase::Compatibility, Some(1));
+                        if cancelled_first {
+                            control.record(cancelled);
+                        }
+                        assert_eq!(
+                            execution.compatibility_error(1, site.error(cause)),
+                            resource
+                        );
+                        control.record(cancelled);
+                        control.record_cleanup(cleanup);
+                        control.record_cleanup(cancelled);
+                        execution.compatibility_error(1, site.error(cause));
+                        assert_eq!(
+                            control.terminal(),
+                            Some(native_target::NativeTerminal {
+                                primary: if cancelled_first { cancelled } else { failure },
+                                cleanup: Some(cleanup),
+                            })
+                        );
+                        assert_eq!(control.local_failure(0), None);
+                        assert_eq!(control.local_failure(1), None);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn compatibility_error_classification_does_not_attribute_bare_caller_errors() {
+        for (error, expected) in [
+            (
+                failures::Error::ResourceLimit,
+                (
+                    Admission::ResourceLimit,
+                    Diagnostic::CompatibilityLimit,
+                    "byte compatibility resource limit",
+                ),
+            ),
+            (
+                failures::Error::Cancelled,
+                (Admission::ResourceLimit, Diagnostic::Deadline, "deadline"),
+            ),
+            (
+                failures::Error::InvalidSource,
+                (
+                    Admission::InvalidSource,
+                    Diagnostic::SourceSyntax,
+                    "invalid byte token source view",
+                ),
+            ),
+        ] {
+            let control = NativeControl::new(1).unwrap();
+            let execution = compatibility_execution(Some(&control));
+            assert_eq!(execution.compatibility_error(0, error), expected);
+            assert_eq!(control.terminal(), None);
+            assert_eq!(control.local_failure(0), None);
+            execution.compatibility_debit(0, execution.limits.compatibility_working, 1);
+            execution.compatibility_error(0, failures::Error::ResourceLimit);
+            assert_eq!(control.terminal(), None);
+            assert_eq!(
+                control.local_failure(0),
+                Some(NativeFailure::file_quota(
+                    0,
+                    NativePhase::Compatibility,
+                    NativeCounter::CompatibilityBytes,
+                    execution.limits.compatibility_working,
+                    1,
+                    execution.limits.compatibility_working,
+                ))
+            );
+        }
+    }
+
+    #[test]
+    fn real_inspector_frame_bound_maps_before_legacy_erasure() {
+        let text = format!("{}1{}", "(".repeat(257), ")".repeat(257));
+        let parsed = ruff_python_parser::parse_unchecked(&text, options());
+        let error = failures::inspect_accepted_bytes_detailed(
+            text.as_bytes(),
+            parsed.tokens(),
+            &mut |_| Ok(()),
+            &mut || false,
+        )
+        .err()
+        .unwrap();
+        let control = NativeControl::new(1).unwrap();
+        let execution = compatibility_execution(Some(&control));
+        assert_eq!(
+            execution.compatibility_error(0, error),
+            compatibility_execution(None).compatibility_error(0, failures::Error::ResourceLimit)
+        );
+        assert_eq!(
+            control.terminal().unwrap().primary,
+            NativeFailure::invocation(
+                NativeCause::CompatibilityBound {
+                    site: failures::ResourceSite::InspectorFrames,
+                    debit: CheckedDebit {
+                        used: 256,
+                        requested: 1,
+                        limit: 256,
+                    },
+                },
+                NativePhase::Compatibility,
+                Some(0),
+            )
+        );
+        assert_eq!(
+            failures::inspect_accepted_bytes(
+                text.as_bytes(),
+                parsed.tokens(),
+                &mut |_| Ok(()),
+                &mut || false,
+            )
+            .err(),
+            Some(failures::Error::ResourceLimit)
+        );
+    }
+
+    #[test]
+    fn uncontrolled_detailed_inspectors_preserve_legacy_outputs_polls_and_charges() {
+        for (family, bytes) in [
+            (0, b"pass\n".as_slice()),
+            (0, b"\xe1\xb2\x89=1\n".as_slice()),
+            (1, b"x=1 # type: \xff\n".as_slice()),
+            (2, b"# type: ignore[\xff]\n".as_slice()),
+            (3, b"# ordinary\n# type: ignore[\xff]\n".as_slice()),
+            (4, b"x=-1 # type: ignore[\xff]\n".as_slice()),
+            (5, b"pass # type: ignore[\xff]\n".as_slice()),
+        ] {
+            let mut parser_check = || false;
+            let owner = parse_module_checked(
+                bytes,
+                options(),
+                ByteParseLimits::default(),
+                &mut parser_check,
+            )
+            .unwrap();
+            let run =
+                |detailed, cancel_at, fail_at| {
+                    let execution = compatibility_execution(None);
+                    // None is a poll, Some(amount) a charge; preserve their interleaving.
+                    let trace = RefCell::new(Vec::new());
+                    let mut polls = 0;
+                    let mut debits = 0;
+                    let mut cancel = Cancellation {
+                        expired: false,
+                        check: |checkpoint| {
+                            assert_eq!(checkpoint, Checkpoint::Compatibility);
+                            trace.borrow_mut().push(None);
+                            polls += 1;
+                            polls == cancel_at
+                        },
+                    };
+                    let mut check =
+                        || execution.poll(&mut cancel, Checkpoint::Compatibility, Some(0));
+                    let mut budget = |amount| {
+                        trace.borrow_mut().push(Some(amount));
+                        debits += 1;
+                        if debits == fail_at {
+                            Err(failures::Error::ResourceLimit)
+                        } else {
+                            Ok(())
+                        }
+                    };
+                    let domain = source::ByteSourceDomain::OriginalBytes;
+                    let result =
+                        match (family, detailed) {
+                            (0, false) => failures::inspect_accepted_bytes(
+                                bytes,
+                                owner.tokens(),
+                                &mut budget,
+                                &mut check,
+                            )
+                            .map(|v| v.map(|d| d.reason)),
+                            (0, true) => failures::inspect_accepted_bytes_detailed(
+                                bytes,
+                                owner.tokens(),
+                                &mut budget,
+                                &mut check,
+                            )
+                            .map(|v| v.map(|d| d.reason)),
+                            _ => {
+                                let result = match (family, detailed) {
+                            (1, false) => byte_type_comment_failure::inspect(
+                                &owner, domain, &mut budget, &mut check,
+                            ),
+                            (1, true) => byte_type_comment_failure::inspect_detailed(
+                                &owner, domain, &mut budget, &mut check,
+                            ),
+                            (2, false) => byte_type_ignore_failure::inspect(
+                                &owner, domain, &mut budget, &mut check,
+                            ),
+                            (2, true) => byte_type_ignore_failure::inspect_detailed(
+                                &owner, domain, &mut budget, &mut check,
+                            ),
+                            (3, false) => byte_type_ignore_failure::inspect_comment_sequence(
+                                &owner, domain, &mut budget, &mut check,
+                            ),
+                            (3, true) => {
+                                byte_type_ignore_failure::inspect_comment_sequence_detailed(
+                                    &owner, domain, &mut budget, &mut check,
+                                )
+                            }
+                            (4, false) => byte_type_ignore_failure::inspect_attached_assignment(
+                                &owner, domain, &mut budget, &mut check,
+                            ),
+                            (4, true) => {
+                                byte_type_ignore_failure::inspect_attached_assignment_detailed(
+                                    &owner, domain, &mut budget, &mut check,
+                                )
+                            }
+                            (5, false) => byte_type_ignore_failure::inspect_attached_pass(
+                                &owner, domain, &mut budget, &mut check,
+                            ),
+                            (5, true) => byte_type_ignore_failure::inspect_attached_pass_detailed(
+                                &owner, domain, &mut budget, &mut check,
+                            ),
+                            _ => unreachable!(),
+                        };
+                                result.map(|v| {
+                                    v.map(|failure| {
+                                        assert_eq!(
+                                            failure.exception,
+                                            failures::Exception::UnicodeDecodeError
+                                        );
+                                        assert_eq!(failure.line, 0);
+                                        "certificate"
+                                    })
+                                })
+                            }
+                        };
+                    (
+                        result.map_err(|error| execution.compatibility_error(0, error)),
+                        trace.into_inner(),
+                    )
+                };
+            let baseline = run(false, 0, 0);
+            assert_eq!(run(true, 0, 0), baseline);
+            assert_eq!(
+                baseline.0,
+                Ok(if family != 0 {
+                    Some("certificate")
+                } else if bytes == b"pass\n" {
+                    None
+                } else {
+                    Some("invalid Unicode 15 identifier")
+                })
+            );
+            let polls = baseline.1.iter().filter(|event| event.is_none()).count();
+            let debits = baseline.1.len() - polls;
+            for cancel_at in 1..=polls {
+                assert_eq!(run(true, cancel_at, 0), run(false, cancel_at, 0));
+            }
+            for fail_at in 1..=debits {
+                assert_eq!(run(true, 0, fail_at), run(false, 0, fail_at));
+            }
+        }
+    }
 
     #[test]
     fn observed_resource_mapping_preserves_actual_stage_and_terminal_cause() {

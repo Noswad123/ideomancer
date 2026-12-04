@@ -40,8 +40,60 @@ pub(super) struct Detected {
 pub(super) enum Error {
     Cancelled,
     ResourceLimit,
+    Detailed(ResourceFailure),
     /// An accepted byte token has no valid local UTF-8 spelling.
     InvalidSource,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize)]
+pub(super) struct ResourceFailure {
+    pub(super) site: ResourceSite,
+    pub(super) cause: ResourceCause,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize)]
+pub(super) enum ResourceCause {
+    Bound {
+        used: usize,
+        requested: usize,
+        limit: usize,
+    },
+    Allocation,
+    ArithmeticOverflow,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize)]
+pub(in crate::analysis) enum ResourceSite {
+    InspectorTokens,
+    InspectorSource,
+    InspectorFrames,
+    InspectorFrameStorage,
+    InspectorMalformedStorage,
+    InspectorMalformedCharge,
+    AssignmentSource,
+    AssignmentCharge,
+    AssignmentCoordinate,
+    StandaloneIgnoreSource,
+    StandaloneIgnoreCharge,
+    CommentSequenceSource,
+    CommentSequenceCharge,
+    PassIgnoreSource,
+    PassIgnoreCharge,
+}
+
+impl ResourceSite {
+    pub(super) fn error(self, cause: ResourceCause) -> Error {
+        Error::Detailed(ResourceFailure { site: self, cause })
+    }
+}
+
+impl Error {
+    pub(super) fn erase(self) -> Self {
+        match self {
+            Self::Detailed(_) => Self::ResourceLimit,
+            other => other,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -80,6 +132,19 @@ pub(super) fn inspect(
     budget: &mut impl FnMut(usize) -> Result<(), Error>,
     check: &mut dyn FnMut() -> bool,
 ) -> Result<Option<Detected>, Error> {
+    match inspect_detailed(text, parsed, budget, check) {
+        // Historically the text wrapper also swallowed caller InvalidSource errors.
+        Err(Error::InvalidSource) => Ok(None),
+        result => result.map_err(Error::erase),
+    }
+}
+
+pub(super) fn inspect_detailed(
+    text: &str,
+    parsed: &Parsed<Mod>,
+    budget: &mut impl FnMut(usize) -> Result<(), Error>,
+    check: &mut dyn FnMut() -> bool,
+) -> Result<Option<Detected>, Error> {
     tick(check)?;
     if !parsed.unsupported_syntax_errors().is_empty() {
         return Ok(None);
@@ -98,15 +163,21 @@ pub(super) fn inspect(
             return Ok(None);
         }
     }
-    match inspect_tokens(
+    let mut budget_failed = false;
+    let result = inspect_tokens(
         text.as_bytes(),
         parsed.tokens(),
         parsed.errors(),
-        budget,
+        &mut |amount| {
+            let result = budget(amount);
+            budget_failed |= result.is_err();
+            result
+        },
         check,
-    ) {
+    );
+    match result {
         // Preserve the text inspector's unresolved result for mismatched ranges.
-        Err(Error::InvalidSource) => Ok(None),
+        Err(Error::InvalidSource) if !budget_failed => Ok(None),
         result => result,
     }
 }
@@ -115,6 +186,15 @@ pub(super) fn inspect(
 /// an accepted byte Module parse with both diagnostic channels empty. This walks
 /// no AST and never certifies a CPython exception for byte input.
 pub(super) fn inspect_accepted_bytes(
+    bytes: &[u8],
+    tokens: &Tokens,
+    budget: &mut impl FnMut(usize) -> Result<(), Error>,
+    check: &mut dyn FnMut() -> bool,
+) -> Result<Option<Detected>, Error> {
+    inspect_accepted_bytes_detailed(bytes, tokens, budget, check).map_err(Error::erase)
+}
+
+pub(super) fn inspect_accepted_bytes_detailed(
     bytes: &[u8],
     tokens: &Tokens,
     budget: &mut impl FnMut(usize) -> Result<(), Error>,
@@ -135,22 +215,33 @@ fn inspect_tokens(
     budget: &mut impl FnMut(usize) -> Result<(), Error>,
     check: &mut dyn FnMut() -> bool,
 ) -> Result<Option<Detected>, Error> {
-    if tokens.len() > 200_000 || bytes.len() > 2 * 1024 * 1024 {
-        return Err(Error::ResourceLimit);
+    if tokens.len() > 200_000 {
+        return Err(ResourceSite::InspectorTokens.error(ResourceCause::Bound {
+            used: 0,
+            requested: tokens.len(),
+            limit: 200_000,
+        }));
+    }
+    if bytes.len() > 2 * 1024 * 1024 {
+        return Err(ResourceSite::InspectorSource.error(ResourceCause::Bound {
+            used: 0,
+            requested: bytes.len(),
+            limit: 2 * 1024 * 1024,
+        }));
     }
     budget(256 * std::mem::size_of::<Frame>())?;
     let mut frames = Vec::new();
     frames
         .try_reserve_exact(256)
-        .map_err(|_| Error::ResourceLimit)?;
+        .map_err(|_| ResourceSite::InspectorFrameStorage.error(ResourceCause::Allocation))?;
     // Non-overlapping token ranges certify every diagnostic independently, even
     // when CPython's decode order differs from Ruff's diagnostic order.
     let mut malformed = Vec::<(usize, usize)>::new();
     if !errors.is_empty() {
-        budget(tokens.len() * std::mem::size_of::<(usize, usize)>())?;
-        malformed
-            .try_reserve_exact(tokens.len())
-            .map_err(|_| Error::ResourceLimit)?;
+        budget(malformed_charge(tokens.len())?)?;
+        malformed.try_reserve_exact(tokens.len()).map_err(|_| {
+            ResourceSite::InspectorMalformedStorage.error(ResourceCause::Allocation)
+        })?;
     }
     let mut cursor = 0;
     let mut line = 1;
@@ -352,7 +443,11 @@ fn inspect_tokens(
         }
         if let Some(frame) = push {
             if frames.len() == 256 {
-                return Err(Error::ResourceLimit);
+                return Err(ResourceSite::InspectorFrames.error(ResourceCause::Bound {
+                    used: frames.len(),
+                    requested: 1,
+                    limit: 256,
+                }));
             }
             frames.push(frame);
         }
@@ -383,6 +478,14 @@ fn inspect_tokens(
         }));
     }
     Ok(first)
+}
+
+fn malformed_charge(tokens: usize) -> Result<usize, Error> {
+    tokens
+        .checked_mul(std::mem::size_of::<(usize, usize)>())
+        .ok_or_else(|| {
+            ResourceSite::InspectorMalformedCharge.error(ResourceCause::ArithmeticOverflow)
+        })
 }
 
 /// Inspect raw token spelling, not Ruff's decoded value (which loses surrogates
@@ -463,6 +566,302 @@ mod tests {
 
     fn failure(exception: Exception, line: usize) -> Option<Failure> {
         Some(Failure { exception, line })
+    }
+
+    #[test]
+    fn detailed_inspector_real_caps_and_operands() {
+        let text = "#\n".repeat(200_001);
+        let parsed = parse(&text);
+        assert!(parsed.tokens().len() > 200_000);
+        let oversized = vec![b' '; 2 * 1024 * 1024 + 1];
+        // Both caps are exceeded: token precedence must remain first.
+        for bytes in [text.as_bytes(), oversized.as_slice()] {
+            let result = inspect_accepted_bytes_detailed(
+                bytes,
+                parsed.tokens(),
+                &mut |_| panic!("cap must precede charging"),
+                &mut || false,
+            );
+            assert_eq!(
+                result.err(),
+                Some(ResourceSite::InspectorTokens.error(ResourceCause::Bound {
+                    used: 0,
+                    requested: parsed.tokens().len(),
+                    limit: 200_000,
+                }))
+            );
+        }
+        let parsed = parse("");
+        assert_eq!(
+            inspect_accepted_bytes_detailed(
+                &oversized,
+                parsed.tokens(),
+                &mut |_| panic!("cap must precede charging"),
+                &mut || false,
+            )
+            .err(),
+            Some(ResourceSite::InspectorSource.error(ResourceCause::Bound {
+                used: 0,
+                requested: oversized.len(),
+                limit: 2 * 1024 * 1024,
+            }))
+        );
+        for depth in [256, 257] {
+            let text = format!("{}1{}", "(".repeat(depth), ")".repeat(depth));
+            let parsed = parse(&text);
+            let result = inspect_accepted_bytes_detailed(
+                text.as_bytes(),
+                parsed.tokens(),
+                &mut |_| Ok(()),
+                &mut || false,
+            );
+            if depth == 256 {
+                assert!(matches!(result, Ok(None)));
+            } else {
+                assert_eq!(
+                    result.err(),
+                    Some(ResourceSite::InspectorFrames.error(ResourceCause::Bound {
+                        used: 256,
+                        requested: 1,
+                        limit: 256,
+                    }))
+                );
+                assert_eq!(
+                    inspect(&text, &parsed, &mut |_| Ok(()), &mut || false).err(),
+                    Some(Error::ResourceLimit)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn detailed_inspector_charge_overflow_and_error_erasure() {
+        assert_eq!(
+            malformed_charge(3),
+            Ok(3 * std::mem::size_of::<(usize, usize)>())
+        );
+        assert_eq!(
+            malformed_charge(usize::MAX),
+            Err(ResourceSite::InspectorMalformedCharge.error(ResourceCause::ArithmeticOverflow))
+        );
+        // Synthetic mapping only; never force the allocator to exhaust memory.
+        for site in [
+            ResourceSite::InspectorFrameStorage,
+            ResourceSite::InspectorMalformedStorage,
+        ] {
+            assert_eq!(
+                site.error(ResourceCause::Allocation),
+                Error::Detailed(ResourceFailure {
+                    site,
+                    cause: ResourceCause::Allocation,
+                })
+            );
+            assert_eq!(
+                site.error(ResourceCause::Allocation).erase(),
+                Error::ResourceLimit
+            );
+        }
+        for (error, expected) in [
+            (Error::Cancelled, Error::Cancelled),
+            (Error::ResourceLimit, Error::ResourceLimit),
+            (Error::InvalidSource, Error::InvalidSource),
+        ] {
+            assert_eq!(error.erase(), expected);
+        }
+    }
+
+    #[test]
+    fn detailed_inspectors_preserve_caller_errors_at_each_debit() {
+        for bytes in [false, true] {
+            let text = if bytes { "pass\n" } else { "'\\xzz'" };
+            let parsed = parse(text);
+            for fail_at in 1..=if bytes { 1 } else { 2 } {
+                for error in [
+                    Error::Cancelled,
+                    Error::ResourceLimit,
+                    Error::InvalidSource,
+                    ResourceSite::AssignmentCharge.error(ResourceCause::Bound {
+                        used: 11,
+                        requested: 13,
+                        limit: 17,
+                    }),
+                ] {
+                    let mut error = Some(error);
+                    let expected = format!("{:?}", error.as_ref().unwrap());
+                    let mut calls = 0;
+                    let mut budget = |_| {
+                        calls += 1;
+                        if calls == fail_at {
+                            Err(error.take().unwrap())
+                        } else {
+                            Ok(())
+                        }
+                    };
+                    let result = if bytes {
+                        inspect_accepted_bytes_detailed(
+                            text.as_bytes(),
+                            parsed.tokens(),
+                            &mut budget,
+                            &mut || false,
+                        )
+                    } else {
+                        inspect_detailed(text, &parsed, &mut budget, &mut || false)
+                    };
+                    assert_eq!(format!("{:?}", result.err().unwrap()), expected);
+                    assert_eq!(calls, fail_at);
+                }
+                // Historical exception: only legacy text inspection swallows a
+                // caller's InvalidSource; detailed and byte APIs preserve it.
+                let mut calls = 0;
+                let mut budget = |_| {
+                    calls += 1;
+                    if calls == fail_at {
+                        Err(Error::InvalidSource)
+                    } else {
+                        Ok(())
+                    }
+                };
+                let result = if bytes {
+                    inspect_accepted_bytes(
+                        text.as_bytes(),
+                        parsed.tokens(),
+                        &mut budget,
+                        &mut || false,
+                    )
+                } else {
+                    inspect(text, &parsed, &mut budget, &mut || false)
+                };
+                if bytes {
+                    assert!(matches!(result, Err(Error::InvalidSource)));
+                } else {
+                    assert!(matches!(result, Ok(None)));
+                }
+                assert_eq!(calls, fail_at);
+            }
+        }
+    }
+
+    #[test]
+    fn detailed_and_legacy_inspectors_preserve_results_and_control_traces() {
+        use std::cell::RefCell;
+
+        #[derive(Debug, PartialEq, Eq)]
+        enum Event {
+            Poll,
+            Debit(usize),
+        }
+        for (text, expected) in [
+            ("pass\n", None),
+            (
+                "\u{1c89}=1",
+                Some((
+                    failure(Exception::SyntaxError, 1),
+                    "invalid Unicode 15 identifier",
+                )),
+            ),
+            (
+                "'\\xzz'\n",
+                Some((
+                    failure(Exception::SyntaxError, 1),
+                    "invalid hexadecimal escape",
+                )),
+            ),
+            (
+                "# type: A\n'\\xzz'",
+                Some((None, "competing failure precedence")),
+            ),
+            ("def f(:\n'\\xzz'", None),
+            ("type A[T = int] = int\n'\\xzz'", None),
+            (
+                "f'{x:\\xzz}'",
+                Some((
+                    failure(Exception::UnicodeDecodeError, 0),
+                    "invalid hexadecimal escape",
+                )),
+            ),
+        ] {
+            let parsed = parse(text);
+            for bytes in [false, true] {
+                if bytes && !parsed.has_no_syntax_errors() {
+                    continue;
+                }
+                let run = |detailed, cancel_at, fail_at, injected: Option<ResourceCause>| {
+                    let trace = RefCell::new(Vec::new());
+                    let mut polls = 0;
+                    let mut debits = 0;
+                    let mut check = || {
+                        trace.borrow_mut().push(Event::Poll);
+                        polls += 1;
+                        polls == cancel_at
+                    };
+                    let mut budget = |amount| {
+                        trace.borrow_mut().push(Event::Debit(amount));
+                        debits += 1;
+                        if debits == fail_at {
+                            Err(injected.map_or(Error::ResourceLimit, |cause| {
+                                ResourceSite::AssignmentCharge.error(cause)
+                            }))
+                        } else {
+                            Ok(())
+                        }
+                    };
+                    let result = match (bytes, detailed) {
+                        (false, false) => inspect(text, &parsed, &mut budget, &mut check),
+                        (false, true) => inspect_detailed(text, &parsed, &mut budget, &mut check),
+                        (true, false) => inspect_accepted_bytes(
+                            text.as_bytes(),
+                            parsed.tokens(),
+                            &mut budget,
+                            &mut check,
+                        ),
+                        (true, true) => inspect_accepted_bytes_detailed(
+                            text.as_bytes(),
+                            parsed.tokens(),
+                            &mut budget,
+                            &mut check,
+                        ),
+                    };
+                    (
+                        result.map(|value| value.map(|d| (d.failure, d.reason))),
+                        trace.into_inner(),
+                    )
+                };
+                let baseline = run(false, 0, 0, None);
+                assert_eq!(run(true, 0, 0, None), baseline, "{text:?}, bytes={bytes}");
+                let expected = if bytes {
+                    expected.map(|(_, reason)| (None, reason))
+                } else {
+                    expected
+                };
+                assert_eq!(baseline.0, Ok(expected), "{text:?}");
+                let polls = baseline
+                    .1
+                    .iter()
+                    .filter(|e| matches!(e, Event::Poll))
+                    .count();
+                let debits = baseline
+                    .1
+                    .iter()
+                    .filter(|e| matches!(e, Event::Debit(_)))
+                    .count();
+                for cancel_at in 1..=polls {
+                    let old = run(false, cancel_at, 0, None);
+                    assert_eq!(old.0, Err(Error::Cancelled));
+                    assert_eq!(run(true, cancel_at, 0, None), old);
+                }
+                for fail_at in 1..=debits {
+                    let old = run(false, 0, fail_at, None);
+                    assert_eq!(old.0, Err(Error::ResourceLimit));
+                    assert_eq!(run(true, 0, fail_at, None), old);
+                    let (result, trace) = run(true, 0, fail_at, Some(ResourceCause::Allocation));
+                    assert_eq!(
+                        result,
+                        Err(ResourceSite::AssignmentCharge.error(ResourceCause::Allocation))
+                    );
+                    assert_eq!(trace, old.1);
+                }
+            }
+        }
     }
 
     #[test]

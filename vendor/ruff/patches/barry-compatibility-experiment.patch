@@ -1,0 +1,100 @@
+--- a/crates/ruff_python_parser/src/parser/mod.rs
++++ b/crates/ruff_python_parser/src/parser/mod.rs
+@@ -52,0 +53,3 @@
++    /// Parser-local future state for the narrow AST-only Barry compatibility policy.
++    barry_as_flufl: bool,
++
+@@ -103,0 +107 @@
++            barry_as_flufl: false,
+@@ -793,0 +798 @@
++            barry_as_flufl: self.barry_as_flufl,
+@@ -805,0 +811 @@
++            barry_as_flufl,
+@@ -814,0 +821 @@
++        self.barry_as_flufl = barry_as_flufl;
+@@ -825,0 +833 @@
++    barry_as_flufl: bool,
+--- a/crates/ruff_python_parser/src/parser/expression.rs
++++ b/crates/ruff_python_parser/src/parser/expression.rs
+@@ -1276,2 +1276,28 @@
+-    /// Bump the appropriate token(s) for the given comparison operator.
+-    fn bump_cmp_op(&mut self, op: CmpOp) -> PResult<()> {
++    /// Bump the appropriate token(s) and return the effective comparison operator.
++    fn bump_cmp_op(&mut self, op: CmpOp) -> PResult<CmpOp> {
++        if self.options.ast_only {
++            if op == CmpOp::Lt {
++                let less_range = self.current_token_range();
++                self.bump(TokenKind::Less)?;
++                if self.at(TokenKind::Greater)
++                    && self.current_token_range().start() == less_range.end()
++                {
++                    if !self.barry_as_flufl {
++                        self.add_error(
++                            ParseErrorType::UnexpectedExpressionToken,
++                            TextRange::new(less_range.start(), self.current_token_range().end()),
++                        )?;
++                    }
++                    self.bump(TokenKind::Greater)?;
++                    return Ok(CmpOp::NotEq);
++                }
++                return Ok(op);
++            }
++            if op == CmpOp::NotEq && self.barry_as_flufl {
++                self.add_error(
++                    ParseErrorType::UnexpectedExpressionToken,
++                    self.current_token_range(),
++                )?;
++            }
++        }
++
+@@ -1295 +1321 @@
+-        Ok(())
++        Ok(op)
+@@ -1318 +1344 @@
+-        self.bump_cmp_op(op)?;
++        let op = self.bump_cmp_op(op)?;
+@@ -1348 +1374 @@
+-            self.bump_cmp_op(next_op)?;
++            let next_op = self.bump_cmp_op(next_op)?;
+--- a/crates/ruff_python_parser/src/parser/statement.rs
++++ b/crates/ruff_python_parser/src/parser/statement.rs
+@@ -607,0 +608 @@
++        let errors_before = self.errors.len();
+@@ -649 +650 @@
+-        self.expect(TokenKind::Import)?;
++        let has_import = self.expect(TokenKind::Import)?;
+@@ -696 +697 @@
+-        if parenthesized.is_yes() {
++        let complete = if parenthesized.is_yes() {
+@@ -702 +703,19 @@
+-            self.expect(TokenKind::Rpar)?;
++            self.expect(TokenKind::Rpar)?
++        } else {
++            true
++        };
++
++        if self.options.ast_only
++            && self.errors.len() == errors_before
++            && has_import
++            && complete
++            && leading_dots == 0
++            && module.as_ref().is_some_and(|module| module.id == "__future__")
++        {
++            for alias in &names {
++                self.charge_work(1)?;
++                if alias.name.id == "barry_as_FLUFL" {
++                    self.barry_as_flufl = true;
++                    break;
++                }
++            }
+--- a/crates/ruff_python_parser/src/parser/options.rs
++++ b/crates/ruff_python_parser/src/parser/options.rs
+@@ -29 +29 @@
+-    /// Omit only duplicate keyword argument validation; retain all syntax diagnostics.
++    /// Enable narrow AST compatibility for duplicate keywords, patterns and Barry operators.
+@@ -34 +34 @@
+-    /// Omit duplicate call and class-header keyword validation when enabled.
++    /// Enable narrow AST compatibility for duplicate keywords, patterns and Barry operators.
+@@ -36 +36 @@
+-    /// Defaults to false. This is not a general AST-versus-compiler semantic mode.
++    /// Defaults to false. This is not comprehensive compiler-semantic compatibility.

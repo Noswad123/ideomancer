@@ -50,6 +50,9 @@ pub(crate) struct Parser<'src, 'check> {
     /// Options for how the code will be parsed.
     options: ParseOptions,
 
+    /// Parser-local future state for the narrow AST-only Barry compatibility policy.
+    barry_as_flufl: bool,
+
     /// The ID of the current token. This is used to track the progress of the parser
     /// to avoid infinite loops when the parser is stuck.
     current_token_id: TokenId,
@@ -101,6 +104,7 @@ impl<'src, 'check> Parser<'src, 'check> {
     fn from_tokens(tokens: TokenSource<'src, 'check>, start_offset: TextSize, options: ParseOptions) -> Self {
         Self {
             options,
+            barry_as_flufl: false,
             errors: Vec::new(),
             unsupported_syntax_errors: Vec::new(),
             tokens,
@@ -791,6 +795,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             current_token_id: self.current_token_id,
             prev_token_end: self.prev_token_end,
             recovery_context: self.recovery_context,
+            barry_as_flufl: self.barry_as_flufl,
         })
     }
 
@@ -803,6 +808,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             current_token_id,
             prev_token_end,
             recovery_context,
+            barry_as_flufl,
         } = checkpoint;
 
         self.tokens.rewind(tokens)?;
@@ -812,6 +818,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         self.current_token_id = current_token_id;
         self.prev_token_end = prev_token_end;
         self.recovery_context = recovery_context;
+        self.barry_as_flufl = barry_as_flufl;
         Ok(())
     }
 }
@@ -823,6 +830,7 @@ struct ParserCheckpoint<'src> {
     current_token_id: TokenId,
     prev_token_end: TextSize,
     recovery_context: RecoveryContext,
+    barry_as_flufl: bool,
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]

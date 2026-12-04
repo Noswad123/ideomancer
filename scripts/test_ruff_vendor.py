@@ -1,6 +1,7 @@
 """Bounded integrity tests; TemporaryDirectory honors the caller's TMPDIR."""
 
 import copy
+from contextlib import ExitStack
 import difflib
 import json
 import os
@@ -17,9 +18,9 @@ VENDOR = Path(__file__).resolve().parents[1] / "vendor" / "ruff"
 
 
 def schema_fourteen_fixture(test):
-    """Synthetic patch-14 outputs; all historical maps remain frozen."""
+    """Synthetic patch-14 outputs under schema 21; older trust anchors stay frozen."""
     value = json.loads((VENDOR / "provenance.json").read_bytes())
-    value["schema_version"] = 14
+    value["schema_version"] = 21
     value["resource_origin_experiment"] = {}
     for name in checker.RESOURCE_FILES:
         data = f"synthetic resource origin {name}\n".encode()
@@ -32,8 +33,19 @@ def schema_fourteen_fixture(test):
     for name in (checker.BYTE_SOURCE, checker.BYTE_PARSER_SOURCE):
         value["local_sources"][name].update(value["files"][name])
     value["files"][checker.RESOURCE_PATCH] = {"bytes": 10, "sha256": checker.digest(b"synthetic\n")}
+    predecessors = copy.deepcopy(checker.BARRY_PREDECESSORS)
+    outputs = dict(checker.BARRY_OUTPUT_SHA256)
+    name = checker.BARRY_FILES[0]
+    predecessors[name] = value["files"][name]
+    outputs[name] = value["files"][name]["sha256"]
+    value["barry_compatibility_experiment"][name] = {
+        "original_bytes": predecessors[name]["bytes"],
+        "original_sha256": predecessors[name]["sha256"],
+        "patched_sha256": outputs[name],
+    }
     raw = json.dumps(value).encode()
     patcher = patch.multiple(checker, PROVENANCE_SHA256=checker.digest(raw),
+                             BARRY_PREDECESSORS=predecessors, BARRY_OUTPUT_SHA256=outputs,
                              RESOURCE_PATCH_SHA256=value["files"][checker.RESOURCE_PATCH]["sha256"],
                              RESOURCE_BYTE_SOURCE_SHA256=value["files"][checker.BYTE_SOURCE]["sha256"],
                              RESOURCE_PARSER_SOURCE_SHA256=value["files"][checker.BYTE_PARSER_SOURCE]["sha256"])
@@ -42,11 +54,121 @@ def schema_fourteen_fixture(test):
     return raw, value
 
 
+def restored_schema_twenty_provenance(value):
+    """Reconstruct the frozen schema-20 sidecar without using Git HEAD."""
+    previous = copy.deepcopy(value)
+    del previous["nested_star_expression_compatibility_experiment"]
+    del previous["files"][checker.NESTED_STAR_EXPRESSION_PATCH]
+    previous["schema_version"] = 20
+    previous["files"][checker.NESTED_STAR_EXPRESSION_SOURCE] = dict(checker.NESTED_STAR_EXPRESSION_PREDECESSOR)
+    previous["files"]["README.md"] = {
+        "bytes": 36881, "sha256": "7f607468f1885eb4ef67691f0224283056747160a772faa4df4ca5375e13c989"}
+    return previous
+
+
+def restored_schema_nineteen_provenance(value):
+    """Reconstruct the exact dirty schema-19 sidecar, independently of Git."""
+    previous = restored_schema_twenty_provenance(value)
+    del previous["grouping_precedence_compatibility_experiment"]
+    del previous["files"][checker.GROUPING_PRECEDENCE_PATCH]
+    previous["schema_version"] = 19
+    previous["files"][checker.GROUPING_PRECEDENCE_SOURCE] = dict(checker.GROUPING_PRECEDENCE_PREDECESSOR)
+    previous["files"]["README.md"] = {
+        "bytes": 35940, "sha256": "15f3c0627cf4ae6f035d1bcc13bf48125065825372526f8ffe28e42f0594aad8"}
+    return previous
+
+
+def restored_schema_eighteen_provenance(value):
+    """Reconstruct the exact dirty schema-18 sidecar, not a moving Git baseline."""
+    previous = restored_schema_nineteen_provenance(value)
+    del previous["statement_production_compatibility_experiment"]
+    del previous["files"][checker.STATEMENT_PRODUCTION_PATCH]
+    previous["schema_version"] = 18
+    previous["files"][checker.STATEMENT_PRODUCTION_SOURCE] = dict(checker.STATEMENT_PRODUCTION_PREDECESSOR)
+    previous["files"]["README.md"] = {
+        "bytes": 34875, "sha256": "6d9a5bfaebbdde48e80057a158b3fc0ed8a2bb0d72fa0e0a090c18ef166f0fb4"}
+    return previous
+
+
+def restored_schema_seventeen_provenance(value):
+    """Reconstruct the exact dirty schema-17 sidecar without rebasing history."""
+    previous = restored_schema_eighteen_provenance(value)
+    del previous["pattern_production_compatibility_experiment"]
+    del previous["files"][checker.PATTERN_PRODUCTION_PATCH]
+    previous["schema_version"] = 17
+    previous["files"][checker.PATTERN_PRODUCTION_SOURCE] = dict(checker.PATTERN_PRODUCTION_PREDECESSOR)
+    previous["files"]["README.md"] = {
+        "bytes": 33851, "sha256": "4fd952e83e30a8cc641239bcba61c25944e87726a3c2e58c8607f9043cfe17b8"}
+    return previous
+
+
+def restored_schema_sixteen_provenance(value):
+    """Reconstruct the exact dirty schema-16 sidecar, never a Git-derived baseline."""
+    previous = restored_schema_seventeen_provenance(value)
+    del previous["named_expression_target_compatibility_experiment"]
+    del previous["files"][checker.NAMED_EXPRESSION_TARGET_PATCH]
+    previous["schema_version"] = 16
+    previous["files"].update(checker.NAMED_EXPRESSION_TARGET_PREDECESSORS)
+    previous["files"]["README.md"] = {
+        "bytes": 32728, "sha256": "21c17f7ed55d997cce5debfb5e613b5b014af31c7487ad0959c53db55f081ae9"}
+    return previous
+
+
+def restored_schema_eighteen_sources(provenance):
+    names = (set(checker.ARGUMENT_FILES) | set(checker.BYTE_PARSER_FILES)
+             | set(checker.BYTE_LEXER_FILES) | set(checker.RESOURCE_FILES) | set(checker.BARRY_FILES))
+    sources = {name: (VENDOR / name).read_bytes() for name in names}
+    sources.update(checker.reverse_nested_star_expression_patch(
+        (VENDOR / checker.NESTED_STAR_EXPRESSION_PATCH).read_text(),
+        {checker.NESTED_STAR_EXPRESSION_SOURCE: sources[checker.NESTED_STAR_EXPRESSION_SOURCE]},
+        provenance["nested_star_expression_compatibility_experiment"]))
+    sources.update(checker.reverse_grouping_precedence_patch(
+        (VENDOR / checker.GROUPING_PRECEDENCE_PATCH).read_text(),
+        {checker.GROUPING_PRECEDENCE_SOURCE: sources[checker.GROUPING_PRECEDENCE_SOURCE]},
+        provenance["grouping_precedence_compatibility_experiment"]))
+    sources.update(checker.reverse_statement_production_patch(
+        (VENDOR / checker.STATEMENT_PRODUCTION_PATCH).read_text(),
+        {checker.STATEMENT_PRODUCTION_SOURCE: sources[checker.STATEMENT_PRODUCTION_SOURCE]},
+        provenance["statement_production_compatibility_experiment"]))
+    return sources
+
+
+def restored_schema_seventeen_sources(provenance):
+    sources = restored_schema_eighteen_sources(provenance)
+    sources.update(checker.reverse_pattern_production_patch(
+        (VENDOR / checker.PATTERN_PRODUCTION_PATCH).read_text(),
+        {checker.PATTERN_PRODUCTION_SOURCE: sources[checker.PATTERN_PRODUCTION_SOURCE]},
+        provenance["pattern_production_compatibility_experiment"]))
+    return sources
+
+
+def restored_schema_sixteen_sources(provenance):
+    sources = restored_schema_seventeen_sources(provenance)
+    sources.update(checker.reverse_named_expression_target_patch(
+        (VENDOR / checker.NAMED_EXPRESSION_TARGET_PATCH).read_text(),
+        {name: sources[name] for name in checker.NAMED_EXPRESSION_TARGET_FILES},
+        provenance["named_expression_target_compatibility_experiment"]))
+    return sources
+
+
+def restored_schema_fifteen_sources(provenance):
+    sources = restored_schema_sixteen_sources(provenance)
+    sources.update(checker.reverse_barry_patch(
+        (VENDOR / checker.BARRY_PATCH).read_text(),
+        {name: sources[name] for name in checker.BARRY_FILES},
+        provenance["barry_compatibility_experiment"]))
+    return sources
+
+
 def restored_schema_thirteen_sources(provenance):
-    sources = {name: (VENDOR / name).read_bytes() for name in set(checker.ARGUMENT_FILES) | set(checker.BYTE_PARSER_FILES) | set(checker.BYTE_LEXER_FILES)}
+    sources = restored_schema_fifteen_sources(provenance)
+    sources.update(checker.reverse_indentation_patch(
+        (VENDOR / checker.INDENTATION_PATCH).read_text(),
+        {checker.INDENTATION_SOURCE: sources[checker.INDENTATION_SOURCE]},
+        provenance["indentation_compatibility_experiment"]))
     sources.update(checker.reverse_resource_patch(
         (VENDOR / checker.RESOURCE_PATCH).read_text(),
-        {name: (VENDOR / name).read_bytes() for name in checker.RESOURCE_FILES},
+        {name: sources[name] for name in checker.RESOURCE_FILES},
         provenance["resource_origin_experiment"]))
     return sources
 
@@ -134,12 +256,11 @@ def restored_f3c1_sources(provenance):
 
 def restored_f2_sources(provenance):
     f3c1 = restored_f3c1_sources(provenance)
-    sources = {name: (VENDOR / name).read_bytes() for name in checker.BYTE_PARSER_FILES}
+    sources = {name: f3c1[name] for name in checker.BYTE_PARSER_FILES}
     f2 = checker.reverse_argument_patch(
         (VENDOR / checker.ARGUMENT_PATCH).read_text(),
         {name: f3c1[name] for name in checker.ARGUMENT_FILES},
         provenance["argument_construction_experiment"])
-    sources.update({name: f3c1[name] for name in checker.BYTE_PARSER_FILES})
     sources.update({name: f2[name] for name in checker.BYTE_PARSER_FILES if name in f2})
     return sources
 
@@ -212,7 +333,7 @@ class RuffInventoryTests(unittest.TestCase):
                 checker.validate_records({"file": item})
 
     def test_record_count_and_total_bounds(self):
-        records = {f"file{i}": {"bytes": 0, "sha256": "0" * 64} for i in range(100)}
+        records = {f"file{i}": {"bytes": 0, "sha256": "0" * 64} for i in range(106)}
         checker.validate_records(records)
         with self.assertRaisesRegex(checker.VendorError, "inventory size"):
             checker.validate_records({**records, "extra": records["file0"]})
@@ -231,12 +352,12 @@ class RuffProvenanceTests(unittest.TestCase):
         self.doCleanups()
         result = checker.check_vendor(VENDOR)
         self.assertEqual(result["sources"], 67)
-        self.assertEqual(result["files"], 100)
+        self.assertEqual(result["files"], 107)
         self.assertEqual(result["pristine_sources"], 65)
         self.assertEqual(result["local_sources"], 2)
         self.assertEqual(result["modified_upstream_sources"], 14)
         self.assertEqual(result["unmodified_upstream_sources"], 51)
-        self.assertEqual(len(self.value["files"]), 99)
+        self.assertEqual(len(self.value["files"]), 106)
 
     def test_unknown_fields(self):
         self.value["unreviewed"] = True
@@ -244,7 +365,7 @@ class RuffProvenanceTests(unittest.TestCase):
             checker.parse_provenance(json.dumps(self.value).encode())
 
     def test_duplicate_json_keys(self):
-        raw = self.raw.replace(b'"schema_version": 14', b'"schema_version": 14, "schema_version": 14')
+        raw = self.raw.replace(b'"schema_version": 21', b'"schema_version": 21, "schema_version": 21')
         self.assertNotEqual(raw, self.raw)
         with self.assertRaisesRegex(checker.VendorError, "duplicate JSON"):
             checker.parse_provenance(raw)
@@ -292,7 +413,7 @@ class RuffProvenanceTests(unittest.TestCase):
             checker.parse_provenance(json.dumps(self.value).encode())
 
     def test_schema_version_is_exact(self):
-        for version in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, True, 14.0, "14", None):
+        for version in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, True, 21.0, "21", None):
             self.value["schema_version"] = version
             with self.subTest(version=version), self.assertRaisesRegex(checker.VendorError, "schema version"):
                 checker.parse_provenance(json.dumps(self.value).encode())
@@ -347,7 +468,10 @@ class RuffProvenanceTests(unittest.TestCase):
                      "patches/byte-parser-experiment.patch", checker.ARGUMENT_PATCH, checker.PARAMETER_PATCH,
                      checker.DECORATOR_PATCH, checker.SEQUENCE_PATCH, checker.SUITE_PATCH,
                      checker.MATCH_CASE_PATCH, checker.DICTIONARY_ITEM_PATCH, checker.FUNCTION_FIELD_PATCH,
-                     checker.PLAIN_NAME_FIRST_CALL_PATCH, checker.CLASS_FIELD_PATCH, checker.RESOURCE_PATCH):
+                     checker.PLAIN_NAME_FIRST_CALL_PATCH, checker.CLASS_FIELD_PATCH, checker.RESOURCE_PATCH,
+                       checker.INDENTATION_PATCH, checker.BARRY_PATCH, checker.NAMED_EXPRESSION_TARGET_PATCH,
+                         checker.PATTERN_PRODUCTION_PATCH, checker.STATEMENT_PRODUCTION_PATCH,
+                         checker.GROUPING_PRECEDENCE_PATCH, checker.NESTED_STAR_EXPRESSION_PATCH):
             value = copy.deepcopy(self.value)
             value["files"][name]["sha256"] = "0" * 64
             with self.subTest(name=name), self.assertRaisesRegex(checker.VendorError, "reviewed patch hash"):
@@ -401,6 +525,7 @@ class RuffProvenanceTests(unittest.TestCase):
             if name in value["files"]:
                 del value["files"][name]
             else:
+                del value["files"]["README.md"]
                 value["files"][name] = {"bytes": 0, "sha256": "0" * 64}
             with self.subTest(name=name), self.assertRaisesRegex(checker.VendorError, "source set"):
                 checker.parse_provenance(json.dumps(value).encode())
@@ -413,12 +538,13 @@ class RuffProvenanceTests(unittest.TestCase):
             checker.parse_provenance(json.dumps(self.value).encode())
 
     def test_provenance_cannot_inventory_itself(self):
+        del self.value["files"]["README.md"]
         self.value["files"]["provenance.json"] = {"bytes": len(self.raw), "sha256": checker.digest(self.raw)}
         with self.assertRaisesRegex(checker.VendorError, "inventory itself"):
             checker.parse_provenance(json.dumps(self.value).encode())
 
     def test_reviewed_file_count_is_exact(self):
-        self.value["files"]["extra.txt"] = {"bytes": 0, "sha256": "0" * 64}
+        del self.value["files"]["README.md"]
         with self.assertRaisesRegex(checker.VendorError, "reviewed file count"):
             checker.parse_provenance(json.dumps(self.value).encode())
 
@@ -439,7 +565,7 @@ class RuffSchemaThirteenTests(unittest.TestCase):
 
     def test_valid_intermediate_mappings_and_counts(self):
         self.assertEqual(checker.parse_provenance(self.raw), self.value)
-        self.assertEqual(len(self.value["files"]), 99)
+        self.assertEqual(len(self.value["files"]), 106)
         self.assertEqual(len(self.value["pristine_sources"]), 65)
         self.assertEqual(len(self.value["local_sources"]), 2)
         modified = set(checker.POLICY_FILES) | set(checker.BYTE_LEXER_FILES) | set(checker.BYTE_PARSER_FILES)
@@ -548,12 +674,12 @@ class RuffSchemaThirteenTests(unittest.TestCase):
         self.reject(value, "unexpected policy files")
 
     def test_schema_is_exact_and_duplicate_keys_are_rejected(self):
-        for version in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, True, 14.0, "14", None):
+        for version in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, True, 21.0, "21", None):
             value = copy.deepcopy(self.value)
             value["schema_version"] = version
             with self.subTest(version=version):
                 self.reject(value, "schema version")
-        raw = self.raw.replace(b'"schema_version": 14', b'"schema_version": 14, "schema_version": 14')
+        raw = self.raw.replace(b'"schema_version": 21', b'"schema_version": 21, "schema_version": 21')
         self.assertNotEqual(raw, self.raw)
         with self.assertRaisesRegex(checker.VendorError, "duplicate JSON"):
             checker.parse_provenance(raw)
@@ -1582,6 +1708,57 @@ class RuffParserLayerTests(unittest.TestCase):
         resource_patch = "".join("".join(difflib.unified_diff(
             schema13[name].decode().splitlines(True), current[name].decode().splitlines(True),
             fromfile=f"a/{name}", tofile=f"b/{name}", n=0)) for name in checker.RESOURCE_FILES)
+        name = checker.INDENTATION_SOURCE
+        indentation_before = current[name]
+        indentation_record = {"bytes": len(indentation_before), "sha256": checker.digest(indentation_before)}
+        current[name] = b"eight-column tabs\n"
+        indentation_patch = "".join(difflib.unified_diff(
+            indentation_before.decode().splitlines(True), current[name].decode().splitlines(True),
+            fromfile=f"a/{name}", tofile=f"b/{name}", n=0))
+        schema15 = dict(current)
+        barry_records = {name: {"bytes": len(current[name]), "sha256": checker.digest(current[name])}
+                         for name in checker.BARRY_FILES}
+        for name in checker.BARRY_FILES:
+            current[name] = f"Barry compatibility {name}\n".encode()
+        barry_patch = "".join("".join(difflib.unified_diff(
+            schema15[name].decode().splitlines(True), current[name].decode().splitlines(True),
+            fromfile=f"a/{name}", tofile=f"b/{name}", n=0)) for name in checker.BARRY_FILES)
+        schema16 = dict(current)
+        named_expression_target_records = {
+            name: {"bytes": len(current[name]), "sha256": checker.digest(current[name])}
+            for name in checker.NAMED_EXPRESSION_TARGET_FILES}
+        for name in checker.NAMED_EXPRESSION_TARGET_FILES:
+            current[name] = f"named-expression target compatibility {name}\n".encode()
+        named_expression_target_patch = "".join("".join(difflib.unified_diff(
+            schema16[name].decode().splitlines(True), current[name].decode().splitlines(True),
+            fromfile=f"a/{name}", tofile=f"b/{name}", n=0)) for name in checker.NAMED_EXPRESSION_TARGET_FILES)
+        name = checker.PATTERN_PRODUCTION_SOURCE
+        pattern_before = current[name]
+        pattern_record = {"bytes": len(pattern_before), "sha256": checker.digest(pattern_before)}
+        current[name] = b"restricted pattern productions\n"
+        pattern_patch = "".join(difflib.unified_diff(
+            pattern_before.decode().splitlines(True), current[name].decode().splitlines(True),
+            fromfile=f"a/{name}", tofile=f"b/{name}", n=0))
+        name = checker.STATEMENT_PRODUCTION_SOURCE
+        statement_before = current[name]
+        statement_record = {"bytes": len(statement_before), "sha256": checker.digest(statement_before)}
+        current[name] = b"restricted statement productions\n"
+        statement_patch = "".join(difflib.unified_diff(
+            statement_before.decode().splitlines(True), current[name].decode().splitlines(True),
+            fromfile=f"a/{name}", tofile=f"b/{name}", n=0))
+        name = checker.GROUPING_PRECEDENCE_SOURCE
+        grouping_before = current[name]
+        grouping_record = {"bytes": len(grouping_before), "sha256": checker.digest(grouping_before)}
+        current[name] = b"grouping precedence compatibility\n"
+        grouping_patch = "".join(difflib.unified_diff(
+            grouping_before.decode().splitlines(True), current[name].decode().splitlines(True),
+            fromfile=f"a/{name}", tofile=f"b/{name}", n=0))
+        nested_star_before = current[name]
+        nested_star_record = {"bytes": len(nested_star_before), "sha256": checker.digest(nested_star_before)}
+        current[name] = b"nested star expression compatibility\n"
+        nested_star_patch = "".join(difflib.unified_diff(
+            nested_star_before.decode().splitlines(True), current[name].decode().splitlines(True),
+            fromfile=f"a/{name}", tofile=f"b/{name}", n=0))
         content = {
             **current, "provenance.json": b"{}", "upstream/Cargo.lock": b"lock\n",
             "patches/ast-only-policy.patch": policy_patch.encode(),
@@ -1598,10 +1775,52 @@ class RuffParserLayerTests(unittest.TestCase):
             checker.PLAIN_NAME_FIRST_CALL_PATCH: plain_name_first_call_patch.encode(),
             checker.CLASS_FIELD_PATCH: class_field_patch.encode(),
             checker.RESOURCE_PATCH: resource_patch.encode(),
+            checker.INDENTATION_PATCH: indentation_patch.encode(),
+            checker.BARRY_PATCH: barry_patch.encode(),
+            checker.NAMED_EXPRESSION_TARGET_PATCH: named_expression_target_patch.encode(),
+            checker.PATTERN_PRODUCTION_PATCH: pattern_patch.encode(),
+            checker.STATEMENT_PRODUCTION_PATCH: statement_patch.encode(),
+            checker.GROUPING_PRECEDENCE_PATCH: grouping_patch.encode(),
+            checker.NESTED_STAR_EXPRESSION_PATCH: nested_star_patch.encode(),
             **{f"crates/{name}/Cargo.toml": b"" for name in checker.LOCAL},
         }
         records = {name: {"bytes": len(data), "sha256": checker.digest(data)} for name, data in content.items()}
         provenance = {
+            "nested_star_expression_compatibility_experiment": {
+                checker.NESTED_STAR_EXPRESSION_SOURCE: {
+                    "original_bytes": nested_star_record["bytes"],
+                    "original_sha256": nested_star_record["sha256"],
+                    "patched_sha256": checker.digest(current[checker.NESTED_STAR_EXPRESSION_SOURCE])}},
+            "grouping_precedence_compatibility_experiment": {
+                checker.GROUPING_PRECEDENCE_SOURCE: {
+                    "original_bytes": grouping_record["bytes"],
+                    "original_sha256": grouping_record["sha256"],
+                    "patched_sha256": nested_star_record["sha256"]}},
+            "statement_production_compatibility_experiment": {
+                checker.STATEMENT_PRODUCTION_SOURCE: {
+                    "original_bytes": statement_record["bytes"],
+                    "original_sha256": statement_record["sha256"],
+                    "patched_sha256": checker.digest(current[checker.STATEMENT_PRODUCTION_SOURCE])}},
+            "pattern_production_compatibility_experiment": {
+                checker.PATTERN_PRODUCTION_SOURCE: {
+                    "original_bytes": pattern_record["bytes"],
+                    "original_sha256": pattern_record["sha256"],
+                    "patched_sha256": checker.digest(current[checker.PATTERN_PRODUCTION_SOURCE])}},
+            "named_expression_target_compatibility_experiment": {
+                name: {"original_bytes": named_expression_target_records[name]["bytes"],
+                       "original_sha256": named_expression_target_records[name]["sha256"],
+                       "patched_sha256": (grouping_record["sha256"] if name == checker.GROUPING_PRECEDENCE_SOURCE
+                                          else checker.digest(current[name]))}
+                for name in checker.NAMED_EXPRESSION_TARGET_FILES},
+            "barry_compatibility_experiment": {
+                name: {"original_bytes": barry_records[name]["bytes"],
+                       "original_sha256": barry_records[name]["sha256"],
+                       "patched_sha256": checker.digest(schema16[name])} for name in checker.BARRY_FILES},
+            "indentation_compatibility_experiment": {
+                checker.INDENTATION_SOURCE: {
+                    "original_bytes": indentation_record["bytes"],
+                    "original_sha256": indentation_record["sha256"],
+                    "patched_sha256": checker.digest(current[checker.INDENTATION_SOURCE])}},
             "files": {name: record for name, record in records.items() if name != "provenance.json"},
             "pristine_sources": {name: {"bytes": len(data), "sha256": checker.digest(data)}
                                  for name, data in pristine.items()},
@@ -1641,7 +1860,7 @@ class RuffParserLayerTests(unittest.TestCase):
                        "patched_sha256": checker.digest(schema13[name])} for name in checker.CLASS_FIELD_FILES},
             "resource_origin_experiment": {
                 name: {"original_bytes": len(schema13[name]), "original_sha256": checker.digest(schema13[name]),
-                       "patched_sha256": checker.digest(current[name])} for name in checker.RESOURCE_FILES},
+                       "patched_sha256": checker.digest(schema15[name])} for name in checker.RESOURCE_FILES},
         }
         read_bytes = Path.read_bytes
         calls = []
@@ -1654,25 +1873,38 @@ class RuffParserLayerTests(unittest.TestCase):
             calls.append(set(sources))
             return reverse(patch_text, sources)
 
-        with patch.object(checker, "parse_provenance", return_value=provenance), \
-                patch.object(checker, "validate_inventory"), patch.object(checker, "validate_manifest"), \
-                patch.object(checker, "LOCK_SHA256", checker.digest(b"lock\n")), \
-                patch.object(checker, "F2_PREDECESSORS", f2_records), \
-                patch.object(checker, "F3C1_PREDECESSORS", f3c1_records), \
-                patch.object(checker, "F3C2_PREDECESSORS", f3c2_records), \
-                patch.object(checker, "F3C3_PREDECESSORS", f3c3_records), \
-                patch.object(checker, "F3C4_PREDECESSORS", f3c4_records), \
-                patch.object(checker, "F3C5_PREDECESSORS", f3c5_records), \
-                patch.object(checker, "F3C6_PREDECESSORS", f3c6_records), \
-                patch.object(checker, "F3C7_PREDECESSORS", f3c7_records), \
-                patch.object(checker, "F3C8_PREDECESSORS", f3c8_records), \
-                patch.object(checker, "F3C9_PREDECESSORS", f3c9_records), \
-                patch.object(checker, "RESOURCE_PREDECESSORS", resource_records), \
-                patch.object(checker, "validate_policy") as validate_policy, \
-                patch.object(checker, "reverse_policy_patch", observe), patch.object(Path, "read_bytes", read):
+        with ExitStack() as stack:
+            for context in (
+                patch.object(checker, "parse_provenance", return_value=provenance),
+                patch.object(checker, "validate_inventory"),
+                patch.object(checker, "validate_manifest"),
+                patch.object(checker, "LOCK_SHA256", checker.digest(b"lock\n")),
+                patch.object(checker, "F2_PREDECESSORS", f2_records),
+                patch.object(checker, "F3C1_PREDECESSORS", f3c1_records),
+                patch.object(checker, "F3C2_PREDECESSORS", f3c2_records),
+                patch.object(checker, "F3C3_PREDECESSORS", f3c3_records),
+                patch.object(checker, "F3C4_PREDECESSORS", f3c4_records),
+                patch.object(checker, "F3C5_PREDECESSORS", f3c5_records),
+                patch.object(checker, "F3C6_PREDECESSORS", f3c6_records),
+                patch.object(checker, "F3C7_PREDECESSORS", f3c7_records),
+                patch.object(checker, "F3C8_PREDECESSORS", f3c8_records),
+                patch.object(checker, "F3C9_PREDECESSORS", f3c9_records),
+                patch.object(checker, "RESOURCE_PREDECESSORS", resource_records),
+                patch.object(checker, "INDENTATION_PREDECESSOR", indentation_record),
+                patch.object(checker, "BARRY_PREDECESSORS", barry_records),
+                patch.object(checker, "NAMED_EXPRESSION_TARGET_PREDECESSORS", named_expression_target_records),
+                patch.object(checker, "PATTERN_PRODUCTION_PREDECESSOR", pattern_record),
+                patch.object(checker, "STATEMENT_PRODUCTION_PREDECESSOR", statement_record),
+                patch.object(checker, "GROUPING_PRECEDENCE_PREDECESSOR", grouping_record),
+                patch.object(checker, "NESTED_STAR_EXPRESSION_PREDECESSOR", nested_star_record),
+            ):
+                stack.enter_context(context)
+            validate_policy = stack.enter_context(patch.object(checker, "validate_policy"))
+            stack.enter_context(patch.object(checker, "reverse_policy_patch", observe))
+            stack.enter_context(patch.object(Path, "read_bytes", read))
             result = checker.check_vendor(VENDOR)
         validate_policy.assert_called_once_with(policy_sources, {name: pristine[name] for name in checker.POLICY_FILES})
-        self.assertEqual(calls, [set(checker.RESOURCE_FILES), set(checker.CLASS_FIELD_FILES), set(checker.PLAIN_NAME_FIRST_CALL_FILES),
+        self.assertEqual(calls, [{checker.NESTED_STAR_EXPRESSION_SOURCE}, {checker.GROUPING_PRECEDENCE_SOURCE}, {checker.STATEMENT_PRODUCTION_SOURCE}, {checker.PATTERN_PRODUCTION_SOURCE}, set(checker.NAMED_EXPRESSION_TARGET_FILES), set(checker.BARRY_FILES), {checker.INDENTATION_SOURCE}, set(checker.RESOURCE_FILES), set(checker.CLASS_FIELD_FILES), set(checker.PLAIN_NAME_FIRST_CALL_FILES),
                                  set(checker.FUNCTION_FIELD_FILES),
                                  set(checker.DICTIONARY_ITEM_FILES),
                                  set(checker.MATCH_CASE_FILES),
@@ -1683,6 +1915,1110 @@ class RuffParserLayerTests(unittest.TestCase):
         self.assertEqual((result["sources"], result["pristine_sources"], result["local_sources"],
                           result["modified_upstream_sources"], result["unmodified_upstream_sources"]),
                          (67, 65, 2, 14, 51))
+
+
+class RuffNestedStarExpressionPatchTests(unittest.TestCase):
+    def setUp(self):
+        self.raw = (VENDOR / "provenance.json").read_bytes()
+        self.value = json.loads(self.raw)
+        self.name = checker.NESTED_STAR_EXPRESSION_SOURCE
+        self.group = "nested_star_expression_compatibility_experiment"
+        self.sources = {self.name: (VENDOR / self.name).read_bytes()}
+        self.mappings = self.value[self.group]
+        self.text = (VENDOR / checker.NESTED_STAR_EXPRESSION_PATCH).read_text()
+
+    def reverse(self, text=None, sources=None, mappings=None):
+        return checker.reverse_nested_star_expression_patch(
+            self.text if text is None else text,
+            self.sources if sources is None else sources,
+            self.mappings if mappings is None else mappings)
+
+    def test_exact_four_line_zero_context_delta_and_independent_pins(self):
+        before = self.reverse()[self.name]
+        self.assertEqual({"bytes": len(before), "sha256": checker.digest(before)},
+                         {"bytes": 127069, "sha256": "7325aeedfacd8b0db61978c799b6981bf219c93a8e83c71e82d9f8714ae4ec65"})
+        self.assertEqual(checker.digest(self.sources[self.name]), checker.NESTED_STAR_EXPRESSION_OUTPUT_SHA256)
+        expected = "".join(difflib.unified_diff(
+            before.decode().splitlines(True), self.sources[self.name].decode().splitlines(True),
+            fromfile=f"a/{self.name}", tofile=f"b/{self.name}", n=0))
+        self.assertEqual(self.text, expected)
+        self.assertEqual(self.text.splitlines()[2:], [
+            "@@ -2780,0 +2781,4 @@",
+            "+        if self.options.ast_only && parsed_expr.expr.is_starred_expr() {",
+            "+            self.add_error(ParseErrorType::InvalidStarredExpressionUsage, &parsed_expr)?;",
+            "+        }", "+"])
+        self.assertEqual(checker.digest(self.text.encode()), checker.NESTED_STAR_EXPRESSION_PATCH_SHA256)
+        self.assertEqual(self.value["grouping_precedence_compatibility_experiment"][self.name]["patched_sha256"],
+                         checker.digest(before))
+
+    def test_membership_fields_types_and_missing_records(self):
+        for sources, mappings in (({}, self.mappings), (self.sources, {}),
+                                  ({**self.sources, checker.BYTE_SOURCE: b""}, self.mappings),
+                                  (self.sources, {checker.BYTE_SOURCE: self.mappings[self.name]})):
+            with self.subTest(sources=list(sources)), self.assertRaises(checker.VendorError):
+                self.reverse(sources=sources, mappings=mappings)
+        for field, wrong in (("original_bytes", 0), ("original_bytes", True),
+                             ("original_bytes", 127069.0), ("original_sha256", "0" * 64),
+                             ("patched_sha256", "0" * 64), ("extra", None)):
+            mappings = copy.deepcopy(self.mappings)
+            mappings[self.name][field] = wrong
+            with self.subTest(field=field, wrong=wrong), self.assertRaises(checker.VendorError):
+                self.reverse(mappings=mappings)
+        for field in self.mappings[self.name]:
+            mappings = copy.deepcopy(self.mappings)
+            del mappings[self.name][field]
+            with self.subTest(missing=field), self.assertRaises(checker.VendorError):
+                self.reverse(mappings=mappings)
+
+    def test_hunks_paths_offsets_counts_and_content(self):
+        for text in ("", self.text + self.text,
+                     self.text.replace(self.name, "../escape.rs"),
+                     self.text.replace(self.name, checker.BYTE_SOURCE),
+                     self.text.replace("+++ b/", "+++ a/"),
+                     self.text.replace("-2780,0", "-2781,0"),
+                     self.text.replace("+2781,4", "+2782,4"),
+                     self.text.replace("+2781,4", "+2781,3"),
+                     self.text.replace("-2780,0", "-2780,1"),
+                     self.text.replace("self.options.ast_only", "!self.options.ast_only"),
+                     self.text.replace("@@ -2780,0 +2781,4 @@", "@@ invalid @@")):
+            with self.subTest(text=text[:100]), self.assertRaises(checker.VendorError):
+                self.reverse(text=text)
+
+    def test_outside_hunks_and_coordinated_output_mapping(self):
+        sources = {self.name: self.sources[self.name] + b"// outside hunks\n"}
+        with self.assertRaisesRegex(checker.VendorError, "output"):
+            self.reverse(sources=sources)
+        mappings = copy.deepcopy(self.mappings)
+        mappings[self.name]["patched_sha256"] = checker.digest(sources[self.name])
+        with self.assertRaisesRegex(checker.VendorError, "schema-20 predecessor"):
+            self.reverse(sources=sources, mappings=mappings)
+
+    def test_provenance_membership_fields_and_coordinated_pins(self):
+        self.assertEqual(checker.parse_provenance(self.raw), self.value)
+        mutations = []
+        changed = copy.deepcopy(self.value)
+        del changed[self.group]
+        mutations.append(changed)
+        for mapping in (None, [], {}, {**self.mappings, checker.BYTE_SOURCE: {}}):
+            changed = copy.deepcopy(self.value)
+            changed[self.group] = mapping
+            mutations.append(changed)
+        for field, wrong in (("original_bytes", True), ("original_bytes", 127069.0),
+                             ("original_sha256", "0" * 64), ("patched_sha256", "0" * 64),
+                             ("extra", None)):
+            changed = copy.deepcopy(self.value)
+            changed[self.group][self.name][field] = wrong
+            mutations.append(changed)
+        changed = copy.deepcopy(self.value)
+        del changed["files"][self.name]
+        mutations.append(changed)
+        changed = copy.deepcopy(self.value)
+        changed["files"][self.name]["sha256"] = "0" * 64
+        changed[self.group][self.name]["patched_sha256"] = "0" * 64
+        mutations.append(changed)
+        changed = copy.deepcopy(self.value)
+        changed[self.group][self.name]["original_sha256"] = "0" * 64
+        changed["grouping_precedence_compatibility_experiment"][self.name]["patched_sha256"] = "0" * 64
+        mutations.append(changed)
+        for changed in mutations:
+            raw = json.dumps(changed).encode()
+            with self.subTest(mapping=changed.get(self.group)), patch.object(
+                    checker, "PROVENANCE_SHA256", checker.digest(raw)), self.assertRaises(checker.VendorError):
+                checker.parse_provenance(raw)
+
+    def test_artifact_and_sidecar_independent_pins(self):
+        for missing in (False, True):
+            changed = copy.deepcopy(self.value)
+            if missing:
+                del changed["files"][checker.NESTED_STAR_EXPRESSION_PATCH]
+            else:
+                changed["files"][checker.NESTED_STAR_EXPRESSION_PATCH]["sha256"] = "0" * 64
+            with self.subTest(missing=missing), self.assertRaisesRegex(checker.VendorError, "reviewed patch hash"):
+                checker.parse_provenance(json.dumps(changed).encode())
+        with self.assertRaisesRegex(checker.VendorError, "provenance digest"):
+            checker.parse_provenance(self.raw + b"\n")
+
+    def test_exact_schema_twenty_sidecar_and_twenty_artifacts(self):
+        previous = restored_schema_twenty_provenance(self.value)
+        raw = (json.dumps(previous, indent=2, sort_keys=True) + "\n").encode()
+        self.assertEqual(len(raw), 46503)
+        self.assertEqual(checker.digest(raw), "0ddf2a8620973424436b4b68baa82c108cf0e1dc997e6e092c650b04bbfd7ca6")
+        patches = {n: r for n, r in previous["files"].items() if n.startswith("patches/")}
+        self.assertEqual(len(patches), 20)
+        for name, record in patches.items():
+            data = (VENDOR / name).read_bytes()
+            self.assertEqual({"bytes": len(data), "sha256": checker.digest(data)}, record)
+        self.assertEqual(len(previous["files"]), 105)
+        for group in previous.keys() - {"schema_version", "files"}:
+            self.assertEqual(previous[group], self.value[group])
+        for name, record in previous["files"].items():
+            if name not in (self.name, "README.md"):
+                self.assertEqual(record, self.value["files"][name])
+
+    def test_grouping_requires_restored_expression_before_older_layers(self):
+        text = (VENDOR / checker.GROUPING_PRECEDENCE_PATCH).read_text()
+        mappings = self.value["grouping_precedence_compatibility_experiment"]
+        with self.assertRaisesRegex(checker.VendorError, "output"):
+            checker.reverse_grouping_precedence_patch(text, self.sources, mappings)
+        restored = checker.reverse_grouping_precedence_patch(text, self.reverse(), mappings)
+        self.assertEqual(checker.digest(restored[self.name]), checker.GROUPING_PRECEDENCE_PREDECESSOR["sha256"])
+        restored_f2_sources(self.value)
+
+
+class RuffGroupingPrecedencePatchTests(unittest.TestCase):
+    def setUp(self):
+        self.raw = (VENDOR / "provenance.json").read_bytes()
+        self.value = json.loads(self.raw)
+        self.name = checker.GROUPING_PRECEDENCE_SOURCE
+        self.group = "grouping_precedence_compatibility_experiment"
+        self.sources = checker.reverse_nested_star_expression_patch(
+            (VENDOR / checker.NESTED_STAR_EXPRESSION_PATCH).read_text(),
+            {self.name: (VENDOR / self.name).read_bytes()},
+            self.value["nested_star_expression_compatibility_experiment"])
+        self.mappings = self.value[self.group]
+        self.text = (VENDOR / checker.GROUPING_PRECEDENCE_PATCH).read_text()
+
+    def reverse(self, text=None, sources=None, mappings=None):
+        return checker.reverse_grouping_precedence_patch(
+            self.text if text is None else text,
+            self.sources if sources is None else sources,
+            self.mappings if mappings is None else mappings)
+
+    def test_exact_five_line_zero_context_delta_and_independent_pins(self):
+        before = self.reverse()[self.name]
+        self.assertEqual({"bytes": len(before), "sha256": checker.digest(before)},
+                         checker.GROUPING_PRECEDENCE_PREDECESSOR)
+        self.assertEqual(checker.digest(self.sources[self.name]), checker.GROUPING_PRECEDENCE_OUTPUT_SHA256)
+        expected = "".join(difflib.unified_diff(
+            before.decode().splitlines(True), self.sources[self.name].decode().splitlines(True),
+            fromfile=f"a/{self.name}", tofile=f"b/{self.name}", n=0))
+        self.assertEqual(self.text, expected)
+        self.assertEqual(len(self.text.splitlines()), 8)
+        self.assertIn("@@ -320,0 +321,5 @@\n", self.text)
+        self.assertEqual(checker.digest(self.text.encode()), checker.GROUPING_PRECEDENCE_PATCH_SHA256)
+        self.assertEqual(self.value["named_expression_target_compatibility_experiment"][self.name]["patched_sha256"],
+                         checker.digest(before))
+
+    def test_membership_fields_types_and_missing_records(self):
+        for sources, mappings in (({}, self.mappings), (self.sources, {}),
+                                  ({**self.sources, checker.BYTE_SOURCE: b""}, self.mappings),
+                                  (self.sources, {checker.BYTE_SOURCE: self.mappings[self.name]})):
+            with self.subTest(sources=list(sources)), self.assertRaises(checker.VendorError):
+                self.reverse(sources=sources, mappings=mappings)
+        for field, wrong in (("original_bytes", 0), ("original_bytes", True),
+                             ("original_bytes", 126787.0), ("original_sha256", "0" * 64),
+                             ("patched_sha256", "0" * 64), ("extra", None)):
+            mappings = copy.deepcopy(self.mappings)
+            mappings[self.name][field] = wrong
+            with self.subTest(field=field, wrong=wrong), self.assertRaises(checker.VendorError):
+                self.reverse(mappings=mappings)
+        for field in self.mappings[self.name]:
+            mappings = copy.deepcopy(self.mappings)
+            del mappings[self.name][field]
+            with self.subTest(missing=field), self.assertRaises(checker.VendorError):
+                self.reverse(mappings=mappings)
+
+    def test_hunks_paths_offsets_counts_and_content(self):
+        for text in ("", self.text + self.text,
+                     self.text.replace(self.name, "../escape.rs"),
+                     self.text.replace(self.name, checker.BYTE_SOURCE),
+                     self.text.replace("+++ b/", "+++ a/"),
+                     self.text.replace("-320,0", "-321,0"),
+                     self.text.replace("+321,5", "+322,5"),
+                     self.text.replace("+321,5", "+321,4"),
+                     self.text.replace("-320,0", "-320,1"),
+                     self.text.replace("false;", "true;"),
+                     self.text.replace("@@ -320,0 +321,5 @@", "@@ invalid @@")):
+            with self.subTest(text=text[:100]), self.assertRaises(checker.VendorError):
+                self.reverse(text=text)
+
+    def test_outside_hunks_and_coordinated_output_mapping(self):
+        sources = {self.name: self.sources[self.name] + b"// outside hunks\n"}
+        with self.assertRaisesRegex(checker.VendorError, "output"):
+            self.reverse(sources=sources)
+        mappings = copy.deepcopy(self.mappings)
+        mappings[self.name]["patched_sha256"] = checker.digest(sources[self.name])
+        with self.assertRaisesRegex(checker.VendorError, "schema-19 predecessor"):
+            self.reverse(sources=sources, mappings=mappings)
+
+    def test_provenance_membership_fields_and_coordinated_pins(self):
+        self.assertEqual(checker.parse_provenance(self.raw), self.value)
+        mutations = []
+        changed = copy.deepcopy(self.value)
+        del changed[self.group]
+        mutations.append(changed)
+        for mapping in (None, [], {}, {**self.mappings, checker.BYTE_SOURCE: {}}):
+            changed = copy.deepcopy(self.value)
+            changed[self.group] = mapping
+            mutations.append(changed)
+        for field, wrong in (("original_bytes", True), ("original_bytes", 126787.0),
+                             ("original_sha256", "0" * 64), ("patched_sha256", "0" * 64),
+                             ("extra", None)):
+            changed = copy.deepcopy(self.value)
+            changed[self.group][self.name][field] = wrong
+            mutations.append(changed)
+        changed = copy.deepcopy(self.value)
+        changed["files"][self.name]["sha256"] = "0" * 64
+        changed[self.group][self.name]["patched_sha256"] = "0" * 64
+        mutations.append(changed)
+        changed = copy.deepcopy(self.value)
+        changed[self.group][self.name]["original_sha256"] = "0" * 64
+        changed["named_expression_target_compatibility_experiment"][self.name]["patched_sha256"] = "0" * 64
+        mutations.append(changed)
+        for changed in mutations:
+            raw = json.dumps(changed).encode()
+            with self.subTest(mapping=changed.get(self.group)), patch.object(
+                    checker, "PROVENANCE_SHA256", checker.digest(raw)), self.assertRaises(checker.VendorError):
+                checker.parse_provenance(raw)
+
+    def test_artifact_and_sidecar_independent_pins(self):
+        for missing in (False, True):
+            changed = copy.deepcopy(self.value)
+            if missing:
+                del changed["files"][checker.GROUPING_PRECEDENCE_PATCH]
+            else:
+                changed["files"][checker.GROUPING_PRECEDENCE_PATCH]["sha256"] = "0" * 64
+            with self.subTest(missing=missing), self.assertRaisesRegex(checker.VendorError, "reviewed patch hash"):
+                checker.parse_provenance(json.dumps(changed).encode())
+        with self.assertRaisesRegex(checker.VendorError, "provenance digest"):
+            checker.parse_provenance(self.raw + b"\n")
+
+    def test_exact_schema_nineteen_sidecar_and_nineteen_artifacts(self):
+        previous = restored_schema_nineteen_provenance(self.value)
+        raw = (json.dumps(previous, indent=2, sort_keys=True) + "\n").encode()
+        self.assertEqual(len(raw), 45986)
+        self.assertEqual(checker.digest(raw), "7050787fd37f87569cb1ea899b7f176f044bcbcebb608c062f89e9da13a24d68")
+        patches = {n: r for n, r in previous["files"].items() if n.startswith("patches/")}
+        self.assertEqual(len(patches), 19)
+        for name, record in patches.items():
+            data = (VENDOR / name).read_bytes()
+            self.assertEqual({"bytes": len(data), "sha256": checker.digest(data)}, record)
+        self.assertEqual(len(previous["files"]), 104)
+        self.assertEqual(previous["pristine_sources"], self.value["pristine_sources"])
+        self.assertEqual(previous["local_sources"], self.value["local_sources"])
+        for group in previous.keys() - {"schema_version", "files"}:
+            self.assertEqual(previous[group], self.value[group])
+
+    def test_prior_named_target_barry_and_f2_require_restored_expression(self):
+        sources = restored_schema_seventeen_sources(self.value)
+        text = (VENDOR / checker.NAMED_EXPRESSION_TARGET_PATCH).read_text()
+        mappings = self.value["named_expression_target_compatibility_experiment"]
+        with self.assertRaisesRegex(checker.VendorError, "output"):
+            checker.reverse_named_expression_target_patch(
+                text, {**{n: sources[n] for n in checker.NAMED_EXPRESSION_TARGET_FILES}, **self.sources}, mappings)
+        checker.reverse_named_expression_target_patch(
+            text, {n: sources[n] for n in checker.NAMED_EXPRESSION_TARGET_FILES}, mappings)
+        sources = restored_schema_sixteen_sources(self.value)
+        with self.assertRaisesRegex(checker.VendorError, "Barry output"):
+            checker.reverse_barry_patch((VENDOR / checker.BARRY_PATCH).read_text(),
+                                       {**{n: sources[n] for n in checker.BARRY_FILES}, **self.sources},
+                                       self.value["barry_compatibility_experiment"])
+        sources = restored_f2_sources(self.value)
+        with self.assertRaisesRegex(checker.VendorError, "parser output"):
+            checker.reverse_parser_patch((VENDOR / "patches/byte-parser-experiment.patch").read_text(),
+                                        {**{n: sources[n] for n in checker.BYTE_PARSER_FILES}, **self.sources},
+                                        self.value["byte_parser_experiment"])
+
+
+class RuffStatementProductionPatchTests(unittest.TestCase):
+    def setUp(self):
+        self.raw = (VENDOR / "provenance.json").read_bytes()
+        self.value = json.loads(self.raw)
+        self.name = checker.STATEMENT_PRODUCTION_SOURCE
+        self.group = "statement_production_compatibility_experiment"
+        self.sources = {self.name: (VENDOR / self.name).read_bytes()}
+        self.mappings = self.value[self.group]
+        self.text = (VENDOR / checker.STATEMENT_PRODUCTION_PATCH).read_text()
+
+    def reverse(self, text=None, sources=None, mappings=None):
+        return checker.reverse_statement_production_patch(
+            self.text if text is None else text,
+            self.sources if sources is None else sources,
+            self.mappings if mappings is None else mappings)
+
+    def test_canonical_one_path_delta_and_independent_pins(self):
+        restored = self.reverse()
+        self.assertEqual(set(restored), {self.name})
+        data = restored[self.name]
+        self.assertEqual({"bytes": len(data), "sha256": checker.digest(data)},
+                         checker.STATEMENT_PRODUCTION_PREDECESSOR)
+        self.assertEqual(self.value["barry_compatibility_experiment"][self.name]["patched_sha256"],
+                         checker.digest(data))
+        self.assertEqual(checker.digest(self.sources[self.name]), checker.STATEMENT_PRODUCTION_OUTPUT_SHA256)
+        expected = "".join(difflib.unified_diff(
+            data.decode().splitlines(True), self.sources[self.name].decode().splitlines(True),
+            fromfile=f"a/{self.name}", tofile=f"b/{self.name}", n=0))
+        self.assertEqual(self.text, expected)
+        self.assertEqual(checker.digest(self.text.encode()), checker.STATEMENT_PRODUCTION_PATCH_SHA256)
+
+    def test_membership_fields_types_and_missing_records(self):
+        for replacement in (None, checker.BYTE_SOURCE, checker.PATTERN_PRODUCTION_SOURCE, "../escape.rs"):
+            mappings = copy.deepcopy(self.mappings)
+            record = mappings.pop(self.name)
+            if replacement is not None:
+                mappings[replacement] = record
+            with self.subTest(replacement=replacement), self.assertRaises(checker.VendorError):
+                self.reverse(mappings=mappings)
+        for sources in ({}, {**self.sources, checker.BYTE_SOURCE: b""}):
+            with self.subTest(sources=list(sources)), self.assertRaises(checker.VendorError):
+                self.reverse(sources=sources)
+        for field, wrong in (("original_bytes", 0), ("original_bytes", True),
+                             ("original_bytes", 160478.0), ("original_sha256", "0" * 64),
+                             ("patched_sha256", "0" * 64), ("extra", None)):
+            mappings = copy.deepcopy(self.mappings)
+            mappings[self.name][field] = wrong
+            with self.subTest(field=field, wrong=wrong), self.assertRaises(checker.VendorError):
+                self.reverse(mappings=mappings)
+        for field in self.mappings[self.name]:
+            mappings = copy.deepcopy(self.mappings)
+            del mappings[self.name][field]
+            with self.subTest(missing=field), self.assertRaises(checker.VendorError):
+                self.reverse(mappings=mappings)
+
+    def test_hunks_paths_offsets_counts_content_and_order(self):
+        match = re.search(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@\n", self.text)
+        self.assertIsNotNone(match)
+        old, old_count, new, new_count = (int(v) if v is not None else 1 for v in match.groups())
+        headers = (f"@@ -{old + 1},{old_count} +{new},{new_count} @@\n",
+                   f"@@ -{old},{old_count} +{new + 1},{new_count} @@\n",
+                   f"@@ -{old},{old_count + 1} +{new},{new_count} @@\n",
+                   f"@@ -{old},{old_count} +{new},{new_count + 1} @@\n", "@@ invalid @@\n")
+        changes = [self.text[:match.start()] + h + self.text[match.end():] for h in headers]
+        end = self.text.index("@@ ", match.end())
+        changes.extend(("", self.text + self.text,
+                        self.text.replace(self.name, "../escape.rs"),
+                        self.text.replace(self.name, checker.BYTE_SOURCE),
+                        self.text.replace("+++ b/", "+++ a/", 1),
+                        self.text[:end] + self.text[match.start():end] + self.text[end:],
+                        self.text[:match.start()] + self.text[end:],
+                        self.text[:match.start()] + self.text[end:] + self.text[match.start():end]))
+        addition = next(line for line in self.text.splitlines(True)
+                        if line.startswith("+") and not line.startswith("+++"))
+        changes.append(self.text.replace(addition, "+// tampered\n", 1))
+        removed = next(line for line in self.text.splitlines(True)
+                       if line.startswith("-") and not line.startswith("---"))
+        changes.append(self.text.replace(removed, "-// forged predecessor\n", 1))
+        for text in changes:
+            with self.subTest(text=text[:100]), self.assertRaises(checker.VendorError):
+                self.reverse(text=text)
+
+    def test_outside_hunks_and_coordinated_output_mapping(self):
+        sources = {self.name: self.sources[self.name] + b"// outside hunks\n"}
+        with self.assertRaisesRegex(checker.VendorError, "output"):
+            self.reverse(sources=sources)
+        mappings = copy.deepcopy(self.mappings)
+        mappings[self.name]["patched_sha256"] = checker.digest(sources[self.name])
+        with self.assertRaisesRegex(checker.VendorError, "schema-18 predecessor"):
+            self.reverse(sources=sources, mappings=mappings)
+
+    def test_provenance_membership_fields_and_coordinated_pins(self):
+        self.assertEqual(checker.parse_provenance(self.raw), self.value)
+        mutations = []
+        changed = copy.deepcopy(self.value)
+        del changed[self.group]
+        mutations.append(changed)
+        for mappings in (None, [], {}, {**self.mappings, checker.BYTE_SOURCE: {}},
+                         {checker.BYTE_SOURCE: self.mappings[self.name]}):
+            changed = copy.deepcopy(self.value)
+            changed[self.group] = mappings
+            mutations.append(changed)
+        for field, wrong in (("original_bytes", 0), ("original_bytes", True),
+                             ("original_bytes", 160478.0), ("original_sha256", "0" * 64),
+                             ("patched_sha256", "0" * 64), ("extra", None)):
+            changed = copy.deepcopy(self.value)
+            changed[self.group][self.name][field] = wrong
+            mutations.append(changed)
+        for field in self.mappings[self.name]:
+            changed = copy.deepcopy(self.value)
+            del changed[self.group][self.name][field]
+            mutations.append(changed)
+        changed = copy.deepcopy(self.value)
+        del changed["files"][self.name]
+        mutations.append(changed)
+        changed = copy.deepcopy(self.value)
+        changed["files"][self.name]["sha256"] = "0" * 64
+        changed[self.group][self.name]["patched_sha256"] = "0" * 64
+        mutations.append(changed)
+        changed = copy.deepcopy(self.value)
+        changed[self.group][self.name]["original_sha256"] = "0" * 64
+        changed["barry_compatibility_experiment"][self.name]["patched_sha256"] = "0" * 64
+        mutations.append(changed)
+        for changed in mutations:
+            with self.subTest(group=changed.get(self.group)), self.assertRaises(checker.VendorError):
+                checker.parse_provenance(json.dumps(changed).encode())
+
+    def test_artifact_and_sidecar_independent_pins(self):
+        for missing in (False, True):
+            changed = copy.deepcopy(self.value)
+            if missing:
+                del changed["files"][checker.STATEMENT_PRODUCTION_PATCH]
+            else:
+                changed["files"][checker.STATEMENT_PRODUCTION_PATCH]["sha256"] = "0" * 64
+            with self.subTest(missing=missing), self.assertRaisesRegex(checker.VendorError, "reviewed patch hash"):
+                checker.parse_provenance(json.dumps(changed).encode())
+        with self.assertRaisesRegex(checker.VendorError, "provenance digest"):
+            checker.parse_provenance(self.raw + b"\n")
+
+    def test_exact_schema_eighteen_sidecar_and_eighteen_artifacts(self):
+        previous = restored_schema_eighteen_provenance(self.value)
+        raw = (json.dumps(previous, indent=2, sort_keys=True) + "\n").encode()
+        self.assertEqual(len(raw), 45467)
+        self.assertEqual(checker.digest(raw), "b0408dddc345742db39740a2619e16a25e215df8ead931f30564bf73c5694965")
+        patches = {name: record for name, record in previous["files"].items() if name.startswith("patches/")}
+        self.assertEqual(len(patches), 18)
+        for name, record in patches.items():
+            data = (VENDOR / name).read_bytes()
+            self.assertEqual({"bytes": len(data), "sha256": checker.digest(data)}, record)
+        self.assertEqual(len(previous["files"]), 103)
+        self.assertEqual(len(previous["pristine_sources"]), 65)
+        self.assertEqual(previous["local_sources"], self.value["local_sources"])
+
+    def test_barry_and_f2_require_restored_statement_bytes(self):
+        sources = restored_schema_sixteen_sources(self.value)
+        text = (VENDOR / checker.BARRY_PATCH).read_text()
+        mappings = self.value["barry_compatibility_experiment"]
+        with self.assertRaisesRegex(checker.VendorError, "Barry output"):
+            checker.reverse_barry_patch(text, {**{n: sources[n] for n in checker.BARRY_FILES}, **self.sources}, mappings)
+        checker.reverse_barry_patch(text, {n: sources[n] for n in checker.BARRY_FILES}, mappings)
+        f2 = restored_f2_sources(self.value)
+        with self.assertRaisesRegex(checker.VendorError, "parser output"):
+            checker.reverse_parser_patch((VENDOR / "patches/byte-parser-experiment.patch").read_text(),
+                                         {**f2, **self.sources}, self.value["byte_parser_experiment"])
+        restored = checker.reverse_parser_patch((VENDOR / "patches/byte-parser-experiment.patch").read_text(),
+                                                f2, self.value["byte_parser_experiment"])
+        self.assertEqual(checker.digest(restored[self.name]), checker.POLICY_OUTPUT_SHA256[self.name])
+
+
+class RuffPatternProductionPatchTests(unittest.TestCase):
+    def setUp(self):
+        self.raw = (VENDOR / "provenance.json").read_bytes()
+        self.value = json.loads(self.raw)
+        self.name = checker.PATTERN_PRODUCTION_SOURCE
+        self.sources = {self.name: (VENDOR / self.name).read_bytes()}
+        self.group = "pattern_production_compatibility_experiment"
+        self.mappings = self.value[self.group]
+        self.text = (VENDOR / checker.PATTERN_PRODUCTION_PATCH).read_text()
+
+    def reverse(self, text=None, sources=None, mappings=None):
+        return checker.reverse_pattern_production_patch(
+            self.text if text is None else text,
+            self.sources if sources is None else sources,
+            self.mappings if mappings is None else mappings)
+
+    def test_canonical_one_path_delta_and_independent_predecessor(self):
+        restored = self.reverse()
+        self.assertEqual(set(restored), {self.name})
+        data = restored[self.name]
+        self.assertEqual({"bytes": len(data), "sha256": checker.digest(data)},
+                         checker.PATTERN_PRODUCTION_PREDECESSOR)
+        self.assertEqual(self.value["byte_parser_experiment"][self.name]["patched_sha256"],
+                         checker.digest(data))
+        self.assertEqual(checker.digest(self.sources[self.name]), checker.PATTERN_PRODUCTION_OUTPUT_SHA256)
+        expected = "".join(difflib.unified_diff(
+            data.decode().splitlines(True), self.sources[self.name].decode().splitlines(True),
+            fromfile=f"a/{self.name}", tofile=f"b/{self.name}", n=0))
+        self.assertEqual(self.text, expected)
+        self.assertEqual(checker.digest(self.text.encode()), checker.PATTERN_PRODUCTION_PATCH_SHA256)
+
+    def test_membership_missing_duplicate_foreign_and_unsafe_paths(self):
+        for replacement in (None, checker.BYTE_SOURCE, checker.POLICY_FILES[0], "foreign.rs", "../escape.rs"):
+            mappings = copy.deepcopy(self.mappings)
+            record = mappings.pop(self.name)
+            if replacement is not None:
+                mappings[replacement] = record
+            with self.subTest(replacement=replacement), self.assertRaises(checker.VendorError):
+                self.reverse(mappings=mappings)
+        for sources in ({}, {**self.sources, checker.BYTE_SOURCE: b""}):
+            with self.subTest(sources=list(sources)), self.assertRaises(checker.VendorError):
+                self.reverse(sources=sources)
+        for text in ("", self.text + self.text,
+                     self.text.replace(self.name, checker.BYTE_SOURCE),
+                     self.text.replace(self.name, "../escape.rs"),
+                     self.text.replace("+++ b/", "+++ a/", 1)):
+            with self.subTest(text=text[:100]), self.assertRaises(checker.VendorError):
+                self.reverse(text=text)
+
+    def test_mapping_fields_types_and_predecessors_are_exact(self):
+        for field, wrong in (("original_bytes", 0), ("original_bytes", True),
+                             ("original_bytes", 34406.0), ("original_sha256", "0" * 64),
+                             ("patched_sha256", "0" * 64), ("extra", None)):
+            mappings = copy.deepcopy(self.mappings)
+            mappings[self.name][field] = wrong
+            with self.subTest(field=field, wrong=wrong), self.assertRaises(checker.VendorError):
+                self.reverse(mappings=mappings)
+        for field in self.mappings[self.name]:
+            mappings = copy.deepcopy(self.mappings)
+            del mappings[self.name][field]
+            with self.subTest(missing=field), self.assertRaises(checker.VendorError):
+                self.reverse(mappings=mappings)
+
+    def test_hunk_offsets_counts_content_overlap_and_missing_hunks(self):
+        match = re.search(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@\n", self.text)
+        self.assertIsNotNone(match)
+        old, old_count, new, new_count = (int(v) if v is not None else 1 for v in match.groups())
+        headers = (f"@@ -{old + 1},{old_count} +{new},{new_count} @@\n",
+                   f"@@ -{old},{old_count} +{new + 1},{new_count} @@\n",
+                   f"@@ -{old},{old_count + 1} +{new},{new_count} @@\n",
+                   f"@@ -{old},{old_count} +{new},{new_count + 1} @@\n",
+                   "@@ invalid @@\n")
+        changes = [self.text[:match.start()] + h + self.text[match.end():] for h in headers]
+        end = self.text.index("@@ ", match.end())
+        changes.append(self.text[:end] + self.text[match.start():end] + self.text[end:])
+        changes.append(self.text[:match.start()] + self.text[end:])
+        addition = next(line for line in self.text.splitlines(True)
+                        if line.startswith("+") and not line.startswith("+++"))
+        changes.append(self.text.replace(addition, "+// tampered\n", 1))
+        for text in changes:
+            with self.subTest(text=text[:100]), self.assertRaises(checker.VendorError):
+                self.reverse(text=text)
+
+    def test_output_outside_hunks_and_forged_removed_lines(self):
+        sources = {self.name: self.sources[self.name] + b"// outside hunks\n"}
+        with self.assertRaisesRegex(checker.VendorError, "output"):
+            self.reverse(sources=sources)
+        mappings = copy.deepcopy(self.mappings)
+        mappings[self.name]["patched_sha256"] = checker.digest(sources[self.name])
+        with self.assertRaisesRegex(checker.VendorError, "schema-17 predecessor"):
+            self.reverse(sources=sources, mappings=mappings)
+        removed = next(line for line in self.text.splitlines(True)
+                       if line.startswith("-") and not line.startswith("---"))
+        with self.assertRaisesRegex(checker.VendorError, "schema-17 predecessor"):
+            self.reverse(text=self.text.replace(removed, "-// forged predecessor\n", 1))
+
+    def test_provenance_fields_membership_and_coordinated_edits(self):
+        self.assertEqual(checker.parse_provenance(self.raw), self.value)
+        mutations = []
+        changed = copy.deepcopy(self.value)
+        del changed[self.group]
+        mutations.append(changed)
+        for mappings in (None, [], {}, {**self.mappings, checker.BYTE_SOURCE: {}},
+                         {checker.BYTE_SOURCE: self.mappings[self.name]}):
+            changed = copy.deepcopy(self.value)
+            changed[self.group] = mappings
+            mutations.append(changed)
+        for field, wrong in (("original_bytes", 0), ("original_bytes", True),
+                             ("original_bytes", 34406.0), ("original_sha256", "0" * 64),
+                             ("patched_sha256", "0" * 64), ("extra", None)):
+            changed = copy.deepcopy(self.value)
+            changed[self.group][self.name][field] = wrong
+            mutations.append(changed)
+        for field in self.mappings[self.name]:
+            changed = copy.deepcopy(self.value)
+            del changed[self.group][self.name][field]
+            mutations.append(changed)
+        changed = copy.deepcopy(self.value)
+        del changed["files"][self.name]
+        mutations.append(changed)
+        changed = copy.deepcopy(self.value)
+        changed["files"][self.name]["sha256"] = "0" * 64
+        changed[self.group][self.name]["patched_sha256"] = "0" * 64
+        mutations.append(changed)
+        changed = copy.deepcopy(self.value)
+        changed[self.group][self.name]["original_sha256"] = "0" * 64
+        changed["byte_parser_experiment"][self.name]["patched_sha256"] = "0" * 64
+        mutations.append(changed)
+        for changed in mutations:
+            with self.subTest(group=changed.get(self.group)), self.assertRaises(checker.VendorError):
+                checker.parse_provenance(json.dumps(changed).encode())
+
+    def test_artifact_and_sidecar_have_independent_pins(self):
+        for missing in (False, True):
+            changed = copy.deepcopy(self.value)
+            if missing:
+                del changed["files"][checker.PATTERN_PRODUCTION_PATCH]
+            else:
+                changed["files"][checker.PATTERN_PRODUCTION_PATCH]["sha256"] = "0" * 64
+            with self.subTest(missing=missing), self.assertRaisesRegex(checker.VendorError, "reviewed patch hash"):
+                checker.parse_provenance(json.dumps(changed).encode())
+        with self.assertRaisesRegex(checker.VendorError, "provenance digest"):
+            checker.parse_provenance(self.raw + b"\n")
+
+    def test_entire_frozen_schema_seventeen_and_seventeen_old_artifacts(self):
+        previous = restored_schema_seventeen_provenance(self.value)
+        raw = (json.dumps(previous, indent=2, sort_keys=True) + "\n").encode()
+        self.assertEqual(len(raw), 44955)
+        self.assertEqual(checker.digest(raw), "4f13cb9c1f7d0d8eb0caaf79715cfba9d593dbe95cc606ca2c67a9ec30ff7c98")
+        patches = {name: record for name, record in previous["files"].items() if name.startswith("patches/")}
+        self.assertEqual(len(patches), 17)
+        for name, record in patches.items():
+            data = (VENDOR / name).read_bytes()
+            self.assertEqual({"bytes": len(data), "sha256": checker.digest(data)}, record)
+        self.assertEqual(len(previous["files"]), 102)
+        self.assertEqual(len(previous["pristine_sources"]), 65)
+        self.assertEqual(previous["local_sources"], self.value["local_sources"])
+
+    def test_f2_requires_restored_pattern_bytes(self):
+        sources = restored_f2_sources(self.value)
+        text = (VENDOR / "patches/byte-parser-experiment.patch").read_text()
+        mappings = self.value["byte_parser_experiment"]
+        with self.assertRaisesRegex(checker.VendorError, "parser output"):
+            checker.reverse_parser_patch(text, {**sources, **self.sources}, mappings)
+        restored = checker.reverse_parser_patch(text, sources, mappings)
+        self.assertEqual(checker.digest(restored[self.name]), checker.POLICY_OUTPUT_SHA256[self.name])
+        with self.assertRaises(checker.VendorError):
+            self.reverse(sources={self.name: restored[self.name]})
+
+
+class RuffNamedExpressionTargetPatchTests(unittest.TestCase):
+    def setUp(self):
+        self.raw = (VENDOR / "provenance.json").read_bytes()
+        self.value = json.loads(self.raw)
+        historical = restored_schema_seventeen_sources(self.value)
+        self.sources = {name: historical[name] for name in checker.NAMED_EXPRESSION_TARGET_FILES}
+        self.mappings = self.value["named_expression_target_compatibility_experiment"]
+        self.text = (VENDOR / checker.NAMED_EXPRESSION_TARGET_PATCH).read_text()
+
+    def reverse(self, text=None, sources=None, mappings=None):
+        return checker.reverse_named_expression_target_patch(
+            self.text if text is None else text,
+            self.sources if sources is None else sources,
+            self.mappings if mappings is None else mappings)
+
+    def test_canonical_patch_and_two_independent_predecessors(self):
+        restored = self.reverse()
+        self.assertEqual(len(restored), 2)
+        expected = ""
+        for name in checker.NAMED_EXPRESSION_TARGET_FILES:
+            data = restored[name]
+            self.assertEqual({"bytes": len(data), "sha256": checker.digest(data)},
+                             checker.NAMED_EXPRESSION_TARGET_PREDECESSORS[name])
+            self.assertEqual(checker.digest(self.sources[name]), checker.NAMED_EXPRESSION_TARGET_OUTPUT_SHA256[name])
+            self.assertEqual(self.value["barry_compatibility_experiment"][name]["patched_sha256"],
+                             checker.digest(data))
+            expected += "".join(difflib.unified_diff(
+                data.decode().splitlines(True), self.sources[name].decode().splitlines(True),
+                fromfile=f"a/{name}", tofile=f"b/{name}", n=0))
+        self.assertEqual(self.text, expected)
+        self.assertEqual(checker.digest(self.text.encode()), checker.NAMED_EXPRESSION_TARGET_PATCH_SHA256)
+
+    def test_membership_missing_duplicate_foreign_and_unsafe_paths(self):
+        sections = ["--- a/" + part for part in self.text.split("--- a/")[1:]]
+        for name in checker.NAMED_EXPRESSION_TARGET_FILES:
+            for replacement in (None, checker.BYTE_SOURCE, "../escape.rs"):
+                mappings = copy.deepcopy(self.mappings)
+                record = mappings.pop(name)
+                if replacement is not None:
+                    mappings[replacement] = record
+                with self.subTest(name=name, replacement=replacement), self.assertRaises(checker.VendorError):
+                    self.reverse(mappings=mappings)
+            with self.assertRaises(checker.VendorError):
+                self.reverse(sources={n: data for n, data in self.sources.items() if n != name})
+        for index, section in enumerate(sections):
+            for text in ("".join(sections[:index] + sections[index + 1:]), self.text + section):
+                with self.subTest(section=index), self.assertRaises(checker.VendorError):
+                    self.reverse(text=text)
+        with self.assertRaises(checker.VendorError):
+            self.reverse(mappings={**self.mappings, checker.BYTE_SOURCE: {}})
+        with self.assertRaises(checker.VendorError):
+            self.reverse(sources={**self.sources, checker.BYTE_SOURCE: b""})
+        for text in ("", self.text + self.text,
+                     self.text.replace(checker.NAMED_EXPRESSION_TARGET_FILES[0], checker.BYTE_SOURCE),
+                     self.text.replace(checker.NAMED_EXPRESSION_TARGET_FILES[0], "../escape.rs"),
+                     self.text.replace("+++ b/", "+++ a/", 1)):
+            with self.subTest(text=text[:100]), self.assertRaises(checker.VendorError):
+                self.reverse(text=text)
+
+    def test_mapping_fields_types_and_predecessors_are_exact(self):
+        for name in checker.NAMED_EXPRESSION_TARGET_FILES:
+            for field, wrong in (("original_bytes", 0), ("original_bytes", True),
+                                 ("original_bytes", float(checker.NAMED_EXPRESSION_TARGET_PREDECESSORS[name]["bytes"])),
+                                 ("original_sha256", "0" * 64), ("patched_sha256", "0" * 64),
+                                 ("extra", None)):
+                mappings = copy.deepcopy(self.mappings)
+                mappings[name][field] = wrong
+                with self.subTest(name=name, field=field), self.assertRaises(checker.VendorError):
+                    self.reverse(mappings=mappings)
+            for field in self.mappings[name]:
+                mappings = copy.deepcopy(self.mappings)
+                del mappings[name][field]
+                with self.subTest(name=name, missing=field), self.assertRaises(checker.VendorError):
+                    self.reverse(mappings=mappings)
+
+    def test_hunk_offsets_counts_content_and_overlap(self):
+        match = re.search(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@\n", self.text)
+        self.assertIsNotNone(match)
+        old, old_count, new, new_count = (int(v) if v is not None else 1 for v in match.groups())
+        headers = (f"@@ -{old + 1},{old_count} +{new},{new_count} @@\n",
+                   f"@@ -{old},{old_count} +{new + 1},{new_count} @@\n",
+                   f"@@ -{old},{old_count + 1} +{new},{new_count} @@\n",
+                   f"@@ -{old},{old_count} +{new},{new_count + 1} @@\n",
+                   "@@ invalid @@\n")
+        changes = [self.text[:match.start()] + h + self.text[match.end():] for h in headers]
+        end = self.text.index("@@ ", match.end())
+        changes.append(self.text[:end] + self.text[match.start():end] + self.text[end:])
+        addition = next(line for line in self.text.splitlines(True)
+                        if line.startswith("+") and not line.startswith("+++"))
+        changes.append(self.text.replace(addition, "+// tampered\n", 1))
+        for text in changes:
+            with self.subTest(text=text[:100]), self.assertRaises(checker.VendorError):
+                self.reverse(text=text)
+
+    def test_output_and_outside_hunk_edits_and_forged_predecessors(self):
+        for name in checker.NAMED_EXPRESSION_TARGET_FILES:
+            sources = {**self.sources, name: self.sources[name] + b"// outside hunks\n"}
+            with self.subTest(name=name), self.assertRaisesRegex(checker.VendorError, "output"):
+                self.reverse(sources=sources)
+            mappings = copy.deepcopy(self.mappings)
+            mappings[name]["patched_sha256"] = checker.digest(sources[name])
+            with self.subTest(name=name), self.assertRaisesRegex(checker.VendorError, "schema-16 predecessor"):
+                self.reverse(sources=sources, mappings=mappings)
+        removed = next(line for line in self.text.splitlines(True)
+                       if line.startswith("-") and not line.startswith("---"))
+        with self.assertRaisesRegex(checker.VendorError, "schema-16 predecessor"):
+            self.reverse(text=self.text.replace(removed, "-// forged predecessor\n", 1))
+
+    def test_provenance_fields_membership_and_coordinated_edits(self):
+        self.assertEqual(checker.parse_provenance(self.raw), self.value)
+        group = "named_expression_target_compatibility_experiment"
+        mutations = []
+        changed = copy.deepcopy(self.value)
+        del changed[group]
+        mutations.append(changed)
+        for mappings in (None, [], {}, {**self.mappings, checker.BYTE_SOURCE: {}}):
+            changed = copy.deepcopy(self.value)
+            changed[group] = mappings
+            mutations.append(changed)
+        for name in checker.NAMED_EXPRESSION_TARGET_FILES:
+            for replacement in (None, checker.BYTE_SOURCE, "foreign.rs", "../escape.rs"):
+                changed = copy.deepcopy(self.value)
+                record = changed[group].pop(name)
+                if replacement is not None:
+                    changed[group][replacement] = record
+                mutations.append(changed)
+            for field, wrong in (("original_bytes", 0), ("original_bytes", True),
+                                 ("original_bytes", float(checker.NAMED_EXPRESSION_TARGET_PREDECESSORS[name]["bytes"])),
+                                 ("original_sha256", "0" * 64), ("patched_sha256", "0" * 64),
+                                 ("extra", None)):
+                changed = copy.deepcopy(self.value)
+                changed[group][name][field] = wrong
+                mutations.append(changed)
+            for field in self.mappings[name]:
+                changed = copy.deepcopy(self.value)
+                del changed[group][name][field]
+                mutations.append(changed)
+            changed = copy.deepcopy(self.value)
+            del changed["files"][name]
+            mutations.append(changed)
+            changed = copy.deepcopy(self.value)
+            changed["files"][name]["sha256"] = "0" * 64
+            changed[group][name]["patched_sha256"] = "0" * 64
+            mutations.append(changed)
+            changed = copy.deepcopy(self.value)
+            changed[group][name]["original_sha256"] = "0" * 64
+            changed["barry_compatibility_experiment"][name]["patched_sha256"] = "0" * 64
+            mutations.append(changed)
+        for changed in mutations:
+            with self.subTest(group=changed.get(group)), self.assertRaises(checker.VendorError):
+                checker.parse_provenance(json.dumps(changed).encode())
+
+    def test_artifact_and_sidecar_have_independent_pins(self):
+        for missing in (False, True):
+            changed = copy.deepcopy(self.value)
+            if missing:
+                del changed["files"][checker.NAMED_EXPRESSION_TARGET_PATCH]
+            else:
+                changed["files"][checker.NAMED_EXPRESSION_TARGET_PATCH]["sha256"] = "0" * 64
+            with self.subTest(missing=missing), self.assertRaisesRegex(checker.VendorError, "reviewed patch hash"):
+                checker.parse_provenance(json.dumps(changed).encode())
+        with self.assertRaisesRegex(checker.VendorError, "provenance digest"):
+            checker.parse_provenance(self.raw + b"\n")
+
+    def test_entire_schema_sixteen_checkpoint_and_old_artifacts_are_preserved(self):
+        previous = restored_schema_sixteen_provenance(self.value)
+        raw = (json.dumps(previous, indent=2, sort_keys=True) + "\n").encode()
+        self.assertEqual(len(raw), 44151)
+        self.assertEqual(checker.digest(raw), "4af0ee22d0e9e148d08480262eaa61b32cb29b72ae2d9cf000429356e66d68d9")
+        patches = {name: record for name, record in previous["files"].items() if name.startswith("patches/")}
+        self.assertEqual(len(patches), 16)
+        for name, record in patches.items():
+            data = (VENDOR / name).read_bytes()
+            self.assertEqual({"bytes": len(data), "sha256": checker.digest(data)}, record)
+        self.assertEqual(len(previous["files"]), 101)
+
+    def test_barry_requires_restored_schema_sixteen_inputs(self):
+        historical = restored_schema_eighteen_sources(self.value)
+        sources = {name: historical[name] for name in checker.BARRY_FILES}
+        text = (VENDOR / checker.BARRY_PATCH).read_text()
+        mappings = self.value["barry_compatibility_experiment"]
+        with self.assertRaisesRegex(checker.VendorError, "Barry output"):
+            checker.reverse_barry_patch(text, sources, mappings)
+        sources.update(self.reverse())
+        restored = checker.reverse_barry_patch(text, sources, mappings)
+        for name, data in restored.items():
+            self.assertEqual({"bytes": len(data), "sha256": checker.digest(data)}, checker.BARRY_PREDECESSORS[name])
+
+
+class RuffBarryPatchTests(unittest.TestCase):
+    def setUp(self):
+        self.raw = (VENDOR / "provenance.json").read_bytes()
+        self.value = json.loads(self.raw)
+        restored = restored_schema_sixteen_sources(self.value)
+        self.sources = {name: restored[name] for name in checker.BARRY_FILES}
+        self.mappings = self.value["barry_compatibility_experiment"]
+        self.text = (VENDOR / checker.BARRY_PATCH).read_text()
+
+    def reverse(self, text=None, sources=None, mappings=None):
+        return checker.reverse_barry_patch(
+            self.text if text is None else text,
+            self.sources if sources is None else sources,
+            self.mappings if mappings is None else mappings)
+
+    def test_canonical_patch_and_four_independent_predecessors(self):
+        restored = self.reverse()
+        self.assertEqual(len(restored), 4)
+        expected = ""
+        for name in checker.BARRY_FILES:
+            data = restored[name]
+            self.assertEqual({"bytes": len(data), "sha256": checker.digest(data)},
+                             checker.BARRY_PREDECESSORS[name])
+            self.assertEqual(checker.digest(self.sources[name]), checker.BARRY_OUTPUT_SHA256[name])
+            expected += "".join(difflib.unified_diff(
+                data.decode().splitlines(True), self.sources[name].decode().splitlines(True),
+                fromfile=f"a/{name}", tofile=f"b/{name}", n=0))
+        self.assertEqual(self.text, expected)
+        self.assertEqual(checker.digest(self.text.encode()), checker.BARRY_PATCH_SHA256)
+
+    def test_membership_missing_duplicate_foreign_and_unsafe_patch_paths(self):
+        sections = ["--- a/" + part for part in self.text.split("--- a/")[1:]]
+        for name in checker.BARRY_FILES:
+            for replacement in (None, checker.BYTE_SOURCE, "../escape.rs"):
+                mappings = copy.deepcopy(self.mappings)
+                record = mappings.pop(name)
+                if replacement is not None:
+                    mappings[replacement] = record
+                with self.subTest(name=name, replacement=replacement), self.assertRaises(checker.VendorError):
+                    self.reverse(mappings=mappings)
+            sources = dict(self.sources)
+            del sources[name]
+            with self.assertRaises(checker.VendorError):
+                self.reverse(sources=sources)
+        for index, section in enumerate(sections):
+            for text in ("".join(sections[:index] + sections[index + 1:]), self.text + section):
+                with self.subTest(section=index), self.assertRaises(checker.VendorError):
+                    self.reverse(text=text)
+        with self.assertRaises(checker.VendorError):
+            self.reverse(mappings={**self.mappings, checker.BYTE_SOURCE: {}})
+        with self.assertRaises(checker.VendorError):
+            self.reverse(sources={**self.sources, checker.BYTE_SOURCE: b""})
+        for text in ("", self.text + self.text,
+                     self.text.replace(checker.BARRY_FILES[0], checker.BYTE_SOURCE),
+                     self.text.replace(checker.BARRY_FILES[0], "../escape.rs"),
+                     self.text.replace("+++ b/", "+++ a/", 1)):
+            with self.subTest(text=text[:100]), self.assertRaises(checker.VendorError):
+                self.reverse(text=text)
+
+    def test_mapping_fields_types_and_predecessors_are_exact(self):
+        for name in checker.BARRY_FILES:
+            for field, wrong in (("original_bytes", 0), ("original_bytes", True),
+                                 ("original_bytes", float(checker.BARRY_PREDECESSORS[name]["bytes"])),
+                                 ("original_sha256", "0" * 64), ("patched_sha256", "0" * 64),
+                                 ("extra", None)):
+                mappings = copy.deepcopy(self.mappings)
+                mappings[name][field] = wrong
+                with self.subTest(name=name, field=field), self.assertRaises(checker.VendorError):
+                    self.reverse(mappings=mappings)
+            for field in self.mappings[name]:
+                mappings = copy.deepcopy(self.mappings)
+                del mappings[name][field]
+                with self.subTest(name=name, missing=field), self.assertRaises(checker.VendorError):
+                    self.reverse(mappings=mappings)
+
+    def test_hunk_offsets_counts_content_and_overlap(self):
+        match = re.search(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@\n", self.text)
+        self.assertIsNotNone(match)
+        old, old_count, new, new_count = (int(v) if v is not None else 1 for v in match.groups())
+        headers = (f"@@ -{old + 1},{old_count} +{new},{new_count} @@\n",
+                   f"@@ -{old},{old_count} +{new + 1},{new_count} @@\n",
+                   f"@@ -{old},{old_count + 1} +{new},{new_count} @@\n",
+                   f"@@ -{old},{old_count} +{new},{new_count + 1} @@\n",
+                   "@@ invalid @@\n")
+        changes = [self.text[:match.start()] + h + self.text[match.end():] for h in headers]
+        end = self.text.index("@@ ", match.end())
+        changes.append(self.text[:end] + self.text[match.start():end] + self.text[end:])
+        addition = next(line for line in self.text.splitlines(True)
+                        if line.startswith("+") and not line.startswith("+++"))
+        changes.append(self.text.replace(addition, "+// tampered\n", 1))
+        for text in changes:
+            with self.subTest(text=text[:100]), self.assertRaises(checker.VendorError):
+                self.reverse(text=text)
+
+    def test_outside_hunk_edits_and_forged_removed_lines_fail_restored_pin(self):
+        for name in checker.BARRY_FILES:
+            sources = {**self.sources, name: self.sources[name] + b"// outside hunks\n"}
+            mappings = copy.deepcopy(self.mappings)
+            mappings[name]["patched_sha256"] = checker.digest(sources[name])
+            with self.subTest(name=name), self.assertRaisesRegex(checker.VendorError, "schema-15 predecessor"):
+                self.reverse(sources=sources, mappings=mappings)
+        removed = next(line for line in self.text.splitlines(True)
+                       if line.startswith("-") and not line.startswith("---"))
+        with self.assertRaisesRegex(checker.VendorError, "schema-15 predecessor"):
+            self.reverse(text=self.text.replace(removed, "-// forged predecessor\n", 1))
+
+    def test_provenance_fields_membership_and_coordinated_edits(self):
+        self.assertEqual(checker.parse_provenance(self.raw), self.value)
+        mutations = []
+        changed = copy.deepcopy(self.value)
+        del changed["barry_compatibility_experiment"]
+        mutations.append(changed)
+        for group in (None, [], {}, {**self.mappings, checker.BYTE_SOURCE: {}}):
+            changed = copy.deepcopy(self.value)
+            changed["barry_compatibility_experiment"] = group
+            mutations.append(changed)
+        for name in checker.BARRY_FILES:
+            for replacement in (None, checker.BYTE_SOURCE, "foreign.rs"):
+                changed = copy.deepcopy(self.value)
+                record = changed["barry_compatibility_experiment"].pop(name)
+                if replacement is not None:
+                    changed["barry_compatibility_experiment"][replacement] = record
+                mutations.append(changed)
+            for field, wrong in (("original_bytes", 0), ("original_bytes", True),
+                                 ("original_bytes", float(checker.BARRY_PREDECESSORS[name]["bytes"])),
+                                 ("original_sha256", "0" * 64), ("patched_sha256", "0" * 64),
+                                 ("extra", None)):
+                changed = copy.deepcopy(self.value)
+                changed["barry_compatibility_experiment"][name][field] = wrong
+                mutations.append(changed)
+            changed = copy.deepcopy(self.value)
+            changed["files"][name]["sha256"] = "0" * 64
+            changed["barry_compatibility_experiment"][name]["patched_sha256"] = "0" * 64
+            mutations.append(changed)
+        for changed in mutations:
+            with self.subTest(group=changed.get("barry_compatibility_experiment")), self.assertRaises(checker.VendorError):
+                checker.parse_provenance(json.dumps(changed).encode())
+
+    def test_artifact_and_sidecar_have_independent_pins(self):
+        changed = copy.deepcopy(self.value)
+        changed["files"][checker.BARRY_PATCH]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(checker.VendorError, "reviewed patch hash"):
+            checker.parse_provenance(json.dumps(changed).encode())
+        with self.assertRaisesRegex(checker.VendorError, "provenance digest"):
+            checker.parse_provenance(self.raw + b"\n")
+
+    def test_entire_schema_fifteen_checkpoint_is_preserved(self):
+        previous = restored_schema_sixteen_provenance(self.value)
+        del previous["barry_compatibility_experiment"]
+        del previous["files"][checker.BARRY_PATCH]
+        previous["schema_version"] = 15
+        previous["files"].update(checker.BARRY_PREDECESSORS)
+        previous["files"]["README.md"] = {
+            "bytes": 31469, "sha256": "046ed33027ea5f6f37d7c9a560b7c05bca8f50f025ed51847c24ad2974c3221d"}
+        raw = (json.dumps(previous, indent=2, sort_keys=True) + "\n").encode()
+        self.assertEqual(checker.digest(raw), "8f29df6cd5ac85dc40b0112308ba6c765714957a7ee2c092993ebcbd729e8de4")
+        for name, record in previous["files"].items():
+            if name.startswith("patches/"):
+                self.assertEqual(checker.digest((VENDOR / name).read_bytes()), record["sha256"])
+        self.assertEqual(len(previous["files"]), 100)
+
+
+class RuffIndentationPatchTests(unittest.TestCase):
+    def setUp(self):
+        self.value = json.loads((VENDOR / "provenance.json").read_bytes())
+        self.name = checker.INDENTATION_SOURCE
+        self.sources = {self.name: (VENDOR / self.name).read_bytes()}
+        self.mappings = self.value["indentation_compatibility_experiment"]
+        self.text = (VENDOR / checker.INDENTATION_PATCH).read_text()
+
+    def reverse(self, text=None, sources=None, mappings=None):
+        return checker.reverse_indentation_patch(
+            self.text if text is None else text,
+            self.sources if sources is None else sources,
+            self.mappings if mappings is None else mappings)
+
+    def test_canonical_patch_and_independent_predecessor(self):
+        restored = self.reverse()
+        data = restored[self.name]
+        self.assertEqual({"bytes": len(data), "sha256": checker.digest(data)},
+                         checker.INDENTATION_PREDECESSOR)
+        self.assertEqual(self.value["byte_lexer_experiment"][self.name]["patched_sha256"],
+                         checker.INDENTATION_PREDECESSOR["sha256"])
+        expected = "".join(difflib.unified_diff(
+            data.decode().splitlines(True), self.sources[self.name].decode().splitlines(True),
+            fromfile=f"a/{self.name}", tofile=f"b/{self.name}", n=0))
+        self.assertEqual(self.text, expected)
+        self.assertEqual(checker.digest(self.text.encode()), checker.INDENTATION_PATCH_SHA256)
+
+    def test_missing_duplicate_foreign_path_and_header(self):
+        for text in ("", self.text + self.text,
+                     self.text.replace(self.name, checker.BYTE_SOURCE),
+                     self.text.replace("+++ b/", "+++ a/", 1),
+                     self.text.replace("--- a/", "--- /", 1)):
+            with self.subTest(text=text[:120]), self.assertRaises(checker.VendorError):
+                self.reverse(text=text)
+        for sources in ({}, {**self.sources, checker.BYTE_SOURCE: b""}):
+            with self.subTest(sources=list(sources)), self.assertRaises(checker.VendorError):
+                self.reverse(sources=sources)
+
+    def test_hunk_offsets_counts_content_and_overlap(self):
+        match = re.search(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@\n", self.text)
+        self.assertIsNotNone(match)
+        old, old_count, new, new_count = (int(v) if v is not None else 1 for v in match.groups())
+        headers = (f"@@ -{old + 1},{old_count} +{new},{new_count} @@\n",
+                   f"@@ -{old},{old_count} +{new + 1},{new_count} @@\n",
+                   f"@@ -{old},{old_count + 1} +{new},{new_count} @@\n",
+                   "@@ invalid @@\n")
+        changes = [self.text[:match.start()] + h + self.text[match.end():] for h in headers]
+        hunk = self.text[match.start():].split("@@ ", 2)
+        first_hunk = "@@ " + hunk[1]
+        changes.append(self.text[:match.start()] + first_hunk + self.text[match.start():])
+        addition = next(line for line in self.text.splitlines(True)
+                        if line.startswith("+") and not line.startswith("+++"))
+        changes.append(self.text.replace(addition, "+// tampered\n", 1))
+        for text in changes:
+            with self.subTest(text=text[:120]), self.assertRaises(checker.VendorError):
+                self.reverse(text=text)
+
+    def test_mapping_and_restored_bytes_are_not_self_proving(self):
+        for field, wrong in (("original_bytes", 0), ("original_bytes", True),
+                             ("original_bytes", 5229.0), ("original_sha256", "0" * 64),
+                             ("patched_sha256", "0" * 64), ("extra", None)):
+            mappings = copy.deepcopy(self.mappings)
+            mappings[self.name][field] = wrong
+            with self.subTest(field=field, wrong=wrong), self.assertRaises(checker.VendorError):
+                self.reverse(mappings=mappings)
+        sources = {self.name: self.sources[self.name] + b"// outside hunk\n"}
+        mappings = copy.deepcopy(self.mappings)
+        mappings[self.name]["patched_sha256"] = checker.digest(sources[self.name])
+        with self.assertRaisesRegex(checker.VendorError, "schema-14 predecessor"):
+            self.reverse(sources=sources, mappings=mappings)
+        removed = next(line for line in self.text.splitlines(True)
+                       if line.startswith("-") and not line.startswith("---"))
+        with self.assertRaisesRegex(checker.VendorError, "schema-14 predecessor"):
+            self.reverse(text=self.text.replace(removed, "-// forged predecessor\n", 1))
+
+    def test_provenance_membership_mapping_patch_and_pin(self):
+        raw, value = schema_fourteen_fixture(self)
+        self.assertEqual(checker.parse_provenance(raw), value)
+        mutations = []
+        changed = copy.deepcopy(value)
+        del changed["indentation_compatibility_experiment"]
+        mutations.append(changed)
+        for replacement in ({}, {checker.BYTE_SOURCE: self.mappings[self.name]},
+                            {**self.mappings, checker.BYTE_SOURCE: {}}):
+            changed = copy.deepcopy(value)
+            changed["indentation_compatibility_experiment"] = replacement
+            mutations.append(changed)
+        for field, wrong in (("original_bytes", 0), ("original_bytes", True),
+                             ("original_sha256", "0" * 64), ("patched_sha256", "0" * 64)):
+            changed = copy.deepcopy(value)
+            changed["indentation_compatibility_experiment"][self.name][field] = wrong
+            mutations.append(changed)
+        for missing in (False, True):
+            changed = copy.deepcopy(value)
+            if missing:
+                del changed["files"][checker.INDENTATION_PATCH]
+            else:
+                changed["files"][checker.INDENTATION_PATCH]["sha256"] = "0" * 64
+            mutations.append(changed)
+        changed = copy.deepcopy(value)
+        changed["files"][self.name]["sha256"] = "0" * 64
+        changed["indentation_compatibility_experiment"][self.name]["patched_sha256"] = "0" * 64
+        mutations.append(changed)
+        for changed in mutations:
+            with self.subTest(changed=changed["files"].get(checker.INDENTATION_PATCH)), \
+                    self.assertRaises(checker.VendorError):
+                checker.parse_provenance(json.dumps(changed).encode())
+        with self.assertRaisesRegex(checker.VendorError, "provenance digest"):
+            checker.parse_provenance(raw + b"\n")
 
 
 class RuffResourceLayerTests(unittest.TestCase):
@@ -1742,7 +3078,8 @@ class RuffResourcePatchTests(unittest.TestCase):
 
     def test_canonical_patch_restores_frozen_schema_thirteen(self):
         provenance = json.loads((VENDOR / "provenance.json").read_bytes())
-        sources = {name: (VENDOR / name).read_bytes() for name in checker.RESOURCE_FILES}
+        historical = restored_schema_fifteen_sources(provenance)
+        sources = {name: historical[name] for name in checker.RESOURCE_FILES}
         text = (VENDOR / checker.RESOURCE_PATCH).read_text()
         restored = checker.reverse_resource_patch(text, sources, provenance["resource_origin_experiment"])
         expected = "".join("".join(difflib.unified_diff(
@@ -2976,7 +4313,7 @@ class RuffByteLexerPatchTests(unittest.TestCase):
             # Isolate the deeper reversal guard; the real inventory also rejects this edit.
             with self.subTest(name=name), patch.object(checker, "validate_inventory"), \
                     patch.object(Path, "read_bytes", read), \
-                    self.assertRaisesRegex(checker.VendorError, "pristine source mismatch|resource output"):
+                    self.assertRaisesRegex(checker.VendorError, "pristine source mismatch|resource output|indentation output"):
                 checker.check_vendor(VENDOR)
 
     def test_synthetic_insertions_and_deletions_reverse_exactly(self):
@@ -3039,7 +4376,7 @@ class RuffByteParserPatchTests(unittest.TestCase):
 
         with patch.object(checker, "reverse_policy_patch", observe):
             result = checker.check_vendor(VENDOR)
-        self.assertEqual(calls, [set(checker.RESOURCE_FILES), set(checker.CLASS_FIELD_FILES), set(checker.PLAIN_NAME_FIRST_CALL_FILES),
+        self.assertEqual(calls, [{checker.NESTED_STAR_EXPRESSION_SOURCE}, {checker.GROUPING_PRECEDENCE_SOURCE}, {checker.STATEMENT_PRODUCTION_SOURCE}, {checker.PATTERN_PRODUCTION_SOURCE}, set(checker.NAMED_EXPRESSION_TARGET_FILES), set(checker.BARRY_FILES), {checker.INDENTATION_SOURCE}, set(checker.RESOURCE_FILES), set(checker.CLASS_FIELD_FILES), set(checker.PLAIN_NAME_FIRST_CALL_FILES),
                                  set(checker.FUNCTION_FIELD_FILES),
                                  set(checker.DICTIONARY_ITEM_FILES),
                                  set(checker.MATCH_CASE_FILES),
@@ -3057,7 +4394,8 @@ class RuffPolicyTests(unittest.TestCase):
             (VENDOR / "patches/byte-parser-experiment.patch").read_bytes().decode("utf-8"),
             restored_f2_sources(provenance),
             provenance["byte_parser_experiment"])
-        self.sources = {name: intermediate[name] if name in intermediate else (VENDOR / name).read_bytes()
+        historical = restored_schema_fifteen_sources(provenance)
+        self.sources = {name: intermediate[name] if name in intermediate else historical[name]
                         for name in checker.POLICY_FILES}
         self.originals = checker.reverse_policy_patch(
             (VENDOR / "patches/ast-only-policy.patch").read_text(), self.sources)

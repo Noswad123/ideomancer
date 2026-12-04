@@ -10,6 +10,79 @@ pub(super) enum Error {
     Unsupported,
     WorkingLimit,
     Cancelled,
+    Detailed(Failure),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(super) struct Failure {
+    pub(super) site: Site,
+    pub(super) cause: Cause,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(super) enum Cause {
+    // An existing helper bound, not an invocation quota or a recoverability policy.
+    Bound {
+        used: usize,
+        requested: usize,
+        limit: usize,
+    },
+    Allocation,
+    ArithmeticOverflow,
+    Invariant,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(super) enum Site {
+    ScopeStorage,
+    ScopeParent,
+    ScopeDepth,
+    ScopeName,
+    ChildStorage,
+    ChildCollision,
+    AliasScope,
+    AliasStorage,
+    AliasLocal,
+    AliasTarget,
+    AliasCharge,
+    PersistentCharge,
+    AliasCollision,
+    LookupScope,
+    LookupCollision,
+    MetadataState,
+    MetadataCount,
+    MetadataCharge,
+    MetadataStorage,
+    VisitState,
+    VisitCount,
+    VisitValue,
+    VisitCallee,
+    VisitPayload,
+    VisitCharge,
+    VisitStorage,
+    BeforeState,
+    BeforeGroups,
+    BeforeMetadata,
+    AfterState,
+}
+
+impl Site {
+    fn failure(self, cause: Cause) -> Error {
+        Error::Detailed(Failure { site: self, cause })
+    }
+}
+
+impl Error {
+    fn erase(self) -> Self {
+        match self {
+            Self::Detailed(Failure {
+                cause: Cause::Invariant,
+                ..
+            }) => Self::Unsupported,
+            Self::Detailed(_) => Self::WorkingLimit,
+            other => other,
+        }
+    }
 }
 
 // A zero charge is a replay checkpoint. Positive charges precede allocation;
@@ -54,8 +127,11 @@ fn same(a: &str, b: &str, work: &mut impl FnMut(usize) -> Result<()>) -> Result<
     Ok(true)
 }
 
-fn copy(text: &str, work: &mut impl FnMut(usize) -> Result<()>) -> Result<String> {
-    let mut value = String::with_capacity(text.len());
+fn copy(text: &str, site: Site, work: &mut impl FnMut(usize) -> Result<()>) -> Result<String> {
+    let mut value = String::new();
+    value
+        .try_reserve_exact(text.len())
+        .map_err(|_| site.failure(Cause::Allocation))?;
     for (i, ch) in text.chars().enumerate() {
         if i % 256 == 0 {
             work(0)?;
@@ -67,7 +143,17 @@ fn copy(text: &str, work: &mut impl FnMut(usize) -> Result<()>) -> Result<String
 
 impl Projection {
     pub(super) fn root(&mut self, work: &mut impl FnMut(usize) -> Result<()>) -> Result<()> {
+        self.root_detailed(work).map_err(Error::erase)
+    }
+
+    pub(super) fn root_detailed(
+        &mut self,
+        work: &mut impl FnMut(usize) -> Result<()>,
+    ) -> Result<()> {
         work(4 * std::mem::size_of::<AliasScope>())?;
+        self.scopes
+            .try_reserve(1)
+            .map_err(|_| Site::ScopeStorage.failure(Cause::Allocation))?;
         self.scopes.push(AliasScope::default());
         Ok(())
     }
@@ -79,29 +165,58 @@ impl Projection {
         max_depth: usize,
         work: &mut impl FnMut(usize) -> Result<()>,
     ) -> Result<ScopeId> {
+        self.enter_detailed(parent, name, max_depth, work)
+            .map_err(Error::erase)
+    }
+
+    pub(super) fn enter_detailed(
+        &mut self,
+        parent: ScopeId,
+        name: &str,
+        max_depth: usize,
+        work: &mut impl FnMut(usize) -> Result<()>,
+    ) -> Result<ScopeId> {
         work(0)?;
-        let scope = self.scopes.get(parent.0).ok_or(Error::Unsupported)?;
+        let scope = self
+            .scopes
+            .get(parent.0)
+            .ok_or_else(|| Site::ScopeParent.failure(Cause::Invariant))?;
         if scope.depth >= max_depth {
-            return Err(Error::WorkingLimit);
+            return Err(Site::ScopeDepth.failure(Cause::Bound {
+                used: scope.depth,
+                requested: 1,
+                limit: max_depth,
+            }));
         }
-        let depth = scope.depth + 1;
+        let depth = scope
+            .depth
+            .checked_add(1)
+            .ok_or_else(|| Site::ScopeDepth.failure(Cause::ArithmeticOverflow))?;
         let key = key(name, work)?;
         if let Some((stored, id)) = scope.children.get(&key) {
             return if same(stored, name, work)? {
                 Ok(*id)
             } else {
-                Err(Error::Unsupported)
+                Err(Site::ChildCollision.failure(Cause::Invariant))
             };
         }
         // Four logical slots cover initial/geometric vector and hash capacity,
         // including control bytes and transient old buffers during growth.
-        work(
-            4 * (std::mem::size_of::<AliasScope>()
+        let charge = (4
+            * (std::mem::size_of::<AliasScope>()
                 + std::mem::size_of::<([u8; 32], (String, ScopeId))>()
-                + 64)
-                + name.len(),
-        )?;
-        let name = copy(name, work)?;
+                + 64))
+            .checked_add(name.len())
+            .ok_or_else(|| Site::ScopeName.failure(Cause::ArithmeticOverflow))?;
+        work(charge)?;
+        let name = copy(name, Site::ScopeName, work)?;
+        self.scopes
+            .try_reserve(1)
+            .map_err(|_| Site::ScopeStorage.failure(Cause::Allocation))?;
+        self.scopes[parent.0]
+            .children
+            .try_reserve(1)
+            .map_err(|_| Site::ChildStorage.failure(Cause::Allocation))?;
         let id = ScopeId(self.scopes.len());
         self.scopes.push(AliasScope {
             parent: Some(parent),
@@ -121,16 +236,28 @@ impl Projection {
         name: &str,
         work: &mut impl FnMut(usize) -> Result<()>,
     ) -> Result<usize> {
+        self.import_detailed(scope, local, prefix, name, work)
+            .map_err(Error::erase)
+    }
+
+    pub(super) fn import_detailed(
+        &mut self,
+        scope: ScopeId,
+        local: &str,
+        prefix: &str,
+        name: &str,
+        work: &mut impl FnMut(usize) -> Result<()>,
+    ) -> Result<usize> {
         work(0)?;
         let key = key(local, work)?;
         let aliases = &mut self
             .scopes
             .get_mut(scope.0)
-            .ok_or(Error::Unsupported)?
+            .ok_or_else(|| Site::AliasScope.failure(Cause::Invariant))?
             .aliases;
         let old = if let Some((stored, target)) = aliases.get(&key) {
             if !same(stored, local, work)? {
-                return Err(Error::Unsupported);
+                return Err(Site::AliasCollision.failure(Cause::Invariant));
             }
             Some(target.len())
         } else {
@@ -140,14 +267,23 @@ impl Projection {
             .len()
             .checked_add(usize::from(!prefix.is_empty()))
             .and_then(|n| n.checked_add(name.len()))
-            .ok_or(Error::WorkingLimit)?;
+            .ok_or_else(|| Site::AliasTarget.failure(Cause::ArithmeticOverflow))?;
         let entry = if old.is_none() {
-            local.len() + 4 * (std::mem::size_of::<([u8; 32], (String, String))>() + 64)
+            local
+                .len()
+                .checked_add(4 * (std::mem::size_of::<([u8; 32], (String, String))>() + 64))
+                .ok_or_else(|| Site::AliasLocal.failure(Cause::ArithmeticOverflow))?
         } else {
             0
         };
-        work(size.checked_add(entry).ok_or(Error::WorkingLimit)?)?;
-        let mut target = String::with_capacity(size);
+        work(
+            size.checked_add(entry)
+                .ok_or_else(|| Site::AliasCharge.failure(Cause::ArithmeticOverflow))?,
+        )?;
+        let mut target = String::new();
+        target
+            .try_reserve_exact(size)
+            .map_err(|_| Site::AliasTarget.failure(Cause::Allocation))?;
         for part in [prefix, if prefix.is_empty() { "" } else { "." }, name] {
             for (i, ch) in part.chars().enumerate() {
                 if i % 256 == 0 {
@@ -160,13 +296,27 @@ impl Projection {
             aliases.get_mut(&key).unwrap().1 = target;
             Ok(old)
         } else {
-            aliases.insert(key, (copy(local, work)?, target));
+            let local = copy(local, Site::AliasLocal, work)?;
+            aliases
+                .try_reserve(1)
+                .map_err(|_| Site::AliasStorage.failure(Cause::Allocation))?;
+            aliases.insert(key, (local, target));
             Ok(0)
         }
     }
 
     // Resolve exactly once at the nearest lexical prefix. Targets stay unclipped.
     pub(super) fn lookup(
+        &self,
+        scope: ScopeId,
+        head: &str,
+        work: &mut impl FnMut(usize) -> Result<()>,
+    ) -> Result<Option<AliasId>> {
+        self.lookup_detailed(scope, head, work)
+            .map_err(Error::erase)
+    }
+
+    pub(super) fn lookup_detailed(
         &self,
         mut scope: ScopeId,
         head: &str,
@@ -175,10 +325,13 @@ impl Projection {
         let key = key(head, work)?;
         loop {
             work(0)?;
-            let current = self.scopes.get(scope.0).ok_or(Error::Unsupported)?;
+            let current = self
+                .scopes
+                .get(scope.0)
+                .ok_or_else(|| Site::LookupScope.failure(Cause::Invariant))?;
             if let Some((stored, _)) = current.aliases.get(&key) {
                 if !same(stored, head, work)? {
-                    return Err(Error::Unsupported);
+                    return Err(Site::LookupCollision.failure(Cause::Invariant));
                 }
                 return Ok(Some(AliasId(scope, key)));
             }
@@ -292,19 +445,37 @@ impl HeaderSchedule {
         limit: usize,
         work: &mut impl FnMut(usize) -> Result<()>,
     ) -> Result<usize> {
+        self.stage_detailed(metadata, text, limit, work)
+            .map_err(Error::erase)
+    }
+
+    pub(super) fn stage_detailed(
+        &mut self,
+        metadata: HeaderMetadata,
+        text: usize,
+        limit: usize,
+        work: &mut impl FnMut(usize) -> Result<()>,
+    ) -> Result<usize> {
         work(0)?;
         if self.state != 0 {
-            return Err(Error::Unsupported);
+            return Err(Site::MetadataState.failure(Cause::Invariant));
         }
         if self.metadata.len() >= limit {
-            return Err(Error::WorkingLimit);
+            return Err(Site::MetadataCount.failure(Cause::Bound {
+                used: self.metadata.len(),
+                requested: 1,
+                limit,
+            }));
         }
         // Lowering has already charged the incoming owned text. Retain that
         // charge (or a conservative replacement) plus container growth/transients.
         let charge = (4 * std::mem::size_of::<Option<HeaderMetadata>>())
             .checked_add(text)
-            .ok_or(Error::WorkingLimit)?;
+            .ok_or_else(|| Site::MetadataCharge.failure(Cause::ArithmeticOverflow))?;
         work(charge)?;
+        self.metadata
+            .try_reserve(1)
+            .map_err(|_| Site::MetadataStorage.failure(Cause::Allocation))?;
         self.metadata.push(Some(metadata));
         Ok(charge)
     }
@@ -316,23 +487,59 @@ impl HeaderSchedule {
         limit: usize,
         work: &mut impl FnMut(usize) -> Result<()>,
     ) -> Result<()> {
+        self.capture_visit_detailed(group, call, limit, work)
+            .map_err(Error::erase)
+    }
+
+    pub(super) fn capture_visit_detailed(
+        &mut self,
+        group: HeaderGroup,
+        call: CallObservation,
+        limit: usize,
+        work: &mut impl FnMut(usize) -> Result<()>,
+    ) -> Result<()> {
         work(0)?;
         if self.state != 0 {
-            return Err(Error::Unsupported);
+            return Err(Site::VisitState.failure(Cause::Invariant));
         }
         let count = self
             .visits
             .iter()
             .try_fold(0usize, |n, group| n.checked_add(group.len()))
-            .ok_or(Error::WorkingLimit)?;
-        if count >= limit || call.value.len() > 512 || call.callee.len() > 512 {
-            return Err(Error::WorkingLimit);
+            .ok_or_else(|| Site::VisitCount.failure(Cause::ArithmeticOverflow))?;
+        if count >= limit {
+            return Err(Site::VisitCount.failure(Cause::Bound {
+                used: count,
+                requested: 1,
+                limit,
+            }));
+        }
+        if call.value.len() > 512 {
+            return Err(Site::VisitValue.failure(Cause::Bound {
+                used: 0,
+                requested: call.value.len(),
+                limit: 512,
+            }));
+        }
+        if call.callee.len() > 512 {
+            return Err(Site::VisitCallee.failure(Cause::Bound {
+                used: 0,
+                requested: call.callee.len(),
+                limit: 512,
+            }));
         }
         let preceding = if let Some(fact) = &call.preceding {
             if fact.value.capacity() > 32 * 1024 {
-                return Err(Error::WorkingLimit);
+                return Err(Site::VisitPayload.failure(Cause::Bound {
+                    used: 0,
+                    requested: fact.value.capacity(),
+                    limit: 32 * 1024,
+                }));
             }
-            fact.value.capacity() + std::mem::size_of::<CallFact>()
+            fact.value
+                .capacity()
+                .checked_add(std::mem::size_of::<CallFact>())
+                .ok_or_else(|| Site::VisitPayload.failure(Cause::ArithmeticOverflow))?
         } else {
             0
         };
@@ -343,8 +550,11 @@ impl HeaderSchedule {
         let charge = (4 * std::mem::size_of::<CallObservation>())
             .checked_add(1024)
             .and_then(|n| n.checked_add(preceding))
-            .ok_or(Error::WorkingLimit)?;
+            .ok_or_else(|| Site::VisitCharge.failure(Cause::ArithmeticOverflow))?;
         work(charge)?;
+        self.visits[group.index()]
+            .try_reserve(1)
+            .map_err(|_| Site::VisitStorage.failure(Cause::Allocation))?;
         self.visits[group.index()].push(call);
         Ok(())
     }
@@ -355,10 +565,20 @@ impl HeaderSchedule {
         check: &mut impl FnMut() -> Result<()>,
         emit: &mut impl FnMut(HeaderEvent) -> Result<()>,
     ) -> Result<()> {
+        self.before_detailed(kind, check, emit)
+            .map_err(Error::erase)
+    }
+
+    pub(super) fn before_detailed(
+        &mut self,
+        kind: DefinitionKind,
+        check: &mut impl FnMut() -> Result<()>,
+        emit: &mut impl FnMut(HeaderEvent) -> Result<()>,
+    ) -> Result<()> {
         use HeaderGroup::*;
         check()?;
         if self.state != 0 {
-            return Err(Error::Unsupported);
+            return Err(Site::BeforeState.failure(Cause::Invariant));
         }
         // Poison before consuming: a failed drain cannot be resumed as a prefix.
         self.state = 3;
@@ -375,7 +595,7 @@ impl HeaderSchedule {
             }
         };
         if invalid {
-            return Err(Error::Unsupported);
+            return Err(Site::BeforeGroups.failure(Cause::Invariant));
         }
         for order in 0..=4 {
             for item in &mut self.metadata {
@@ -388,7 +608,7 @@ impl HeaderSchedule {
                     }
                     Some(HeaderMetadata::Base(_)) if kind == DefinitionKind::Class => 3,
                     Some(HeaderMetadata::Return(_)) if kind == DefinitionKind::Function => 4,
-                    Some(_) => return Err(Error::Unsupported),
+                    Some(_) => return Err(Site::BeforeMetadata.failure(Cause::Invariant)),
                     None => continue,
                 };
                 if rank == order {
@@ -426,10 +646,19 @@ impl HeaderSchedule {
         check: &mut impl FnMut() -> Result<()>,
         emit: &mut impl FnMut(HeaderEvent) -> Result<()>,
     ) -> Result<()> {
+        self.after_detailed(kind, check, emit).map_err(Error::erase)
+    }
+
+    pub(super) fn after_detailed(
+        &mut self,
+        kind: DefinitionKind,
+        check: &mut impl FnMut() -> Result<()>,
+        emit: &mut impl FnMut(HeaderEvent) -> Result<()>,
+    ) -> Result<()> {
         use HeaderGroup::*;
         check()?;
         if self.state != 1 || self.kind != Some(kind) {
-            return Err(Error::Unsupported);
+            return Err(Site::AfterState.failure(Cause::Invariant));
         }
         self.state = 3;
         let groups: &[HeaderGroup] = match kind {
@@ -495,6 +724,519 @@ mod tests {
 
     fn unlimited(_: usize) -> Result<()> {
         Ok(())
+    }
+
+    fn metadata() -> HeaderMetadata {
+        HeaderMetadata::Return(Shape {
+            line: 1,
+            end: 1,
+            value: "R".into(),
+        })
+    }
+
+    #[test]
+    fn detailed_bounds_retain_actual_sites_and_operands() {
+        let mut p = Projection::default();
+        p.root_detailed(&mut unlimited).unwrap();
+        let child = p
+            .enter_detailed(ScopeId(0), "child", 2, &mut unlimited)
+            .unwrap();
+        assert_eq!(
+            p.enter_detailed(child, "nested", 1, &mut unlimited),
+            Err(Site::ScopeDepth.failure(Cause::Bound {
+                used: 1,
+                requested: 1,
+                limit: 1
+            }))
+        );
+        let mut s = HeaderSchedule::default();
+        s.stage_detailed(metadata(), 1, 1, &mut unlimited).unwrap();
+        assert_eq!(
+            s.stage_detailed(metadata(), 1, 1, &mut unlimited),
+            Err(Site::MetadataCount.failure(Cause::Bound {
+                used: 1,
+                requested: 1,
+                limit: 1
+            }))
+        );
+        use HeaderGroup::{Decorators, PositionalDefaults};
+        s.capture_visit_detailed(Decorators, observation(Decorators), 2, &mut unlimited)
+            .unwrap();
+        s.capture_visit_detailed(
+            PositionalDefaults,
+            observation(PositionalDefaults),
+            2,
+            &mut unlimited,
+        )
+        .unwrap();
+        assert_eq!(
+            s.capture_visit_detailed(Decorators, observation(Decorators), 2, &mut unlimited),
+            Err(Site::VisitCount.failure(Cause::Bound {
+                used: 2,
+                requested: 1,
+                limit: 2
+            }))
+        );
+        for site in [Site::VisitValue, Site::VisitCallee, Site::VisitPayload] {
+            let mut call = observation(Decorators);
+            let (requested, limit) = match site {
+                Site::VisitValue => {
+                    call.value = "x".repeat(513);
+                    (513, 512)
+                }
+                Site::VisitCallee => {
+                    call.callee = "x".repeat(513);
+                    (513, 512)
+                }
+                Site::VisitPayload => {
+                    // The existing bound is capacity, including empty payloads.
+                    let value = String::with_capacity(32 * 1024 + 1);
+                    let capacity = value.capacity();
+                    call.preceding = Some(CallFact {
+                        kind: "metadata",
+                        value,
+                    });
+                    (capacity, 32 * 1024)
+                }
+                _ => unreachable!(),
+            };
+            let mut trace = Vec::new();
+            assert_eq!(
+                s.capture_visit_detailed(Decorators, call, 3, &mut |n| {
+                    trace.push(n);
+                    Ok(())
+                }),
+                Err(site.failure(Cause::Bound {
+                    used: 0,
+                    requested,
+                    limit
+                }))
+            );
+            assert_eq!(trace, [0]);
+        }
+        assert_eq!(s.metadata.len(), 1);
+        assert_eq!(s.visits.iter().map(Vec::len).sum::<usize>(), 2);
+        let mut call = observation(Decorators);
+        call.value = "\u{e9}".repeat(256);
+        call.callee = "x".repeat(512);
+        call.preceding = Some(CallFact {
+            kind: "metadata",
+            value: String::with_capacity(32 * 1024),
+        });
+        s.capture_visit_detailed(Decorators, call, 3, &mut unlimited)
+            .unwrap();
+    }
+
+    #[test]
+    fn detailed_stage_overflow_is_not_a_callback_budget_failure() {
+        let mut s = HeaderSchedule::default();
+        let mut trace = Vec::new();
+        assert_eq!(
+            s.stage_detailed(metadata(), usize::MAX, 1, &mut |n| {
+                trace.push(n);
+                Ok(())
+            }),
+            Err(Site::MetadataCharge.failure(Cause::ArithmeticOverflow))
+        );
+        assert_eq!(trace, [0]);
+        assert!(s.metadata.is_empty());
+        assert_eq!(s.state, 0);
+        assert_eq!(
+            s.stage(metadata(), usize::MAX, 1, &mut unlimited),
+            Err(Error::WorkingLimit)
+        );
+    }
+
+    #[test]
+    fn detailed_scope_and_collision_invariants_are_distinct() {
+        let mut p = Projection::default();
+        assert_eq!(
+            p.enter_detailed(ScopeId(0), "x", 1, &mut unlimited),
+            Err(Site::ScopeParent.failure(Cause::Invariant))
+        );
+        assert_eq!(
+            p.import_detailed(ScopeId(0), "x", "", "y", &mut unlimited),
+            Err(Site::AliasScope.failure(Cause::Invariant))
+        );
+        assert!(matches!(
+            p.lookup_detailed(ScopeId(0), "x", &mut unlimited),
+            Err(Error::Detailed(Failure {
+                site: Site::LookupScope,
+                cause: Cause::Invariant
+            }))
+        ));
+        p.root_detailed(&mut unlimited).unwrap();
+        let hash = key("x", &mut unlimited).unwrap();
+        p.scopes[0]
+            .children
+            .insert(hash, ("collision".into(), ScopeId(0)));
+        p.scopes[0]
+            .aliases
+            .insert(hash, ("collision".into(), "target".into()));
+        assert_eq!(
+            p.enter_detailed(ScopeId(0), "x", 1, &mut unlimited),
+            Err(Site::ChildCollision.failure(Cause::Invariant))
+        );
+        assert_eq!(
+            p.import_detailed(ScopeId(0), "x", "", "y", &mut unlimited),
+            Err(Site::AliasCollision.failure(Cause::Invariant))
+        );
+        assert!(matches!(
+            p.lookup_detailed(ScopeId(0), "x", &mut unlimited),
+            Err(Error::Detailed(Failure {
+                site: Site::LookupCollision,
+                cause: Cause::Invariant
+            }))
+        ));
+        assert_eq!(p.scopes.len(), 1);
+        assert_eq!(p.scopes[0].aliases[&hash].1, "target");
+    }
+
+    #[test]
+    fn detailed_schedule_invariants_preserve_poisoning() {
+        use DefinitionKind::{Class, Function};
+        use HeaderGroup::Bases;
+        let mut s = HeaderSchedule::default();
+        assert_eq!(
+            s.after_detailed(Function, &mut || Ok(()), &mut |_| Ok(())),
+            Err(Site::AfterState.failure(Cause::Invariant))
+        );
+        s.capture_visit_detailed(Bases, observation(Bases), 1, &mut unlimited)
+            .unwrap();
+        assert_eq!(
+            s.before_detailed(Function, &mut || Ok(()), &mut |_| panic!(
+                "invalid groups emitted"
+            )),
+            Err(Site::BeforeGroups.failure(Cause::Invariant))
+        );
+        assert_eq!(s.state, 3);
+        assert_eq!(
+            s.before_detailed(Function, &mut || Ok(()), &mut |_| Ok(())),
+            Err(Site::BeforeState.failure(Cause::Invariant))
+        );
+        assert_eq!(
+            s.stage_detailed(metadata(), 1, 1, &mut unlimited),
+            Err(Site::MetadataState.failure(Cause::Invariant))
+        );
+        assert_eq!(
+            s.capture_visit_detailed(Bases, observation(Bases), 1, &mut unlimited),
+            Err(Site::VisitState.failure(Cause::Invariant))
+        );
+        for kind in [Class, Function] {
+            let mut s = HeaderSchedule::default();
+            let invalid = if kind == Class {
+                metadata()
+            } else {
+                HeaderMetadata::Parameter {
+                    order: 3,
+                    name: "x".into(),
+                    line: 1,
+                    end: 1,
+                    annotation: None,
+                    default: None,
+                }
+            };
+            s.stage_detailed(invalid, 1, 1, &mut unlimited).unwrap();
+            assert_eq!(
+                s.before_detailed(kind, &mut || Ok(()), &mut |_| panic!(
+                    "invalid metadata emitted"
+                )),
+                Err(Site::BeforeMetadata.failure(Cause::Invariant))
+            );
+            assert_eq!(s.state, 3);
+        }
+        let mut s = HeaderSchedule::default();
+        s.before_detailed(Function, &mut || Ok(()), &mut |_| Ok(()))
+            .unwrap();
+        assert_eq!(
+            s.after_detailed(Class, &mut || Ok(()), &mut |_| Ok(())),
+            Err(Site::AfterState.failure(Cause::Invariant))
+        );
+        assert_eq!(s.state, 1);
+        s.after_detailed(Function, &mut || Ok(()), &mut |_| Ok(()))
+            .unwrap();
+        assert_eq!(
+            s.after_detailed(Function, &mut || Ok(()), &mut |_| Ok(())),
+            Err(Site::AfterState.failure(Cause::Invariant))
+        );
+    }
+
+    // Run identical operations through either surface, including copy checkpoints,
+    // reuse, replacement, lexical lookup, and a missing alias.
+    fn projection_sequence(
+        detailed: bool,
+        work: &mut impl FnMut(usize) -> Result<()>,
+    ) -> Result<Vec<String>> {
+        let mut p = Projection::default();
+        if detailed {
+            p.root_detailed(work)
+        } else {
+            p.root(work)
+        }?;
+        let long = "\u{e9}".repeat(300);
+        let mut targets = Vec::new();
+        let mut scope = ScopeId(0);
+        for (local, prefix, name) in [
+            ("probe", "outer", "eval"),
+            ("probe", "", long.as_str()),
+            ("probe", "safe", "exec"),
+            ("other", "inner", "read"),
+        ] {
+            let replaced = if detailed {
+                p.import_detailed(scope, local, prefix, name, work)
+            } else {
+                p.import(scope, local, prefix, name, work)
+            }?;
+            targets.push(replaced.to_string());
+            let entered = if detailed {
+                p.enter_detailed(ScopeId(0), "owner", 4, work)
+            } else {
+                p.enter(ScopeId(0), "owner", 4, work)
+            }?;
+            scope = entered;
+            for head in [local, "probe", "missing"] {
+                let id = if detailed {
+                    p.lookup_detailed(scope, head, work)
+                } else {
+                    p.lookup(scope, head, work)
+                }?;
+                targets.push(id.map_or("missing", |id| p.target(id)).to_owned());
+            }
+        }
+        Ok(targets)
+    }
+
+    #[test]
+    fn detailed_projection_matches_legacy_success_and_every_callback_failure() {
+        let mut legacy = Vec::new();
+        let expected = projection_sequence(false, &mut |n| {
+            legacy.push(n);
+            Ok(())
+        })
+        .unwrap();
+        let mut detailed = Vec::new();
+        assert_eq!(
+            projection_sequence(true, &mut |n| {
+                detailed.push(n);
+                Ok(())
+            })
+            .unwrap(),
+            expected
+        );
+        assert_eq!(legacy, detailed);
+        for error in [
+            Error::Cancelled,
+            Error::WorkingLimit,
+            Error::Unsupported,
+            Site::AfterState.failure(Cause::Invariant),
+        ] {
+            for stop in 0..detailed.len() {
+                let mut trace = Vec::new();
+                assert_eq!(
+                    projection_sequence(true, &mut |n| {
+                        trace.push(n);
+                        if trace.len() == stop + 1 {
+                            Err(error)
+                        } else {
+                            Ok(())
+                        }
+                    }),
+                    Err(error)
+                );
+                assert_eq!(trace, detailed[..=stop]);
+            }
+        }
+    }
+
+    fn schedule_sequence(
+        detailed: bool,
+        kind: DefinitionKind,
+        work: &mut impl FnMut(usize) -> Result<()>,
+        check: &mut impl FnMut() -> Result<()>,
+        emit: &mut impl FnMut(HeaderEvent) -> Result<()>,
+    ) -> Result<()> {
+        use HeaderGroup::*;
+        let mut s = HeaderSchedule::default();
+        let metadata = if kind == DefinitionKind::Function {
+            metadata()
+        } else {
+            HeaderMetadata::Base(Shape {
+                line: 1,
+                end: 1,
+                value: "Base".into(),
+            })
+        };
+        if detailed {
+            s.stage_detailed(metadata, 4, 1, work)
+        } else {
+            s.stage(metadata, 4, 1, work)
+        }?;
+        let groups: &[HeaderGroup] = if kind == DefinitionKind::Function {
+            &[
+                PositionalOnlyAnnotations,
+                PositionalAnnotations,
+                VarargAnnotation,
+                KeywordOnlyAnnotations,
+                KeywordDefaults,
+                KwargAnnotation,
+                PositionalDefaults,
+                Decorators,
+                ReturnAnnotation,
+                TypeParameters,
+            ]
+        } else {
+            &[Bases, Keywords, Decorators, TypeParameters]
+        };
+        for &group in groups.iter().rev() {
+            let mut call = observation(group);
+            call.preceding = Some(CallFact {
+                kind: "metadata",
+                value: "payload".into(),
+            });
+            if detailed {
+                s.capture_visit_detailed(group, call, 12, work)
+            } else {
+                s.capture_visit(group, call, 12, work)
+            }?;
+        }
+        if detailed {
+            s.before_detailed(kind, check, emit)
+        } else {
+            s.before(kind, check, emit)
+        }?;
+        if detailed {
+            s.after_detailed(kind, check, emit)
+        } else {
+            s.after(kind, check, emit)
+        }
+    }
+
+    #[test]
+    fn detailed_schedule_matches_legacy_output_and_poll_debit_order() {
+        use std::cell::RefCell;
+        for kind in [DefinitionKind::Function, DefinitionKind::Class] {
+            let mut runs = Vec::new();
+            for detailed in [false, true] {
+                let trace = RefCell::new(Vec::new());
+                let mut output = Vec::new();
+                schedule_sequence(
+                    detailed,
+                    kind,
+                    &mut |n| {
+                        trace.borrow_mut().push(("work", n));
+                        Ok(())
+                    },
+                    &mut || {
+                        trace.borrow_mut().push(("check", 0));
+                        Ok(())
+                    },
+                    &mut |event| {
+                        trace.borrow_mut().push(("emit", 0));
+                        output.push(match event {
+                            HeaderEvent::Metadata(
+                                HeaderMetadata::Return(shape) | HeaderMetadata::Base(shape),
+                            ) => shape.value,
+                            HeaderEvent::Visit(call) => format!(
+                                "{}:{}:{}:{}:{}",
+                                call.line,
+                                call.end,
+                                call.value,
+                                call.callee,
+                                call.preceding.unwrap().value
+                            ),
+                            _ => panic!("unexpected metadata"),
+                        });
+                        Ok(())
+                    },
+                )
+                .unwrap();
+                runs.push((trace.into_inner(), output));
+            }
+            assert_eq!(runs[0], runs[1]);
+            let expected = &runs[1].0;
+            for error in [
+                Error::Cancelled,
+                Error::WorkingLimit,
+                Error::Unsupported,
+                Site::ScopeParent.failure(Cause::Invariant),
+            ] {
+                for stop in 0..expected.len() {
+                    let trace = RefCell::new(Vec::new());
+                    let record = |kind, n| {
+                        let mut trace = trace.borrow_mut();
+                        trace.push((kind, n));
+                        if trace.len() == stop + 1 {
+                            Err(error)
+                        } else {
+                            Ok(())
+                        }
+                    };
+                    assert_eq!(
+                        schedule_sequence(
+                            true,
+                            kind,
+                            &mut |n| record("work", n),
+                            &mut || record("check", 0),
+                            &mut |_| record("emit", 0)
+                        ),
+                        Err(error)
+                    );
+                    assert_eq!(*trace.borrow(), expected[..=stop]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn detailed_failure_carrier_is_bounded_copy_serializable_and_keeps_auto_traits() {
+        fn traits<
+            T: Copy + Send + Sync + Unpin + std::panic::UnwindSafe + std::panic::RefUnwindSafe,
+        >() {
+        }
+        traits::<Failure>();
+        traits::<Error>();
+        assert!(std::mem::size_of::<Failure>() <= 5 * std::mem::size_of::<usize>());
+        let failure = Failure {
+            site: Site::VisitCount,
+            cause: Cause::Bound {
+                used: 2,
+                requested: 1,
+                limit: 2,
+            },
+        };
+        assert_eq!(
+            serde_json::to_value(failure).unwrap(),
+            serde_json::json!({"site": "VisitCount", "cause": {"Bound": {"used": 2, "requested": 1, "limit": 2}}})
+        );
+        for cause in [
+            Cause::Bound {
+                used: 2,
+                requested: 1,
+                limit: 2,
+            },
+            Cause::ArithmeticOverflow,
+            Cause::Invariant,
+            Cause::Allocation,
+        ] {
+            // Allocation mapping is synthetic only: no allocator/OOM injection.
+            let error = Site::MetadataStorage.failure(cause);
+            assert_eq!(
+                error.erase(),
+                if cause == Cause::Invariant {
+                    Error::Unsupported
+                } else {
+                    Error::WorkingLimit
+                }
+            );
+            serde_json::to_value(Failure {
+                site: Site::MetadataStorage,
+                cause,
+            })
+            .unwrap();
+        }
+        for error in [Error::WorkingLimit, Error::Cancelled, Error::Unsupported] {
+            assert_eq!(error.erase(), error);
+        }
     }
 
     fn target<'a>(p: &'a Projection, scope: ScopeId, head: &str) -> Option<&'a str> {

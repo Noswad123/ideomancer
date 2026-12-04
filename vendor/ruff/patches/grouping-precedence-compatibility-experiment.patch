@@ -1,0 +1,8 @@
+--- a/crates/ruff_python_parser/src/parser/expression.rs
++++ b/crates/ruff_python_parser/src/parser/expression.rs
+@@ -320,0 +321,5 @@
++            if self.options.ast_only {
++                // Grouping of the left operand does not enclose this new expression.
++                // A whole-expression group is restored only by parse_parenthesized_expression.
++                left.is_parenthesized = false;
++            }

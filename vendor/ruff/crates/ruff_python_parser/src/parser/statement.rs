@@ -605,6 +605,7 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/simple_stmts.html#grammar-token-python-grammar-import_stmt>
     fn parse_from_import_statement(&mut self) -> PResult<ast::StmtImportFrom> {
         let _guard = self.enter_parse()?;
+        let errors_before = self.errors.len();
         let start = self.node_start();
         self.bump(TokenKind::From)?;
 
@@ -646,7 +647,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         // test_ok from_import_no_space
         // from.import x
         // from...import x
-        self.expect(TokenKind::Import)?;
+        let has_import = self.expect(TokenKind::Import)?;
 
         let names_start = self.node_start();
         let mut names = vec![];
@@ -693,13 +694,31 @@ impl<'src, 'check> Parser<'src, 'check> {
             )?;
         }
 
-        if parenthesized.is_yes() {
+        let complete = if parenthesized.is_yes() {
             // test_err from_import_missing_rpar
             // from x import (a, b
             // 1 + 1
             // from x import (a, b,
             // 2 + 2
-            self.expect(TokenKind::Rpar)?;
+            self.expect(TokenKind::Rpar)?
+        } else {
+            true
+        };
+
+        if self.options.ast_only
+            && self.errors.len() == errors_before
+            && has_import
+            && complete
+            && leading_dots == 0
+            && module.as_ref().is_some_and(|module| module.id == "__future__")
+        {
+            for alias in &names {
+                self.charge_work(1)?;
+                if alias.name.id == "barry_as_FLUFL" {
+                    self.barry_as_flufl = true;
+                    break;
+                }
+            }
         }
 
         Ok(ast::StmtImportFrom {
@@ -1581,6 +1600,10 @@ impl<'src, 'check> Parser<'src, 'check> {
         //     pass
         // b = 1
 
+        // Only the handler-bearing try productions have an else block.
+        if self.options.ast_only && !has_except && self.at(TokenKind::Else) {
+            self.add_error(ParseErrorType::UnexpectedExpressionToken, self.current_token_range())?;
+        }
         let orelse = if self.eat(TokenKind::Else)? {
             self.expect(TokenKind::Colon)?;
             self.parse_body(Clause::Else)?
@@ -3937,7 +3960,14 @@ impl<'src, 'check> Parser<'src, 'check> {
     pub(super) fn validate_assignment_target(&mut self, expr: &Expr) -> PResult<()> {
         let _guard = self.enter_parse()?;
         match expr {
-            Expr::Starred(ast::ExprStarred { value, .. }) => self.validate_assignment_target(value)?,
+            Expr::Starred(ast::ExprStarred { value, .. }) => {
+                // star_target forbids a directly nested star. Tuple/list-mediated
+                // destructuring remains valid, including compiler-only-invalid cases.
+                if self.options.ast_only && value.is_starred_expr() {
+                    self.add_error(ParseErrorType::InvalidAssignmentTarget, expr.range())?;
+                }
+                self.validate_assignment_target(value)?;
+            }
             Expr::List(ast::ExprList { elts, .. }) | Expr::Tuple(ast::ExprTuple { elts, .. }) => {
                 for expr in elts {
                     self.validate_assignment_target(expr)?;

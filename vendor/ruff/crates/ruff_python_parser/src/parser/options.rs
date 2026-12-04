@@ -26,14 +26,16 @@ pub struct ParseOptions {
     pub(crate) mode: Mode,
     /// Target version for detecting version-related syntax errors.
     pub(crate) target_version: PythonVersion,
-    /// Omit only duplicate keyword argument validation; retain all syntax diagnostics.
+    /// Enable narrow AST compatibility for duplicate keywords, patterns, Barry operators
+    /// and syntactically bare named-expression targets.
     pub(crate) ast_only: bool,
 }
 
 impl ParseOptions {
-    /// Omit duplicate call and class-header keyword validation when enabled.
+    /// Enable narrow AST compatibility for duplicate keywords, patterns, Barry operators
+    /// and syntactically bare named-expression targets.
     ///
-    /// Defaults to false. This is not a general AST-versus-compiler semantic mode.
+    /// Defaults to false. This is not comprehensive compiler-semantic compatibility.
     /// Both ordinary and unsupported-version errors must still be checked before AST use.
     #[must_use]
     pub fn with_ast_only(mut self, ast_only: bool) -> Self {

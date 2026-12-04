@@ -4,9 +4,9 @@ This Git-distributed subset is derived from Ruff tag `0.12.0`, commit
 `87f0feb21a1af67195bebf94d811770393f9f447`. It is not a registry publication,
 submodule, nested Git repository or independent Cargo workspace.
 
-The schema-14 closure contains 65 selected upstream Rust source files from five unpublished
+The schema-21 closure contains 65 selected upstream Rust source files from five unpublished
 crates, plus two original Ideomancer-authored sources, for 67 selected Rust sources
-in a 100-file vendor snapshot (99 inventory records plus `provenance.json`).
+in a 107-file vendor snapshot (106 inventory records plus `provenance.json`).
 Fixtures, snapshots, examples, benches, test resources and the standalone
 `ruff_python_parser/src/parser/tests.rs` are omitted. Mixed production/test files
 remain intact. Adapted manifests disable library tests, doctests, benchmarks and
@@ -15,6 +15,120 @@ The checked-in AST `src/generated.rs` is a required source input; regeneration i
 not part of a build. No local crate needs a build script or external generated input.
 
 ## Maintenance And Integrity
+
+### Nested-Star Expression Compatibility Layer
+
+Schema 21 adds `patches/nested-star-expression-compatibility-experiment.patch`,
+one zero-context hunk adding exactly four lines (including a blank) after the
+`parsed_expr` match in `parse_starred_expression`. AST-only parsing rejects a
+directly starred operand before constructing `ExprStarred`; default-false behavior
+and all other schema-20 runtime bytes remain unchanged. Independent anchors pin
+the 127,069-byte schema-20 expression predecessor, output and patch. Reverse 21
+FIRST, then grouping 20, 19 and all older layers using restored expression bytes.
+All twenty older patches/maps, 65 pristine pins and historical inputs stay frozen;
+tests reconstruct the exact 46,503-byte schema-20 sidecar. Only the inventory cap
+rises from 105 to 106. Integrity checks are not runtime compatibility verification.
+
+### Grouping-Precedence Compatibility Layer
+
+Schema 20 adds `patches/grouping-precedence-compatibility-experiment.patch`, a
+one-path zero-context delta containing only five added lines in `expression.rs`.
+The `grouping_precedence_compatibility_experiment` mapping and independent checker
+anchors pin the exact schema-19 expression predecessor, output, patch and sidecar,
+not Git HEAD. Reverse 20 FIRST, then 19/18/17/16 and all older layers, supplying
+restored expression bytes to named-target, Barry and policy checks. All nineteen
+older patches/maps, 65 pristine records and historical WORKTREE inputs stay frozen.
+Only the inventory cap rises from 104 to 105; source counts and other bounds stay.
+
+AST-only Pratt reductions clear left-operand grouping; only whole-expression
+parentheses restore grouping. Default-false behavior is unchanged. Integrity is
+not runtime verification or comprehensive Python compiler-semantic compatibility.
+
+### Statement-Production Compatibility Layer
+
+Schema 19 adds `patches/statement-production-compatibility-experiment.patch`, an
+exact one-source zero-context delta for parser `statement.rs`. The
+`statement_production_compatibility_experiment` mapping records `original_bytes`,
+`original_sha256` and `patched_sha256`; independent checker anchors pin the exact
+schema-18 inventory predecessor, output, patch and sidecar, not HEAD. Reverse 19
+FIRST, then 18/17/16 and the older layers, feeding restored statement bytes into
+Barry, class-field, F2 and policy reversal. All eighteen older patches/maps, 65
+pristine records and historical WORKTREE inputs, especially dirty 15-18, stay frozen.
+Only the inventory cap rises from 103 to 104; source counts and other bounds stay.
+
+AST-only parsing diagnoses `else` on a try without handlers and directly nested
+starred assignment targets, retaining bounded target recursion. Default-false
+behavior, quotas and APIs are unchanged. Integrity is not runtime verification
+or comprehensive Python compiler-semantic compatibility.
+
+### Pattern-Production Compatibility Layer
+
+Schema 18 adds `patches/pattern-production-compatibility-experiment.patch`, an exact
+one-source zero-context delta for parser `pattern.rs`. The
+`pattern_production_compatibility_experiment` group records `original_bytes`,
+`original_sha256` and `patched_sha256`; independent checker anchors pin the frozen
+schema-17 predecessor, reviewed output, patch and sidecar. Reverse 18 FIRST, then
+17/16 and all older layers, using restored pattern bytes for F2 and policy checks.
+All seventeen older patches/maps, 65 pristine records and historical WORKTREE
+inputs, including dirty 15/16/17, stay frozen, not rebased to HEAD. Only the inventory
+cap rises from 102 to 103; source counts and other bounds are unchanged.
+
+AST-only parsing separates role-specific names/captures, mapping keys, class
+keywords, numeric productions and grouped-star handling. The default-false old
+path is preserved. Integrity is not runtime verification or comprehensive Python
+compiler-semantic compatibility.
+
+### Named-Expression Target Compatibility Layer
+
+Schema 17 adds `patches/named-expression-target-compatibility-experiment.patch`,
+an exact two-source zero-context delta for parser `expression.rs` and `options.rs`.
+The `named_expression_target_compatibility_experiment` group records `original_bytes`,
+`original_sha256` and `patched_sha256`; independent checker anchors pin both schema-16
+inventory predecessors, reviewed outputs, patch and sidecar. Reverse 17 FIRST, then
+Barry 16 and all older layers using restored bytes. All sixteen older patches/maps,
+65 pristine records and historical WORKTREE receipts, including dirty indentation 15
+and Barry 16, remain frozen, not inferred from HEAD. The inventory cap alone rises
+from 101 to 102; source counts and all other bounds are unchanged.
+
+AST-only parsing rejects parenthesized named-expression targets by preserving
+`ParsedExpr` grouping metadata; grouping the whole named expression remains valid.
+Non-Name rejection and default-false behavior are unchanged. This bounded integrity
+record is not runtime verification or comprehensive compiler-semantic compatibility.
+
+### Barry Compatibility Layer
+
+Schema 16 adds `patches/barry-compatibility-experiment.patch`, an exact four-source
+zero-context delta for parser `mod.rs`, `expression.rs`, `statement.rs` and
+`options.rs`. The `barry_compatibility_experiment` group records `original_bytes`,
+`original_sha256` and `patched_sha256`; the checker independently pins all four
+schema-15 predecessor records, reviewed outputs, artifact and sidecar. Reverse 16
+FIRST, restoring all four paths before indentation 15, resource 14 and every older
+check. The dirty layer-15 artifact and mappings are preserved, not derived from HEAD.
+All fifteen old patches, maps, 65 pristine records and historical WORKTREE receipts
+remain frozen. Only the inventory cap changes from 100 to 101 records; other bounds
+and the 67-source / 65-upstream / 14-modified / 51-unchanged / two-authored counts stay.
+
+AST-only parsing keeps a checkpointed parser-local Barry flag, activated by a
+normalized absolute `__future__` import of `barry_as_FLUFL`. Adjacent Less/Greater
+tokens become `CmpOp::NotEq`; `!=` is rejected after activation. Default-false
+behavior and the lexer are unchanged. This narrow experiment is not complete
+compiler-semantic compatibility; integrity alone is not runtime verification.
+
+### Indentation Compatibility Layer
+
+Schema 15 adds `patches/indentation-compatibility-experiment.patch`, an exact
+one-source zero-context delta for `crates/ruff_python_parser/src/lexer/indentation.rs`.
+The `indentation_compatibility_experiment` mapping records `original_bytes`,
+`original_sha256` and `patched_sha256`. Its schema-14 predecessor is independently
+frozen at 5,229 bytes, SHA-256
+`9af13361dbd78142f499b5fce50218277e2ecb58209c336f1ba8404a971dbb86`,
+unchanged since F1. The checker reverses layer 15 and verifies that predecessor
+before reversing layer 14 and the older layers. The delta changes tab stops to
+eight columns and updates the explanatory comment; no other vendor source changes.
+All fourteen older patches, mappings, 65 pristine records and historical WORKTREE
+receipts remain frozen. Counts stay 67 Rust sources, 14 modified and 51 unchanged
+upstream sources, plus two authored sources. The 100-record inventory cap remains;
+the separately pinned sidecar is additional. Integrity is not runtime verification.
 
 ### Resource-Origin Layer
 

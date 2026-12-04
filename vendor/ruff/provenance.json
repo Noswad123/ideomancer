@@ -13,6 +13,28 @@
       "patched_sha256": "b8e6a1445656934916887f2917456d798a137d753df63e9b921e647d19207837"
     }
   },
+  "barry_compatibility_experiment": {
+    "crates/ruff_python_parser/src/parser/expression.rs": {
+      "original_bytes": 125382,
+      "original_sha256": "58d45cc96b3e9dc4a62b94db94dff08626a3cc061a60cd55bb73457e1cc6ef3a",
+      "patched_sha256": "c5b76e7f7b8164c0eec3e89a674f5c5b169781db1b6fd018495d81fb3388baee"
+    },
+    "crates/ruff_python_parser/src/parser/mod.rs": {
+      "original_bytes": 62395,
+      "original_sha256": "c6c3701c5d6d10c9dbeedd1f65fb13ce0671b3d3cbaa25b15535cbc3511af589",
+      "patched_sha256": "f8e35b42446fb19946f97bf167f2c0cf8bf787d4e606cb7e944e4a00e45e2194"
+    },
+    "crates/ruff_python_parser/src/parser/options.rs": {
+      "original_bytes": 2025,
+      "original_sha256": "9aae4bfecf678023dc9bb49159d96318ec956f208d4e72e9b54e4a8e728ae1cf",
+      "patched_sha256": "1707a43050c286a7140e6a021f9100953f59fa25e9e9fb5101e42f9be25d0d32"
+    },
+    "crates/ruff_python_parser/src/parser/statement.rs": {
+      "original_bytes": 159865,
+      "original_sha256": "60b9d5a6fd4b90245ba5bfb8fd2d27e5b956feab23192fbfe6af570e7f7d89a9",
+      "patched_sha256": "10a8c8659684336867a49309ad7f7e1a8d72023e526b480f3b652595e72007df"
+    }
+  },
   "byte_lexer_experiment": {
     "crates/ruff_python_parser/src/lexer.rs": {
       "original_sha256": "6033d74e02e4f5a0e0bda5fda66269ca7c1fa3bb8c3e1b0beb15383b132c790d",
@@ -126,8 +148,8 @@
       "sha256": "3209c0b7fb7257c05b16433728c1e974bac40000fef171b8e9e89f095623c954"
     },
     "README.md": {
-      "bytes": 30432,
-      "sha256": "c48f315d3bbcd692fac9b5c1bde1c0da1343310e63b221315aae3e1140b1e316"
+      "bytes": 37740,
+      "sha256": "8124862b35b0ccb72feaf9488c68cf4ed013e58344a9ada29259e370dec9a444"
     },
     "crates/ruff_python_ast/Cargo.toml": {
       "bytes": 972,
@@ -266,8 +288,8 @@
       "sha256": "4d431982198f6590edfe07a6dfa80b8895b98dd02f3d04330841858cd236556a"
     },
     "crates/ruff_python_parser/src/lexer/indentation.rs": {
-      "bytes": 5229,
-      "sha256": "9af13361dbd78142f499b5fce50218277e2ecb58209c336f1ba8404a971dbb86"
+      "bytes": 5263,
+      "sha256": "6cfa2937b60c34b08ab219c32961d373ee5ba00eb39ecceabb74ae0f8ad95ef5"
     },
     "crates/ruff_python_parser/src/lexer/interpolated_string.rs": {
       "bytes": 5651,
@@ -278,24 +300,24 @@
       "sha256": "bfa4857b5fd5b6a1026ddf6dc4d4588d9c9636173667f3e9ead202c2d887b160"
     },
     "crates/ruff_python_parser/src/parser/expression.rs": {
-      "bytes": 125382,
-      "sha256": "58d45cc96b3e9dc4a62b94db94dff08626a3cc061a60cd55bb73457e1cc6ef3a"
+      "bytes": 127243,
+      "sha256": "4b5aeddde2247b575fc3af96110adfbdcfeb109922919b10b186ea19ee8f4509"
     },
     "crates/ruff_python_parser/src/parser/helpers.rs": {
       "bytes": 4434,
       "sha256": "df3ca52620bee5ba5cfc18a999c15b1ddfab0599fd48b89066bad7e73082e4f8"
     },
     "crates/ruff_python_parser/src/parser/mod.rs": {
-      "bytes": 62395,
-      "sha256": "c6c3701c5d6d10c9dbeedd1f65fb13ce0671b3d3cbaa25b15535cbc3511af589"
+      "bytes": 62692,
+      "sha256": "f8e35b42446fb19946f97bf167f2c0cf8bf787d4e606cb7e944e4a00e45e2194"
     },
     "crates/ruff_python_parser/src/parser/options.rs": {
-      "bytes": 2025,
-      "sha256": "9aae4bfecf678023dc9bb49159d96318ec956f208d4e72e9b54e4a8e728ae1cf"
+      "bytes": 2155,
+      "sha256": "34ac570ee91403c7bd130a5989fb59189c177f7a93f37af05e3fedff416f6ee7"
     },
     "crates/ruff_python_parser/src/parser/pattern.rs": {
-      "bytes": 34406,
-      "sha256": "58e711ad13f3aae18e8b136c0be7cce9148545183cb05f6791b101ca24261dee"
+      "bytes": 42888,
+      "sha256": "7bc70bec8d2710ce847c035d45f459113e282188855a55d090b5ee7b52d675a5"
     },
     "crates/ruff_python_parser/src/parser/progress.rs": {
       "bytes": 1462,
@@ -306,8 +328,8 @@
       "sha256": "9ed829ddc74180393658a42991ffd067f68f1cd7c2ee4ead29c16477cda2bd5a"
     },
     "crates/ruff_python_parser/src/parser/statement.rs": {
-      "bytes": 159865,
-      "sha256": "60b9d5a6fd4b90245ba5bfb8fd2d27e5b956feab23192fbfe6af570e7f7d89a9"
+      "bytes": 161120,
+      "sha256": "bf53443b3cf1c115fa4d7ccbc5bc85da4acc9ec6389ce71a41c4a79783c8b185"
     },
     "crates/ruff_python_parser/src/semantic_errors.rs": {
       "bytes": 67809,
@@ -441,6 +463,10 @@
       "bytes": 2672,
       "sha256": "e79a66530f58f63371c0423f5f0469ff82f9b0193f57b6ba8672c3c33aa4e90e"
     },
+    "patches/barry-compatibility-experiment.patch": {
+      "bytes": 3979,
+      "sha256": "3dc23cab722275166f0e6642acfebbfda5eeb676b7962c3587850174e7048791"
+    },
     "patches/byte-lexer-experiment.patch": {
       "bytes": 60159,
       "sha256": "4f4d3a244236a3e730ab805716f23f581483fa6e7a38060b1ea10c344fe5aac5"
@@ -465,13 +491,33 @@
       "bytes": 12674,
       "sha256": "11e3c8ca87c4848c7b2eeab5c379de063ce75fbd03bac53f29eb354e66a9c3ca"
     },
+    "patches/grouping-precedence-compatibility-experiment.patch": {
+      "bytes": 421,
+      "sha256": "7f6e53eb904dd25b1ffb9c4b6c9686baca063cc153009f8dedb05f0a4e0bd6be"
+    },
+    "patches/indentation-compatibility-experiment.patch": {
+      "bytes": 506,
+      "sha256": "b083d3716523586756e8fe4282aef26da351671ff23117174b7f12b26cf929ad"
+    },
     "patches/match-case-construction-experiment.patch": {
       "bytes": 5185,
       "sha256": "a1a533f80cc28221191ed44636a34c903dd1b6d37e3408fbe8984ecbdd540d8a"
     },
+    "patches/named-expression-target-compatibility-experiment.patch": {
+      "bytes": 1441,
+      "sha256": "f0fcbe205c81603f36d81f89bcc9c9c56f6de0e26129a90bd1f48d14141663a2"
+    },
+    "patches/nested-star-expression-compatibility-experiment.patch": {
+      "bytes": 314,
+      "sha256": "9e016ec9734ae8576c5f8be0ed3522fd64b98e4ae688b39de88ed95043d84d2a"
+    },
     "patches/parameter-construction-experiment.patch": {
       "bytes": 8779,
       "sha256": "5a98d1ccd3823c48037d4770200ba4c7145446a58fde4863ea83a0468f18ec98"
+    },
+    "patches/pattern-production-compatibility-experiment.patch": {
+      "bytes": 9504,
+      "sha256": "84350aefc7b448eda4413ec597e3548bfc79d66ee8dae3eeff088b4e7fe9c10b"
     },
     "patches/plain-name-first-call-construction-experiment.patch": {
       "bytes": 8193,
@@ -484,6 +530,10 @@
     "patches/sequence-construction-experiment.patch": {
       "bytes": 7035,
       "sha256": "60fc9f780c1da6068b750a6b7e5ead373b216a43577cea33d10c62e92f6dbdab"
+    },
+    "patches/statement-production-compatibility-experiment.patch": {
+      "bytes": 1013,
+      "sha256": "89640cf79a13793e5873b88ca67c51ec747947eaa8e3ff41c6e361e8e9bc7189"
     },
     "patches/suite-construction-experiment.patch": {
       "bytes": 9685,
@@ -535,6 +585,20 @@
       "patched_sha256": "e128f507dd89baa1883421dd97fc6cab38e7b2c0ae530c62724a7bcaaefa3679"
     }
   },
+  "grouping_precedence_compatibility_experiment": {
+    "crates/ruff_python_parser/src/parser/expression.rs": {
+      "original_bytes": 126787,
+      "original_sha256": "73728817362c99e0632c56500a8da6928a1607dea8df16e6e06ecd3ee7de4f8a",
+      "patched_sha256": "7325aeedfacd8b0db61978c799b6981bf219c93a8e83c71e82d9f8714ae4ec65"
+    }
+  },
+  "indentation_compatibility_experiment": {
+    "crates/ruff_python_parser/src/lexer/indentation.rs": {
+      "original_bytes": 5229,
+      "original_sha256": "9af13361dbd78142f499b5fce50218277e2ecb58209c336f1ba8404a971dbb86",
+      "patched_sha256": "6cfa2937b60c34b08ab219c32961d373ee5ba00eb39ecceabb74ae0f8ad95ef5"
+    }
+  },
   "local_sources": {
     "crates/ruff_python_parser/src/byte.rs": {
       "bytes": 42198,
@@ -568,6 +632,25 @@
       "patched_sha256": "022d758e1109106d57bf0a50bb07399ece089e7f089394d80fbe9997521e435b"
     }
   },
+  "named_expression_target_compatibility_experiment": {
+    "crates/ruff_python_parser/src/parser/expression.rs": {
+      "original_bytes": 126448,
+      "original_sha256": "c5b76e7f7b8164c0eec3e89a674f5c5b169781db1b6fd018495d81fb3388baee",
+      "patched_sha256": "73728817362c99e0632c56500a8da6928a1607dea8df16e6e06ecd3ee7de4f8a"
+    },
+    "crates/ruff_python_parser/src/parser/options.rs": {
+      "original_bytes": 2049,
+      "original_sha256": "1707a43050c286a7140e6a021f9100953f59fa25e9e9fb5101e42f9be25d0d32",
+      "patched_sha256": "34ac570ee91403c7bd130a5989fb59189c177f7a93f37af05e3fedff416f6ee7"
+    }
+  },
+  "nested_star_expression_compatibility_experiment": {
+    "crates/ruff_python_parser/src/parser/expression.rs": {
+      "original_bytes": 127069,
+      "original_sha256": "7325aeedfacd8b0db61978c799b6981bf219c93a8e83c71e82d9f8714ae4ec65",
+      "patched_sha256": "4b5aeddde2247b575fc3af96110adfbdcfeb109922919b10b186ea19ee8f4509"
+    }
+  },
   "parameter_construction_experiment": {
     "crates/ruff_python_parser/src/byte.rs": {
       "original_bytes": 19011,
@@ -583,6 +666,13 @@
       "original_bytes": 20895,
       "original_sha256": "b8e6a1445656934916887f2917456d798a137d753df63e9b921e647d19207837",
       "patched_sha256": "b26e639339d40afc615fa2a98a68cccfe4df2af2a5563208e1bd83a41f41feee"
+    }
+  },
+  "pattern_production_compatibility_experiment": {
+    "crates/ruff_python_parser/src/parser/pattern.rs": {
+      "original_bytes": 34406,
+      "original_sha256": "58e711ad13f3aae18e8b136c0be7cce9148545183cb05f6791b101ca24261dee",
+      "patched_sha256": "7bc70bec8d2710ce847c035d45f459113e282188855a55d090b5ee7b52d675a5"
     }
   },
   "plain_name_first_call_construction_experiment": {
@@ -914,7 +1004,7 @@
       "patched_sha256": "d0a202ea904d60ae62648e156f6228773f40393c102b9bfdd266ebc8eac82e6c"
     }
   },
-  "schema_version": 14,
+  "schema_version": 21,
   "sequence_construction_experiment": {
     "crates/ruff_python_parser/src/byte.rs": {
       "original_bytes": 21094,
@@ -930,6 +1020,13 @@
       "original_bytes": 24359,
       "original_sha256": "bfec4569956a3a0084ae7afedc845fc329fd2b201850a6ab9dcf04fcfc8906f6",
       "patched_sha256": "3b269c5906fb744caea5bd12d319ddc15c7188cc969b705cd16beb1b6e350f24"
+    }
+  },
+  "statement_production_compatibility_experiment": {
+    "crates/ruff_python_parser/src/parser/statement.rs": {
+      "original_bytes": 160478,
+      "original_sha256": "10a8c8659684336867a49309ad7f7e1a8d72023e526b480f3b652595e72007df",
+      "patched_sha256": "bf53443b3cf1c115fa4d7ccbc5bc85da4acc9ec6389ce71a41c4a79783c8b185"
     }
   },
   "suite_construction_experiment": {

@@ -1169,8 +1169,12 @@ impl Collector<'_, '_> {
 
     fn projection_error(&mut self, error: projection::Error) {
         match error {
-            projection::Error::Unsupported => self.unsupported = true,
-            projection::Error::WorkingLimit => {
+            projection::Error::Unsupported
+            | projection::Error::Detailed(projection::Failure {
+                cause: projection::Cause::Invariant,
+                ..
+            }) => self.unsupported = true,
+            projection::Error::WorkingLimit | projection::Error::Detailed(_) => {
                 self.limited = Some(CandidateDiagnostic::WorkingLimit)
             }
             // The invocation cancellation latch owns the final failure status.

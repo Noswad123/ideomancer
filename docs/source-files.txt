@@ -302,6 +302,13 @@ vendor/ruff/patches/function-field-construction-experiment.patch
 vendor/ruff/patches/plain-name-first-call-construction-experiment.patch
 vendor/ruff/patches/class-field-construction-experiment.patch
 vendor/ruff/patches/resource-origin-experiment.patch
+vendor/ruff/patches/indentation-compatibility-experiment.patch
+vendor/ruff/patches/barry-compatibility-experiment.patch
+vendor/ruff/patches/named-expression-target-compatibility-experiment.patch
+vendor/ruff/patches/pattern-production-compatibility-experiment.patch
+vendor/ruff/patches/statement-production-compatibility-experiment.patch
+vendor/ruff/patches/grouping-precedence-compatibility-experiment.patch
+vendor/ruff/patches/nested-star-expression-compatibility-experiment.patch
 vendor/ruff/patches/byte-lexer-experiment.patch
 vendor/ruff/patches/byte-parser-experiment.patch
 vendor/ruff/provenance.json

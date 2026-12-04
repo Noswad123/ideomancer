@@ -1812,7 +1812,8 @@ json.dump(traces, sys.stdout, ensure_ascii=True)
         // must fail, rather than silently reducing byte comparison coverage.
         let (codec, resource): (Vec<usize>, &[usize]) = match sources.len() {
             117 => (vec![], &[]),
-            71 => (vec![], &[]),
+            // Preserve earlier groups; add four statement-production positives.
+            71 | 73 | 79 | 83 | 89 | 93 | 97 | 101 => (vec![], &[]),
             44 => (vec![], &[]),
             112 => (vec![], &[]),
             20 => (vec![], &[]),
