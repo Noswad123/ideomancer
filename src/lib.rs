@@ -5,6 +5,7 @@ mod analyze;
 mod catalog;
 mod cli;
 mod discovery;
+mod explorer;
 mod extensions;
 mod focus;
 mod javascript;

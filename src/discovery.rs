@@ -33,6 +33,7 @@ pub struct Store {
     pub directory: PathBuf,
     pub catalog: Catalog,
     pub evidence: Evidence,
+    pub(crate) explorer: Option<crate::explorer::Canonical>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -176,7 +177,7 @@ fn directory(path: &Path) -> Result<PathBuf, String> {
     }
     fs::canonicalize(path).map_err(|e| e.to_string())
 }
-fn read(path: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn read(path: &Path) -> Result<Vec<u8>, String> {
     let meta = fs::symlink_metadata(path)
         .map_err(|e| format!("Read discovery {}: {e}", path.display()))?;
     if !meta.is_file() || meta.file_type().is_symlink() || meta.len() > LIMIT {
@@ -211,7 +212,7 @@ fn verify(path: &Path, expected: &str) -> Result<Vec<u8>, String> {
     }
     Ok(bytes)
 }
-fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -401,7 +402,7 @@ fn html_text(text: &str) -> String {
 
 // A derived navigation page, not source evidence or a new history/cache identity.
 // Caller holds the catalog lock; every linked bundle is verified before publication.
-fn write_views_index(store: &Store) -> Result<PathBuf, String> {
+pub(crate) fn write_views_index(store: &Store) -> Result<PathBuf, String> {
     let base = store.directory.join("views");
     let app = Path::new(&store.catalog.source_root)
         .file_name()
@@ -451,6 +452,20 @@ fn write_views_index(store: &Store) -> Result<PathBuf, String> {
             }
         }
         html.push_str("</ul></section>\n");
+    }
+    let explorer = base.join("explorer");
+    if fs::symlink_metadata(&explorer).is_ok() {
+        crate::explorer::validate_known(
+            &explorer,
+            &store.catalog.snapshot_id,
+            &hash(&read(&store.directory.join("catalog.json"))?),
+            &hash(&read(&store.directory.join("evidence.json"))?),
+            store
+                .explorer
+                .as_ref()
+                .ok_or("Explorer slot was not validated in this Store")?,
+        )?;
+        html.push_str("<section><h2><a href=\"explorer/bundle.json\">Explorer data (open in Svelte app)</a></h2></section>\n");
     }
     html.push_str("</body></html>\n");
     let path = base.join("index.html");
@@ -534,7 +549,7 @@ pub fn load(path: &Path) -> Result<Store, String> {
     load_locked(path)
 }
 
-fn load_locked(path: &Path) -> Result<Store, String> {
+pub(crate) fn load_locked(path: &Path) -> Result<Store, String> {
     load_checked(path, true)
 }
 
@@ -557,6 +572,7 @@ fn load_checked(path: &Path, check_views: bool) -> Result<Store, String> {
                 "class-overview",
                 "network",
                 "services",
+                "explorer",
             ],
         )?;
         let index = directory.join("views/index.html");
@@ -613,10 +629,23 @@ fn load_checked(path: &Path, check_views: bool) -> Result<Store, String> {
     if encoded(&rebuilt)? != encoded(&catalog)? {
         return Err("Catalog entries do not match their source evidence".into());
     }
+    let explorer = if check_views && fs::symlink_metadata(directory.join("views/explorer")).is_ok()
+    {
+        Some(crate::explorer::validate(
+            &directory.join("views/explorer"),
+            &catalog,
+            &evidence,
+            &receipt.catalog_sha256,
+            &receipt.evidence_sha256,
+        )?)
+    } else {
+        None
+    };
     Ok(Store {
         directory,
         catalog,
         evidence,
+        explorer,
     })
 }
 

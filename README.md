@@ -23,6 +23,26 @@ Standard FastAPI and generic Python analysis remain supported; custom router
 registration, pluralization, and factory conventions are no longer interpreted
 by the engine. See [adapter ownership and migration](docs/adapters.md).
 
+## Getting Started: Local Explorer
+
+From this trusted checkout, open an existing saved catalog with one command:
+
+```sh
+npm --prefix viewer run explore -- .ideomancer/catalogs/PROJECT
+```
+
+One-time setup requires Node **24+** and
+`npm --prefix viewer ci --ignore-scripts --registry=https://registry.npmjs.org`
+(this replaces `viewer/node_modules`; do not rerun over user-owned work).
+The launcher builds this checkout with existing offline Rust dependencies, exports
+the saved catalog and opens a private loopback browser session. No manual export,
+file picker or separate UI startup is needed. Keep it running; **Ctrl-C** closes
+the session. Browse classes, callables, API handlers and modules; **Show diagram**
+loads the renderer only on demand, without `mmdc`, a rescan or an agent.
+See the [explorer guide](docs/explorer.md) for options, privacy, partial snapshots
+and advanced standalone JSON import. The session is a saved snapshot, not a live watch.
+Existing [discovery and source views](docs/discovery.md) remain available.
+
 ## Native Python: Practical Opt-in
 
 Use the experimental embedded Ruff backend without a Python executable:

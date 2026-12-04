@@ -69,6 +69,78 @@ class CheckoutTests(unittest.TestCase):
         (self.root / "scripts/__pycache__").mkdir()
         self.assertEqual(self.snapshot()["files"], len(self.expected))
 
+    def test_viewer_allowlist_is_explicit_and_fingerprinted(self):
+        for name in checkout.VIEWER:
+            self.assertEqual(checkout.source_path(name), name)
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("reviewed viewer text\n", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.snapshot()
+        self.expected.update(checkout.VIEWER)
+        before = self.snapshot()
+        self.assertTrue(checkout.VIEWER <= before["records"].keys())
+        lock = self.root / "viewer/package-lock.json"
+        lock.write_text('{"resolved":"https://registry.npmjs.org/tiny/-/tiny-1.0.0.tgz"}\n',
+                        encoding="utf-8")
+        self.assertNotEqual(before["source_sha256"], self.snapshot()["source_sha256"])
+        lock.unlink()
+        with self.assertRaises(ValueError):
+            self.snapshot()
+
+    def test_reviewed_inventory_allows_only_exact_viewer_hidden_path(self):
+        with patch.object(checkout, "read_source", return_value=b"# reviewed\nviewer/.gitignore\n"):
+            self.assertEqual(checkout.reviewed_paths(), {"viewer/.gitignore"})
+        for text in (b"", b"viewer/.gitignore\nviewer/.gitignore\n", b"viewer/.env\n",
+                     b"viewer/src/.gitignore\n", b".cargo_vcs_info.json\n"):
+            with self.subTest(text=text), patch.object(checkout, "read_source", return_value=text):
+                with self.assertRaises(ValueError):
+                    checkout.reviewed_paths()
+
+    def test_viewer_generated_and_private_trees_are_never_walked(self):
+        for prefix in ("viewer", "viewer/src", "viewer/tests/browser"):
+            parent = self.root / prefix
+            parent.mkdir(parents=True, exist_ok=True)
+            for ignored in checkout.VIEWER_IGNORED:
+                (parent / ignored).symlink_to(self.root / "absent", target_is_directory=True)
+                with self.subTest(prefix=prefix, ignored=ignored), self.assertRaises(ValueError):
+                    checkout.source_path(prefix + "/" + ignored + "/generated.js")
+        self.assertEqual(self.snapshot()["files"], len(self.expected))
+
+    def test_unreviewed_viewer_entries_fail_instead_of_being_ignored(self):
+        for name in ("viewer/src/New.svelte", "viewer/src/new.js", "viewer/src/new.ts",
+                     "viewer/extra.config.json", "viewer/private.txt", "viewer/new/sub.ts"):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("unreviewed", encoding="utf-8")
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                checkout.source_path(name)
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.snapshot()
+            path.unlink()
+
+    def test_viewer_symlinks_and_special_paths_fail(self):
+        viewer = self.root / "viewer"
+        viewer.symlink_to(self.root / "absent", target_is_directory=True)
+        with self.assertRaises(OSError):
+            self.snapshot()
+        viewer.unlink()
+        viewer.mkdir()
+        source = viewer / "src"
+        source.symlink_to(self.root / "src", target_is_directory=True)
+        with self.assertRaises(ValueError):
+            self.snapshot()
+        source.unlink()
+        path = viewer / "package.json"
+        path.symlink_to(self.root / "README.md")
+        with self.assertRaises(ValueError):
+            self.snapshot()
+        path.unlink()
+        if hasattr(os, "mkfifo"):
+            os.mkfifo(path)
+            with self.assertRaises(ValueError):
+                self.snapshot()
+
     def test_strict_paths_and_positive_boundary(self):
         for name in ("../src/a.rs", "src//a.rs", "src/./a.rs", "/src/a.rs", "src/a\\b.rs",
                      "src/\u00e9.rs", "src/.git/config", "src/target/file", "src/privatefixtures/a.rs",

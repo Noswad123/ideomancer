@@ -52,6 +52,11 @@ enum Command {
         #[command(flatten)]
         filter: CatalogFilter,
     },
+    /// Export saved navigation data for the local Svelte/Mermaid explorer. No rescan or renderer.
+    #[command(
+        after_help = "Writes a portable bundle to CATALOG/views/explorer/bundle.json. Open it in the Svelte viewer; diagrams render only when revealed. Incomplete snapshots remain visibly incomplete and return exit 1."
+    )]
+    Explorer { catalog: PathBuf },
     /// Draw grouped class UML, a local source/callable view, or one workflow through an agent.
     Diagram {
         catalog: PathBuf,
@@ -380,6 +385,15 @@ fn run() -> Result<bool, IdeomancerError> {
     let cli = Cli::parse();
 
     match cli.command {
+        Command::Explorer { catalog } => {
+            let report = crate::explorer::export(&catalog).map_err(IdeomancerError::Workflow)?;
+            write_stdout(&format!(
+                "{}\n",
+                serde_json::to_string(&report)
+                    .map_err(|e| IdeomancerError::Workflow(e.to_string()))?
+            ))?;
+            return Ok(report.complete);
+        }
         Command::Discover {
             root,
             lang,

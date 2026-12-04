@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 import stat
 import sys
 
-from check_package import PolicyError, checked_path, inventory
+from check_package import PolicyError, checked_path
 from check_package_archive import checked_file, identity
 
 
@@ -28,17 +28,36 @@ FIXED = frozenset({"Cargo.toml", "Cargo.lock", "LICENSE", "README.md", "ROADMAP.
 RECURSIVE = ("src", "examples", "vendor/ruff")
 FORBIDDEN = frozenset({".git", ".ideomancer", ".agents", "privatefixtures", "target",
                        "node_modules", "__pycache__"})
+# Reviewed source/configuration/license closure, never a blanket viewer prefix.
+VIEWER = frozenset({
+    "viewer/.gitignore", "viewer/LICENSE.upstream", "viewer/NOTICE.md", "viewer/README.md",
+    "viewer/index.html", "viewer/licenses.js", "viewer/package.json", "viewer/package-lock.json",
+    "viewer/explore.js", "viewer/session-server.js",
+    "viewer/playwright.config.js", "viewer/tsconfig.json", "viewer/vite.config.js",
+    "viewer/vitest.config.js", "viewer/src/App.svelte", "viewer/src/diagram.ts",
+    "viewer/src/main.ts", "viewer/src/model.ts", "viewer/src/style.css",
+    "viewer/src/presentation.ts", "viewer/src/session.ts", "viewer/tests/session.test.ts",
+    "viewer/src/upstream/DiagramCanvas.svelte", "viewer/src/upstream/mermaid.ts",
+    "viewer/src/upstream/renderView.ts", "viewer/tests/fixture.ts", "viewer/tests/unit.test.ts",
+    "viewer/tests/browser/explorer.spec.ts",
+})
+VIEWER_DIRS = frozenset(str(parent) for name in VIEWER
+                        for parent in PurePosixPath(name).parents if str(parent) != ".")
+VIEWER_IGNORED = FORBIDDEN | frozenset({"dist", "test-results", "playwright-report", ".vite",
+                                       "artifacts"})
 
 
 def source_path(name):
     try:
-        checked_path(name)
+        # The legacy Cargo inventory permits only the root .gitignore.
+        checked_path(".gitignore" if name == "viewer/.gitignore" else name)
     except PolicyError:
         raise PolicyError("invalid source path") from None
     parts = PurePosixPath(name).parts
     if FORBIDDEN.intersection(parts) or ":" in name:
         raise PolicyError("forbidden source path")
-    selected = (name in FIXED or any(name.startswith(p + "/") for p in RECURSIVE)
+    selected = (name in FIXED or name in VIEWER
+                or any(name.startswith(p + "/") for p in RECURSIVE)
                 or (len(parts) == 2 and parts[0] == "docs" and
                     (name.endswith((".md", ".json")) or name in
                      {"docs/package-files.txt", "docs/source-files.txt"}))
@@ -65,10 +84,14 @@ def read_source(root, name):
 
 
 def reviewed_paths():
-    names = inventory(read_source(TRUSTED_ROOT, "docs/source-files.txt").decode("utf-8"))
+    text = read_source(TRUSTED_ROOT, "docs/source-files.txt").decode("utf-8")
+    names = [source_path(line) for line in text.splitlines()
+             if line.strip() and not line.startswith("#")]
+    if not names or len(names) != len(set(names)):
+        raise PolicyError("empty or duplicate source inventory")
     if len(names) > MAX_FILES:
         raise PolicyError("source inventory exceeds count bound")
-    return {source_path(name) for name in names}
+    return set(names)
 
 
 @contextmanager
@@ -96,7 +119,16 @@ def selected_files(root):
                 if entries_seen > MAX_ENTRIES:
                     raise PolicyError("source tree exceeds entry bound")
                 name = prefix + "/" + entry.name
-                if recursive:
+                viewer_directory = False
+                if prefix in VIEWER_DIRS:
+                    # Ignore outputs without stat/descent, including symlinked caches.
+                    # Everything else must be reviewed, even unknown file extensions.
+                    if entry.name in VIEWER_IGNORED:
+                        continue
+                    viewer_directory = name in VIEWER_DIRS
+                    if not viewer_directory:
+                        source_path(name)
+                elif recursive:
                     source_path(name)
                 elif prefix == "skills":
                     # Only skills/*/SKILL.md is selected, not other skill data.
@@ -111,11 +143,13 @@ def selected_files(root):
                     except PolicyError:
                         continue
                 info = entry.stat(follow_symlinks=False)
-                if recursive and stat.S_ISDIR(info.st_mode):
+                if viewer_directory and not stat.S_ISDIR(info.st_mode):
+                    raise PolicyError("source entry must be a directory")
+                if (recursive or viewer_directory) and stat.S_ISDIR(info.st_mode):
                     with directory_fd(root, name) as child:
                         if identity(info) != identity(os.fstat(child)):
                             raise PolicyError("source directory changed")
-                        scan(child, name, True)
+                        scan(child, name, recursive)
                     if identity(info) != identity(entry.stat(follow_symlinks=False)):
                         raise PolicyError("source directory changed")
                 elif not stat.S_ISREG(info.st_mode):
@@ -127,7 +161,7 @@ def selected_files(root):
         if before != identity(os.fstat(fd)):
             raise PolicyError("source directory changed")
 
-    for name in (*RECURSIVE, "docs", "scripts", "tests", "skills"):
+    for name in (*RECURSIVE, "docs", "scripts", "tests", "skills", "viewer"):
         # An absent root is diagnosed by the exact inventory comparison below.
         try:
             with directory_fd(root, name) as fd:

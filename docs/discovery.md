@@ -114,6 +114,36 @@ errors can prevent publication. A partial or empty page means only what the save
 scope and filters support, not that there are no other workflows. Dynamic-discovery
 limitations alone do not make the source scan incomplete.
 
+## Local Svelte Explorer
+
+From the checkout root, after the [one-time Node 24+ setup](explorer.md#example-usage):
+
+```sh
+npm --prefix viewer run explore -- .ideomancer/catalogs/PROJECT
+```
+
+This builds the trusted checkout offline, exports the saved catalog and opens its
+private loopback viewer—no manual export, picker or separate server startup.
+Keep the command running; Ctrl-C closes its server. Valid incomplete exports
+(CLI exit 1) open with a **Partial snapshot** pill and an **Issues** drawer.
+The session captures immutable saved data, not live source; rerun the launcher to
+change catalogs or capture updated saved data. No application code, rescan, helper,
+agent or `mmdc` runs.
+
+Browse naturally sorted Classes, Callables, API handlers and Modules with human
+labels or exact-symbol search. API labels retain the declared method and exact
+route fragment, including converters; handler/owner context is secondary. Full
+symbols and proof identities are under **Source & technical details**. Names do
+not infer business-service roles. **Show diagram** lazily loads Mermaid; observed
+calls are not resolved callees or runtime order.
+
+Advanced standalone export remains `ideomancer explorer SAVEDDIR`, writing
+`SAVEDDIR/views/explorer/bundle.json` and `receipt.json` for manual import into
+`npm --prefix viewer run dev`. Its report retains output paths, `reused`, `complete`
+and incomplete exit 1. Existing source views below and the
+[v1 JSON schema](explorer.schema.json) are unchanged; new labels need no re-export.
+See the [explorer guide](explorer.md) for launcher options and security boundaries.
+
 ## Source Views
 
 ```sh

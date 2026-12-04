@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ideomancer saved-source explorer bundle v1",
+  "description": "Structural bundle contract, not the CLI report or receipt. The browser additionally enforces byte/depth/Unicode limits, identity uniqueness, references, ordered source ranges, aggregate member count and exact coverage. Mermaid grammar and graph budgets apply only on Reveal. See explorer.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "exporterVersion", "projectName", "snapshotId", "extractorVersion", "language", "complete", "warnings", "files", "entities", "calls", "relationships", "diagrams", "diagnostics", "coverage"],
+  "properties": {
+    "schemaVersion": { "const": "ideomancer.explorer.v1" },
+    "exporterVersion": { "const": "explorer-1" },
+    "projectName": { "$ref": "#/$defs/id" },
+    "snapshotId": { "$ref": "#/$defs/id" },
+    "extractorVersion": { "$ref": "#/$defs/id" },
+    "language": { "enum": ["python", "javascript-typescript"] },
+    "complete": { "type": "boolean" },
+    "warnings": { "type": "array", "maxItems": 100000, "items": { "$ref": "#/$defs/longText" } },
+    "files": { "type": "array", "maxItems": 100000, "items": { "$ref": "#/$defs/file" } },
+    "entities": { "type": "array", "maxItems": 100000, "items": { "$ref": "#/$defs/entity" } },
+    "calls": { "type": "array", "maxItems": 100000, "items": { "$ref": "#/$defs/call" } },
+    "relationships": { "type": "array", "maxItems": 100000, "items": { "$ref": "#/$defs/relationship" } },
+    "diagrams": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/diagram" } },
+    "diagnostics": { "type": "array", "maxItems": 100000, "items": { "$ref": "#/$defs/diagnostic" } },
+    "coverage": { "$ref": "#/$defs/coverage" }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "pattern": "^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$",
+      "$comment": "The reader also rejects unpaired UTF-16 surrogates. JSON Schema lengths count Unicode code points; browser limits count UTF-16 code units. Plain text uses the aggregate 16 MiB allowance, never truncation. Producer validation mirrors reader limits before publication; UTF-16 length is at most UTF-8 byte length."
+    },
+    "shortText": { "$ref": "#/$defs/text", "maxLength": 4096 },
+    "id": { "$ref": "#/$defs/shortText", "minLength": 1 },
+    "path": { "$ref": "#/$defs/id", "pattern": "^[^/]+(?:/[^/]+)*$", "not": { "pattern": "[\\\\:\u0000-\u001f\u007f-\u009f]|(^|/)\\.{1,2}(/|$)" } },
+    "longText": { "$ref": "#/$defs/text", "maxLength": 16777216 },
+    "nullableText": { "anyOf": [{ "$ref": "#/$defs/longText" }, { "type": "null" }] },
+    "nullableId": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+    "count": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "line": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "sha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-fA-F0-9]{64}$" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["factId", "path", "line", "endLine"],
+      "properties": {
+        "factId": { "$ref": "#/$defs/id" },
+        "path": { "$ref": "#/$defs/path" },
+        "line": { "$ref": "#/$defs/line" },
+        "endLine": { "$ref": "#/$defs/line" }
+      },
+      "$comment": "Reader checks endLine >= line and path membership in files. These are saved snapshot references, not live file access."
+    },
+    "member": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "signature", "source"],
+      "properties": {
+        "name": { "$ref": "#/$defs/longText" },
+        "kind": { "enum": ["method", "field"] },
+        "signature": { "$ref": "#/$defs/longText" },
+        "source": { "anyOf": [{ "$ref": "#/$defs/source" }, { "type": "null" }] }
+      }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "name", "symbol", "source", "role", "ownerId", "catalogId", "diagramIds", "members", "httpMethod", "routePath"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["class", "callable", "api", "module"] },
+        "name": { "$ref": "#/$defs/longText" },
+        "symbol": { "$ref": "#/$defs/longText" },
+        "source": { "$ref": "#/$defs/source" },
+        "role": { "$ref": "#/$defs/nullableText" },
+        "ownerId": { "$ref": "#/$defs/nullableId" },
+        "catalogId": { "$ref": "#/$defs/nullableId" },
+        "diagramIds": { "type": "array", "maxItems": 128, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "members": { "type": "array", "maxItems": 100000, "items": { "$ref": "#/$defs/member" } },
+        "httpMethod": { "$ref": "#/$defs/nullableText" },
+        "routePath": { "$ref": "#/$defs/nullableText" }
+      }
+    },
+    "call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "ownerId", "expression", "source"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "ownerId": { "$ref": "#/$defs/nullableId" },
+        "expression": { "$ref": "#/$defs/longText" },
+        "source": { "$ref": "#/$defs/source" }
+      }
+    },
+    "relationship": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "sourceId", "targetId", "kind", "label", "sources"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "sourceId": { "$ref": "#/$defs/id" },
+        "targetId": { "$ref": "#/$defs/nullableId" },
+        "kind": { "$ref": "#/$defs/text", "minLength": 1, "maxLength": 256 },
+        "label": { "$ref": "#/$defs/longText" },
+        "sources": { "type": "array", "maxItems": 100000, "items": { "$ref": "#/$defs/source" } }
+      }
+    },
+    "diagram": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "kind", "entityIds", "mermaid"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/longText" },
+        "kind": { "const": "class" },
+        "entityIds": { "type": "array", "maxItems": 44, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+        "mermaid": { "$ref": "#/$defs/text", "maxLength": 16777216 }
+      },
+      "$comment": "Mermaid is inert text at import. Do not apply Reveal grammar or graph caps here: an unsupported diagram must not block navigation."
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "path", "message"],
+      "properties": {
+        "code": { "$ref": "#/$defs/text", "minLength": 1, "maxLength": 256 },
+        "path": { "anyOf": [{ "$ref": "#/$defs/path" }, { "const": "" }] },
+        "message": { "$ref": "#/$defs/longText" }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classes", "callables", "apis", "modules", "calls", "relationships", "diagrams"],
+      "properties": {
+        "classes": { "$ref": "#/$defs/count" },
+        "callables": { "$ref": "#/$defs/count" },
+        "apis": { "$ref": "#/$defs/count" },
+        "modules": { "$ref": "#/$defs/count" },
+        "calls": { "$ref": "#/$defs/count" },
+        "relationships": { "$ref": "#/$defs/count" },
+        "diagrams": { "$ref": "#/$defs/count" }
+      }
+    }
+  }
+}

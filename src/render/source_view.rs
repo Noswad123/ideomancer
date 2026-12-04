@@ -100,7 +100,7 @@ pub(super) fn source(f: &Fact) -> Value {
         "symbol": f.symbol, "kind": f.kind})
 }
 
-pub(super) fn signature_text(member: &Value) -> String {
+pub(crate) fn signature_text(member: &Value) -> String {
     let parameters = member["parameters"]
         .as_array()
         .into_iter()

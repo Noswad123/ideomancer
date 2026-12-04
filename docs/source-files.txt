@@ -2,6 +2,8 @@
 # Derived from docs/package-files.txt without Cargo-generated Cargo.toml.orig,
 # plus explicit checkout/Ruff integration paths and the closed Ruff provenance
 # inventory (93 records plus provenance.json). Never regenerate from a workspace walk.
+# Viewer is an explicit source/config/test/license allowlist in check_checkout.py.
+# Unknown viewer entries fail closed; dependency/build/report/private trees are not walked.
 .github/workflows/rust.yml
 .gitignore
 Cargo.lock
@@ -17,6 +19,8 @@ docs/discovery.md
 docs/development-workflow.md
 docs/engine-api.md
 docs/engine-api.schema.json
+docs/explorer.md
+docs/explorer.schema.json
 docs/javascript-typescript-analysis.md
 docs/lineage.md
 docs/package-files.txt
@@ -163,6 +167,8 @@ src/cli.rs
 src/discovery.rs
 src/engine.rs
 src/extensions.rs
+src/explorer.rs
+src/explorer/model.rs
 src/focus.rs
 src/javascript.rs
 src/javascript_native/optional.rs
@@ -202,6 +208,7 @@ tests/discovery.rs
 tests/djinn_bridge.rs
 tests/endpoint_views.rs
 tests/engine_api.rs
+tests/explorer.rs
 tests/focus_workflow.rs
 tests/javascript_views.rs
 tests/network_provenance.rs
@@ -321,3 +328,31 @@ vendor/ruff/upstream/crates/ruff_python_trivia/Cargo.toml
 vendor/ruff/upstream/crates/ruff_source_file/Cargo.toml
 vendor/ruff/upstream/crates/ruff_text_size/Cargo.toml
 vendor/ruff/upstream/workspace.Cargo.toml
+viewer/.gitignore
+viewer/LICENSE.upstream
+viewer/NOTICE.md
+viewer/README.md
+viewer/index.html
+viewer/explore.js
+viewer/session-server.js
+viewer/licenses.js
+viewer/package-lock.json
+viewer/package.json
+viewer/playwright.config.js
+viewer/src/App.svelte
+viewer/src/diagram.ts
+viewer/src/main.ts
+viewer/src/model.ts
+viewer/src/presentation.ts
+viewer/src/session.ts
+viewer/src/style.css
+viewer/src/upstream/DiagramCanvas.svelte
+viewer/src/upstream/mermaid.ts
+viewer/src/upstream/renderView.ts
+viewer/tests/browser/explorer.spec.ts
+viewer/tests/fixture.ts
+viewer/tests/unit.test.ts
+viewer/tests/session.test.ts
+viewer/tsconfig.json
+viewer/vite.config.js
+viewer/vitest.config.js

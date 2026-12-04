@@ -18,6 +18,27 @@ cover every dependency in Cargo.lock (including the rest of the regex dependency
 graph), prove which code is linked, or authorize binary release by itself.
 Distributors must retain applicable notices with their artifacts.
 
+## Local Svelte Explorer
+
+The local explorer includes a modified **renderer-component fork**, not the full
+editor/cloud application, of
+[Mermaid Live Editor](https://github.com/mermaid-js/mermaid-live-editor/tree/a55881ce9261ee714bce1aeb47f2eb1d13e9ba6b)
+at immutable revision `a55881ce9261ee714bce1aeb47f2eb1d13e9ba6b`.
+Copyright (c) 2020 - 2023 Knut Sveidqvist; MIT licensed. Retain the complete
+[`viewer/LICENSE.upstream`](../viewer/LICENSE.upstream) and
+[`viewer/NOTICE.md`](../viewer/NOTICE.md) with copies or substantial portions,
+including distributed builds. NOTICE maps adapted files to upstream and records
+local modifications; these are not pristine hash-identical upstream files.
+
+The browser renderer separately depends on Mermaid (MIT) and DOMPurify for SVG
+sanitization, alongside Svelte and build dependencies. Exact selections are in
+`viewer/package.json` and `viewer/package-lock.json`; their own licenses/notices
+remain applicable and are not replaced by the fork's MIT license. This scoped
+attribution does not assert verified DOMPurify license metadata or a complete
+transitive frontend dependency audit; the integration/distribution owner must
+verify the actual locked package licenses and preserve applicable notices.
+See the [explorer guide](explorer.md) and [viewer README](../viewer/README.md).
+
 ## Maintained Vendored Ruff Frontend
 
 The private Python syntax frontend also includes selected Ruff **0.12.0** source
