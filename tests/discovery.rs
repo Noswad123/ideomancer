@@ -133,7 +133,10 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Option<Self> {
-        let python = python()?.to_path_buf();
+        Some(Self::with_python(python()?.to_path_buf()))
+    }
+
+    fn with_python(python: PathBuf) -> Self {
         let temp = tempdir().unwrap();
         let cwd = fs::canonicalize(temp.path()).unwrap();
         let root = cwd.join("source app");
@@ -174,7 +177,7 @@ impl Fixture {
         for program in [&agent, &renderer] {
             fs::set_permissions(program, fs::Permissions::from_mode(0o755)).unwrap();
         }
-        Some(Self {
+        Self {
             root,
             base: cwd.join("catalog output"),
             python,
@@ -185,7 +188,7 @@ impl Fixture {
             marker,
             cwd,
             _temp: temp,
-        })
+        }
     }
 
     fn command(&self) -> Command {
@@ -333,6 +336,211 @@ done
 test -n "$output"
 printf '<svg width="300" height="150"/>' > "$output"
 "#;
+
+#[test]
+fn native_discovery_reopens_and_browses_without_python_or_source_execution() {
+    let f = Fixture::with_python("/missing/discovery-python".into());
+    let outside = f.cwd.join("outside.py");
+    fs::write(&outside, "class MustNotFollow:\n    pass\n").unwrap();
+    symlink(&outside, f.root.join("linked.py")).unwrap();
+    let before = artifacts(&f.root);
+    let incomplete = |output: Output| {
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["complete"], false);
+        assert_eq!(report["page"]["complete"], false);
+        report
+    };
+    let saved = incomplete(
+        f.discover()
+            .args(["--python-backend", "native", "--json", "--limit", "100"])
+            .output()
+            .unwrap(),
+    );
+    let catalog = directory(&saved, "catalogDirectory");
+    let evidence = read_json(&catalog.join("evidence.json"));
+    assert_eq!(evidence["schemaVersion"], "ideomancer.evidence.v2");
+    assert_eq!(evidence["language"]["name"], "python");
+    assert_eq!(evidence["language"]["parser"], "ruff");
+    assert_eq!(evidence["language"]["runtime"], "native");
+    assert!(evidence.get("pythonVersion").is_none_or(|v| v == ""));
+    assert_eq!(evidence["complete"], false);
+    assert!(evidence["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|diagnostic| diagnostic["code"] == "symlink_skipped"
+            && diagnostic["path"] == "linked.py"));
+    assert!(!evidence["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|file| file["path"] == "linked.py"));
+    assert!(!evidence.to_string().contains("MustNotFollow"));
+    assert_eq!(saved["page"]["counts"]["class"], 2);
+    assert_eq!(item(&saved, "class", ".Service")["symbol"], "app.Service");
+    assert_eq!(artifacts(&f.root), before);
+    let stored = artifacts(&catalog);
+    let repeated = incomplete(
+        f.discover()
+            .args(["--python-backend", "native", "--json", "--limit", "100"])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(saved, repeated);
+    assert_eq!(artifacts(&catalog), stored);
+    fs::remove_dir_all(&f.root).unwrap();
+    let reopened = incomplete(
+        f.catalog(&catalog)
+            .args(["--limit", "100"])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(saved["page"], reopened["page"]);
+    assert_eq!(artifacts(&catalog), stored);
+    fs::write(catalog.join("evidence.json"), b"{}\n").unwrap();
+    let tampered = artifacts(&catalog);
+    rejected(f.catalog(&catalog).output().unwrap(), "integrity");
+    assert_eq!(artifacts(&catalog), tampered);
+    assert!(!f.calls.exists() && !f.renders.exists());
+    f.safe();
+}
+
+#[test]
+fn native_saved_class_api_network_and_services_views_need_no_python_or_rescan() {
+    let f = Fixture::with_python("/missing/discovery-python".into());
+    let saved = success(
+        f.discover()
+            .args(["--python-backend", "native", "--json", "--limit", "100"])
+            .output()
+            .unwrap(),
+    );
+    let catalog = directory(&saved, "catalogDirectory");
+    let api = saved["page"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| {
+            entry["kind"] == "api" && entry["symbol"] == "app.endpoint" && entry["method"] == "GET"
+        })
+        .expect("GET endpoint catalog entry")["id"]
+        .as_str()
+        .unwrap();
+    let class = item(&saved, "class", ".Service")["id"].as_str().unwrap();
+    fs::remove_dir_all(&f.root).unwrap();
+    for (flags, view) in [
+        (vec!["--kind", "class"], "class"),
+        (vec!["--entry", class], "class-focus"),
+        (vec!["--kind", "api"], "api"),
+        (vec!["--entry", api, "--view", "network"], "network"),
+        (vec!["--entry", api, "--view", "services"], "services"),
+    ] {
+        let report = success(
+            f.diagram(&catalog)
+                .args(&flags)
+                .arg("--no-render")
+                .output()
+                .unwrap(),
+        );
+        assert_eq!(report["snapshotId"], saved["snapshotId"]);
+        assert_eq!(report["view"], view);
+        assert!(report["error"].is_null());
+        let before = artifacts(&catalog);
+        success(
+            f.diagram(&catalog)
+                .args(flags)
+                .arg("--no-render")
+                .output()
+                .unwrap(),
+        );
+        assert_eq!(artifacts(&catalog), before);
+    }
+    let index = fs::read_to_string(catalog.join("views/index.html")).unwrap();
+    for view in ["class", "class-focus", "api", "network", "services"] {
+        assert!(index.contains(&format!("href=\"{view}/index.html\"")));
+    }
+    success(f.catalog(&catalog).output().unwrap());
+    assert!(!f.calls.exists() && !f.renders.exists());
+    f.safe();
+}
+
+#[test]
+fn native_saved_workflow_extract_only_inherits_backend_and_rejects_stale_source() {
+    let f = Fixture::with_python("/missing/discovery-python".into());
+    let saved = success(
+        f.discover()
+            .args(["--python-backend", "native", "--json", "--limit", "100"])
+            .output()
+            .unwrap(),
+    );
+    let catalog = directory(&saved, "catalogDirectory");
+    let selected = item(&saved, "workflow", ".endpoint");
+    let id = selected["id"].as_str().unwrap();
+    let report = success(
+        f.diagram(&catalog)
+            .args(["--entry", id, "--extract-only"])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(report["status"], "extracted");
+    assert_eq!(report["snapshotId"], saved["snapshotId"]);
+    assert_eq!(report["focus"]["symbol"], selected["factId"]);
+    let run = directory(&report, "runDirectory");
+    let packet = read_json(&run.join("evidence-packet.json"));
+    assert_eq!(packet["snapshotId"], saved["snapshotId"]);
+    assert_eq!(packet["focus"]["anchor"]["id"], selected["factId"]);
+    let before = artifacts(&catalog);
+    fs::write(f.root.join("new.py"), "def changed():\n    pass\n").unwrap();
+    rejected(
+        f.diagram(&catalog)
+            .args(["--entry", id, "--extract-only"])
+            .output()
+            .unwrap(),
+        "stale",
+    );
+    assert_eq!(artifacts(&catalog), before);
+    assert!(!f.calls.exists() && !f.renders.exists());
+    f.safe();
+}
+
+#[test]
+fn native_and_helper_rescans_replace_snapshot_without_stale_view_aliases() {
+    let Some(f) = Fixture::new() else { return };
+    let native = success(
+        f.discover()
+            .args(["--python-backend", "native", "--json"])
+            .output()
+            .unwrap(),
+    );
+    let catalog = directory(&native, "catalogDirectory");
+    success(
+        f.diagram(&catalog)
+            .args(["--kind", "class", "--no-render"])
+            .output()
+            .unwrap(),
+    );
+    assert!(catalog.join("views/index.html").is_file());
+    let helper = f.saved();
+    assert_eq!(helper["catalogDirectory"], native["catalogDirectory"]);
+    assert_ne!(helper["snapshotId"], native["snapshotId"]);
+    assert!(!catalog.join("views").exists());
+    success(
+        f.diagram(&catalog)
+            .args(["--kind", "class", "--no-render"])
+            .output()
+            .unwrap(),
+    );
+    let again = success(
+        f.discover()
+            .args(["--python-backend", "native", "--json"])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(again["snapshotId"], native["snapshotId"]);
+    assert!(!catalog.join("views").exists());
+    assert!(!f.calls.exists() && !f.renders.exists());
+    f.safe();
+}
 
 #[test]
 fn discovery_counts_pages_filters_and_candidate_fields() {

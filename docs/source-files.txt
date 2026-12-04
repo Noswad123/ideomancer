@@ -24,6 +24,7 @@ docs/python-analysis.md
 docs/python-byte-lexer-baseline.json
 docs/python-g4-admission-boundaries.md
 docs/python-native-g4-obligations.json
+docs/python-native-backend.md
 docs/python-native-resource-audit.md
 docs/python-native-target-312-v1.json
 docs/python-native-replacement-feasibility.md
@@ -141,6 +142,7 @@ src/analysis/python_ruff/metadata.rs
 src/analysis/python_ruff/source.rs
 src/analysis/python_ruff/native_target.rs
 src/analysis/python_ruff/native_control_tests.rs
+src/analysis/python_ruff/public_native.rs
 src/analysis/python_ruff/source_initialization_tests.rs
 src/analysis/python_ruff/type_comments.rs
 src/analysis/python_ruff/unicode15.rs

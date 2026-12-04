@@ -23,7 +23,7 @@ or that a whole application is understood. There are no promised dates.
 | I2 | Read-only facts and validated class-model augmentation | Synthetic integration and a bounded real-source explicit-configuration slice accepted | Preserve immutability, identity checks and provenance; broader framework/runtime interpretation remains separate |
 | I3 | Harden and release the consumable engine | **Next: release and history review** | An approved immutable release works as an upstream or mirrored dependency |
 | P0 | Shared parser backend and native JS/TS Tree-sitter migration | Scoped source/facts, rendered-diagram usefulness and external explicit-configuration boundary accepted; release gates separate | Preserve fact/proof/output contracts; no Node discovery prerequisite; package/consumer checks and supported-platform release validation |
-| P1 | Native Python backend | Finite private Native v1 approved; bounded semantic-working IMPLEMENTATION + DELIVERY PASS; compatibility Pending, G4 OPEN; legacy helper retained | [Current semantic-working budget](docs/python-analysis.md#native-v1-independent-semantic-working-budget): controls-2, per-file 32 MiB live reservations independent of sink capacity. Main reports 639 Ruff ordinary PASS / 36 ignored (not full-project library), 26 API, 204 explicit gates, 526 unique Python across lanes, final fmt/Clippy/source/vendor/target PASS. Fresh consumer/guarded cleanup PASS with exact SOURCE snapshot/limits centrally; target ABSENT, already_clean/Git diff check PASS, no Cargo afterward, no owned run retained. Docs FROZEN for final read-only checks without rebuilding; no new-feature authorization. Full audit NOT_ENUMERATED, closureEvidence=[]; six OPEN / resources IN_PROGRESS / initialization CLOSED (`openObligations=7`). Only bounded adapter gap implemented, not resource-audit closure. **STOP initialization substages**; no G5/G6 or cutover approval. Historical controls-1 receipts remain separate. |
+| P1 | Practical native Python opt-in; strict replacement separate | Explicitly approved experimental public opt-in for facts/catalogs/classes/workflows; helper default preserved | [Native Python guide](docs/python-native-backend.md): CLI/API selection, native evidence identity, saved-backend freshness and no helper fallback. Integration validation belongs to main; no new PASS claimed here. Exact CPython G4 stays OPEN and DEFERRED as a separate compatibility project; full resource proof pending. Normative private G5/G6/default gates unchanged, not claimed passed. |
 | P2 | Rust Tree-sitter backend and language facts | Next parser milestone; Rust analysis not implemented | Model Rust structs, enums, traits, impls, functions and modules honestly; no build scripts or macro execution |
 | I4 | Broader language/model capabilities | Later | Independent use cases justify each extension without weakening the boundary |
 
@@ -31,14 +31,21 @@ P0 scoped acceptance is closed: useful rendered views and one real-source consum
 extension have been reviewed without adding private interpretation to the engine.
 This does not approve general framework semantics, runtime wiring or publication.
 Release gates remain separate from parser development; no milestone authorizes a
-commit, push or release. P1 starts with an executable AST behavior contract, not a
-new backend switch or a default replacement. Python and Rust Tree-sitter remain
-undelivered, not a claim that all languages are native today. Optional Mermaid SVG rendering and browser checks still use external
+commit, push or release. P1's explicitly approved practical milestone now permits
+the native Python backend switch independently of strict replacement; it does not
+replace the helper default. Rust analysis remains undelivered, and Python uses
+embedded Ruff rather than the private Tree-sitter reference. Optional Mermaid SVG rendering and browser checks still use external
 Node/Chromium tooling independently of JS/TS discovery.
 
 ### Parser Acceptance
 
-**Current: [independent Native v1 semantic-working budget](docs/python-analysis.md#native-v1-independent-semantic-working-budget).**
+Current use starts with the [practical native Python opt-in](docs/python-native-backend.md).
+Do not treat another exact-G4 microfix as the default priority. Strict compatibility
+work is deferred separately; the normative private target and progress ledger are
+unchanged. The following checkpoints preserve historical receipts/hashes, not current
+public integration status, validation, or cache state.
+
+**Historical: [independent Native v1 semantic-working budget](docs/python-analysis.md#native-v1-independent-semantic-working-budget).**
 Controls-2 uses a per-file `NativeWorking` live ledger, default 32 MiB, independent
 of shared sink storage. Semantic/Context `SemanticWorking` quota debits are typed
 and local; baseline-only rollback preserves siblings. Genuine sink capacity,

@@ -472,6 +472,10 @@ pub fn discover(root: &Path, out: &Path, python: &Path) -> Result<Store, String>
     discover_with(root, out, || analysis::extract(root, python))
 }
 
+pub fn discover_python_native(root: &Path, out: &Path) -> Result<Store, String> {
+    discover_with(root, out, || analysis::extract_python_native(root))
+}
+
 pub fn discover_javascript(root: &Path, out: &Path) -> Result<Store, String> {
     discover_with(root, out, || analysis::extract_javascript(root))
 }
@@ -745,6 +749,7 @@ pub(crate) fn diagram_augmented(
             root: store.catalog.source_root.clone().into(),
             out: ".ideomancer/analyses".into(),
             python: options.python,
+            python_backend: analysis::PythonBackend::from_evidence(&store.evidence)?,
             agent: options.agent,
             model: options.model,
             timeout_seconds: options.timeout_seconds,

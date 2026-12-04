@@ -10,6 +10,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use tempfile::{tempdir, TempDir};
 
 fn cli() -> Command {
@@ -366,6 +367,140 @@ fn bundled_skill_is_visible_without_python_or_an_agent() {
 }
 
 #[test]
+fn native_inspect_needs_no_python_and_rejects_backend_state_tampering() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("source");
+    let run = temp.path().join("native-run");
+    let marker = temp.path().join("MUST_NOT_EXECUTE");
+    fs::create_dir(&root).unwrap();
+    fs::write(
+        root.join("app.py"),
+        format!(
+            "from pathlib import Path\nPath({}).touch()\ndef serve():\n    return 42\n",
+            serde_json::to_string(marker.to_str().unwrap()).unwrap()
+        ),
+    )
+    .unwrap();
+    let inspect = |python: &Path| {
+        cli()
+            .arg("inspect")
+            .arg(&root)
+            .arg("--out")
+            .arg(&run)
+            .args(["--python-backend", "native", "--python"])
+            .arg(python)
+            .output()
+            .unwrap()
+    };
+    let state = json_success(&inspect(&temp.path().join("missing-python")));
+    assert_eq!(state["pythonBackend"], "native");
+    assert!(state.get("python").is_none());
+    let evidence = read_json(&run.join("evidence.json"));
+    assert_eq!(evidence["schemaVersion"], "ideomancer.evidence.v2");
+    assert_eq!(
+        evidence["extractorVersion"],
+        "python-native-ruff-experimental-1"
+    );
+    assert_eq!(evidence["language"]["name"], "python");
+    assert_eq!(evidence["language"]["parser"], "ruff");
+    assert_eq!(evidence["language"]["runtime"], "native");
+    assert!(evidence.get("pythonVersion").is_none());
+    assert_eq!(
+        json_success(&inspect(Path::new("different/missing-python"))),
+        state
+    );
+    for mutation in ["missing-backend", "helper", "native-with-python", "unknown"] {
+        let mut tampered = state.clone();
+        match mutation {
+            "missing-backend" => {
+                tampered.as_object_mut().unwrap().remove("pythonBackend");
+                tampered["python"] = "python3.12".into();
+            }
+            "helper" => {
+                tampered["pythonBackend"] = "helper".into();
+                tampered["python"] = "python3.12".into();
+            }
+            "native-with-python" => tampered["python"] = "python3.12".into(),
+            _ => tampered["pythonBackend"] = "unknown".into(),
+        }
+        fs::write(
+            run.join("state.json"),
+            serde_json::to_vec(&tampered).unwrap(),
+        )
+        .unwrap();
+        failure(&cli().arg("status").arg(&run).output().unwrap());
+    }
+    fs::write(run.join("state.json"), serde_json::to_vec(&state).unwrap()).unwrap();
+    assert_eq!(
+        json_success(&cli().arg("status").arg(&run).output().unwrap()),
+        state
+    );
+    let original_evidence = fs::read(run.join("evidence.json")).unwrap();
+    for mutation in ["helper-evidence", "wrong-runtime", "python-version"] {
+        let mut tampered = evidence.clone();
+        match mutation {
+            "helper-evidence" => {
+                tampered["schemaVersion"] = "ideomancer.evidence.v1".into();
+                tampered["extractorVersion"] = "python-static-8-generic-facts".into();
+                tampered["pythonVersion"] = "3.12.synthetic".into();
+                tampered.as_object_mut().unwrap().remove("language");
+            }
+            "wrong-runtime" => tampered["language"]["runtime"] = "python".into(),
+            _ => tampered["pythonVersion"] = "3.12.synthetic".into(),
+        }
+        let bytes = serde_json::to_vec(&tampered).unwrap();
+        let mut bound_state = state.clone();
+        bound_state["evidenceSha256"] = format!("{:x}", Sha256::digest(&bytes)).into();
+        fs::write(run.join("evidence.json"), bytes).unwrap();
+        fs::write(
+            run.join("state.json"),
+            serde_json::to_vec(&bound_state).unwrap(),
+        )
+        .unwrap();
+        failure(&cli().arg("status").arg(&run).output().unwrap());
+    }
+    fs::write(run.join("evidence.json"), original_evidence).unwrap();
+    fs::write(run.join("state.json"), serde_json::to_vec(&state).unwrap()).unwrap();
+    success(&cli().arg("status").arg(&run).output().unwrap());
+    assert!(!marker.exists());
+}
+
+#[test]
+fn native_saved_backend_controls_acceptance_freshness_and_accepted_reuse() {
+    let Some(mut f) = Fixture::new() else { return };
+    // The protocol stub retains its trusted interpreter; extraction gets no executable.
+    f.python = f.run.with_file_name("missing-python");
+    success(
+        &cli()
+            .arg("inspect")
+            .arg(&f.root)
+            .arg("--out")
+            .arg(&f.run)
+            .args(["--python-backend", "native", "--python"])
+            .arg(&f.python)
+            .output()
+            .unwrap(),
+    );
+    let ready = json_success(&f.interpret("valid").output().unwrap());
+    assert_eq!(ready["pythonBackend"], "native");
+    let fingerprint = ready["proposalSha256"].as_str().unwrap();
+    let source = fs::read(f.root.join("storage.py")).unwrap();
+    fs::write(f.root.join("storage.py"), "def load():\n    return 43\n").unwrap();
+    let stale = f.accept(fingerprint);
+    failure(&stale);
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("Source changed"));
+    f.unaccepted();
+    fs::write(f.root.join("storage.py"), source).unwrap();
+    assert_eq!(json_success(&f.accept(fingerprint))["status"], "accepted");
+    fs::remove_dir_all(&f.root).unwrap();
+    let before = f.artifacts();
+    assert_eq!(json_success(&f.accept(fingerprint))["status"], "accepted");
+    assert_eq!(f.artifacts(), before);
+    assert_eq!(f.calls().len(), 1);
+    assert!(!f.marker.exists());
+}
+
+#[test]
 fn inspect_interpret_review_accept_and_emit_are_offline_and_idempotent() {
     let Some(f) = Fixture::new() else { return };
     let extracted = json_success(&f.inspect());
@@ -682,9 +817,30 @@ fn structured_agent_failures_preserve_safe_diagnostics_and_require_explicit_retr
 fn legacy_states_without_optional_timing_fields_load_and_remain_reusable() {
     let Some(f) = Fixture::new() else { return };
     success(&f.inspect());
+    let before = f.artifacts();
+    failure(
+        &cli()
+            .arg("inspect")
+            .arg(&f.root)
+            .arg("--out")
+            .arg(&f.run)
+            .args(["--python-backend", "native"])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(
+        f.artifacts(),
+        before,
+        "native inspection reused a helper run"
+    );
     for expected in ["extracted", "proposal_ready"] {
         let path = f.run.join("state.json");
         let mut state = read_json(&path);
+        assert!(
+            state.get("pythonBackend").is_none(),
+            "legacy helper shape changed"
+        );
+        assert!(!state["python"].as_str().unwrap().is_empty());
         let fields = state.as_object_mut().unwrap();
         for field in ["agentTimeoutMs", "elapsedMs"] {
             let removed = fields.remove(field);

@@ -14,15 +14,28 @@ artifacts, not snapshot history. Hashes and format versions remain in receipts.
 
 ```sh
 ideomancer discover /path/to/app
+ideomancer discover /path/to/app --python-backend native
 ideomancer discover /path/to/app --kind workflow --query submit --limit 20 --json
 ```
 
-`discover ROOT [--out BASE] [--python PROGRAM]` scans source with a trusted Python
->=3.12 AST helper on Unix (Linux/macOS). It imports or executes no application code
+`discover ROOT [--out BASE] [--python-backend helper|native] [--python PROGRAM]`
+defaults to the trusted Python >=3.12 AST helper on Unix (Linux/macOS).
+The explicitly approved experimental native opt-in uses embedded Ruff instead;
+it does not discover/launch Python or fall back to the helper, and ignores an
+unused `--python` path without validating it. Neither imports or executes application code
 and invokes no agent or renderer. The default interpreter is `python3.12`,
 overridable by `IDEOMANCER_PYTHON` or the explicit flag. The output container
 defaults to `.ideomancer/catalogs` relative to the invocation cwd, not the app.
 Parents and the application-named current catalog directory are created automatically.
+
+Use a binary rebuilt from this checkout if an installed binary lacks the flag.
+See [Native Python](python-native-backend.md) for practical CLI/API examples and
+evidence v2 metadata. Native always warns `python_native_experimental`;
+`complete` requires scan completion and all selected files accepted for facts,
+not exact CPython compatibility. Per-file `python_native_file_status` rejections
+retain only module/hash baselines and continue siblings; terminal capacity or
+cancellation errors publish no successful partial evidence. Strict G4 is OPEN and
+DEFERRED separately; private G5/G6/default gates are unchanged, not claimed passed.
 
 Python remains the default. For the offline JS/TS source-navigation MVP:
 
@@ -691,8 +704,9 @@ ambiguous selections fail locally; choose a precise ID instead of guessing.
 Do not combine `--entry` with `--query`, `--path`, or paging overrides.
 
 For Python, without `--view`, workflow kind requires **one** selected entry, never an automatic batch. It uses
-the existing focused `analyze` path and re-extracts live source with the selected
-interpreter. Before any model call, the live snapshot must match the saved catalog
+the existing focused `analyze` path and re-extracts live source with the saved
+backend: native catalogs inherit native without a Python process; helper catalogs
+use the selected interpreter. Before any model call, the live snapshot must match the saved catalog
 snapshot; a mismatch fails with rediscovery guidance, without silently refocusing
 or dispatching the agent. Run `discover` again and explicitly review/select the new
 candidate. Incomplete extraction also blocks the agent.
@@ -753,6 +767,10 @@ SHA-256 receipts bind saved catalog/evidence; loads verify hashes and rebuild
 claims from stored evidence, never live source. Do not edit fingerprinted files.
 Identical discovery reuses the verified current directory; changed source/evidence
 replaces it and removes stale views. Old snapshots are not retained.
+Native Python records its backend for workflow reuse and uses distinct snapshot
+identity binding the pipeline, bridge/analysis source fingerprints, package context,
+and captured files. It does not rewrite or upgrade legacy helper evidence.
+Saved local/source-only views still need neither Python nor a rescan.
 JS/TS evidence uses `ideomancer.evidence.v2` with a `language` metadata object
 (`name`, `parser`, `parserVersion`, `parserSha256`, `runtime`, `runtimeVersion`,
 `scanPolicy`); JS/TS never occupies `pythonVersion`. Snapshot identity binds

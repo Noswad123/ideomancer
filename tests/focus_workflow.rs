@@ -16,6 +16,86 @@ const POLICY: &str = "architecture-focus.v1";
 const GLOBAL_SKILL: &str = include_str!("../skills/architecture-interpretation/SKILL.md");
 const MAX_BYTES: usize = 192 * 1024;
 
+#[test]
+fn native_focused_extract_only_retains_language_without_python_version_or_execution() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("source");
+    let base = temp.path().join("analyses");
+    let marker = temp.path().join("TARGET_MUST_NOT_EXECUTE");
+    fs::create_dir(&root).unwrap();
+    fs::write(
+        root.join("app.py"),
+        format!(
+            "from pathlib import Path\nPath({}).touch()\ndef helper():\n    return 42\ndef serve():\n    return helper()\n",
+            serde_json::to_string(marker.to_str().unwrap()).unwrap()
+        ),
+    )
+    .unwrap();
+    let report = success(
+        &cli()
+            .arg("analyze")
+            .arg(&root)
+            .arg("--out")
+            .arg(&base)
+            .args(["--python-backend", "native", "--python"])
+            .arg(temp.path().join("missing-python"))
+            .args(["--focus", "app.serve", "--extract-only"])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(report["status"], "extracted");
+    assert!(report["error"].is_null());
+    let directory = run(&report);
+    let full = read_json(&directory.join("evidence.json"));
+    let packet = read_json(&directory.join("evidence-packet.json"));
+    assert_eq!(packet["schemaVersion"], "ideomancer.evidence.v2");
+    assert_eq!(packet["language"], full["language"]);
+    assert_eq!(packet["language"]["name"], "python");
+    assert_eq!(packet["language"]["runtime"], "native");
+    assert!(packet.get("pythonVersion").is_none());
+    assert_eq!(packet["focus"]["requestedSymbol"], "app.serve");
+    assert!(!packet["focus"]["links"].as_array().unwrap().is_empty());
+    let coverage = read_json(&directory.join("evidence-coverage.json"));
+    assert_eq!(
+        coverage["inputBytes"],
+        serde_json::to_vec(&packet).unwrap().len()
+    );
+    assert!(!marker.exists());
+}
+
+#[test]
+fn native_focused_interpretation_and_acceptance_use_the_saved_backend() {
+    let Some(mut f) = Fixture::new() else { return };
+    f.install_agent();
+    f.python = f.base.with_file_name("missing-python");
+    let report = success(
+        &f.focused("app.endpoint")
+            .args(["--python-backend", "native"])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(report["status"], "proposal_ready");
+    let directory = run(&report);
+    let packet = read_json(&directory.join("evidence-packet.json"));
+    assert_eq!(packet["language"]["parser"], "ruff");
+    assert!(packet.get("pythonVersion").is_none());
+    assert_eq!(f.calls().len(), 1);
+    assert_eq!(f.calls()[0]["input"], packet);
+    let state = success(
+        &cli()
+            .arg("accept")
+            .arg(&directory)
+            .arg("--proposal-sha256")
+            .arg(report["proposalSha256"].as_str().unwrap())
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(state["status"], "accepted");
+    assert_eq!(state["pythonBackend"], "native");
+    assert!(state.get("python").is_none());
+    f.safe();
+}
+
 fn cli() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ideomancer"));
     for key in [

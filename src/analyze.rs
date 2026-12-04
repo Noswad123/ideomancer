@@ -11,6 +11,7 @@ pub struct Options {
     pub root: PathBuf,
     pub out: PathBuf,
     pub python: PathBuf,
+    pub python_backend: analysis::PythonBackend,
     pub agent: PathBuf,
     pub model: Option<String>,
     pub timeout_seconds: u64,
@@ -304,7 +305,9 @@ pub fn run(options: Options) -> Result<Report, String> {
     let run = base.join(workflow::app_name(&source_root)?);
     let _lock = workflow::Lock::acquire(&run)?;
     let previous = workflow::tree_snapshot(&run)?;
-    let evidence = analysis::extract(&options.root, &options.python)?;
+    let evidence = options
+        .python_backend
+        .extract(&options.root, &options.python)?;
     if options
         .expected_snapshot
         .as_deref()
@@ -313,10 +316,18 @@ pub fn run(options: Options) -> Result<Report, String> {
         return Err("Catalog snapshot is stale for this source/interpreter. Rediscover before starting a workflow diagram; no agent was invoked.".into());
     }
     let mut identity = json!({"version":"analyze.v1", "sourceRoot":source_root,
-        "snapshotId":evidence.snapshot_id,"evidence":hash(&json_bytes(&evidence)?),"python":program_identity(&options.python)?,
+        "snapshotId":evidence.snapshot_id,"evidence":hash(&json_bytes(&evidence)?),
         "skill":hash(workflow::instructions_for(options.focus.is_some()).as_bytes()),
         "packetPolicy":if options.focus.is_some() { focus::POLICY_VERSION } else { packet::POLICY_VERSION },
         "agent":program_identity(&options.agent)?,"model":options.model});
+    match options.python_backend {
+        analysis::PythonBackend::Helper => {
+            identity["python"] = json!(program_identity(&options.python)?);
+        }
+        analysis::PythonBackend::Native => {
+            identity["pythonBackend"] = json!(options.python_backend);
+        }
+    }
     if let Some(focus) = &options.focus {
         identity["focus"] = serde_json::to_value(focus).map_err(|e| e.to_string())?;
     }

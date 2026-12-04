@@ -22,6 +22,28 @@ workflow analysis without `--view`, including `--extract-only`, is rejected befo
 Python/model dispatch. Use `--view services|network`; no agent fallback is attempted.
 See [JS/TS analysis](javascript-typescript-analysis.md) for the separate trust boundary.
 
+Python extraction also has an explicitly approved experimental embedded-Ruff opt-in:
+`--python-backend native` on `discover`, `inspect`, and `analyze`. The default helper
+and its `--python PATH` selection remain unchanged. Native ignores unused Python
+paths, performs no interpreter discovery or Python subprocess, and never falls back.
+It is static AST parsing to generic facts, not CPython AST-object export or code
+execution. Exact CPython G4 remains OPEN and DEFERRED as a separate compatibility
+project; private G5/G6/default gates are unchanged and not claimed passed. See the
+[native guide](python-native-backend.md) for metadata, diagnostics, limits, and examples.
+
+```sh
+ideomancer analyze /path/app --extract-only --python-backend native --no-render
+ideomancer analyze /path/app --extract-only --python-backend native --focus app.serve
+ideomancer inspect /path/app --out /existing/parent/run --python-backend native
+```
+
+Native runs record the backend; first acceptance rescans with native. Workflow
+`diagram` inherits its saved catalog's backend and checks the live snapshot before
+dispatch. Saved local views, `status`, and source-only presentation do not require
+Python or a rescan. Native completeness means scan/all-files accepted facts, not
+exact CPython compatibility; incomplete evidence still blocks agent dispatch.
+Terminal capacity/cancellation errors publish no successful partial evidence.
+
 ## API / Interfaces
 
 ```sh
@@ -193,9 +215,11 @@ Changed view inputs replace the validated bundle, not create hash/version folder
 
 ## Advanced Analysis
 
-On Unix (Linux/macOS), install trusted Python >=3.12, Djinn, and Mermaid CLI
-(`mmdc`), and build/install Ideomancer as described in the [README](../README.md).
-Configure supported global Djinn model/auth (including supported stored OAuth), then run:
+Use Ideomancer built from this checkout as described in the [README](../README.md).
+On Unix (Linux/macOS), the default helper requires trusted Python >=3.12; native
+extraction does not. Agent analysis separately requires trusted Djinn and configured
+global model/auth (including supported stored OAuth); SVG rendering requires trusted
+Mermaid CLI (`mmdc`). Extraction-only needs neither agent nor renderer. For agent analysis:
 
 ```sh
 ideomancer analyze /path/app
@@ -222,7 +246,7 @@ descriptors with no-follow checks. Relative paths are rooted at the canonical
 invocation cwd. Only the known root-level macOS `/var` and `/tmp` aliases receive
 special handling; arbitrary symlink ancestors are rejected.
 
-Syntax: `analyze ROOT [--out BASE] [--python PATH] [--agent PATH] [--model M]
+Syntax: `analyze ROOT [--out BASE] [--python-backend helper|native] [--python PATH] [--agent PATH] [--model M]
 [--mmdc PATH] [--timeout-seconds SECONDS] [--retry] [--extract-only] [--no-render]
 [--focus SYMBOL [--focus-hops HOPS] [--focus-facts FACTS]]`.
 Both `analyze` and `interpret` default to a 300-second controller wall timeout
@@ -251,7 +275,7 @@ JS/TS `discover --lang js` uses native compiled-in Tree-sitter, not Node/compile
 configuration. Obsolete `--node` / `--typescript` flags and `IDEOMANCER_NODE` /
 `IDEOMANCER_TYPESCRIPT` settings are rejected with actionable errors; remove/unset
 them. This does not remove external Node/Chromium requirements for optional SVG
-rendering or browser checks, and Python still needs its Python >=3.12 AST helper.
+rendering or browser checks. Only the default Python helper backend needs Python >=3.12.
 `present` also honors
 `IDEOMANCER_MMDC` (explicit `--mmdc` wins, default `mmdc`). Use explicit flags for
 the other lower-level commands. There is no file-based config or automatic selection of an
@@ -481,8 +505,8 @@ Repeating `analyze` with the same full evidence and configuration reuses the sav
 proposal and recorded SVG without another agent/render call. A fresh agent call
 can be nondeterministic; cached repeats are deterministic reuse, not a claim that
 independent model calls produce identical proposals. Source root/snapshot, the
-full evidence fingerprint (including diagnostics and completeness), interpreter
-selection, bundled skill, agent path, and requested model form the run key.
+full evidence fingerprint (including diagnostics and completeness), backend selection
+(interpreter selection for helper), bundled skill, agent path, and requested model form the run key.
 Extractor version is part of evidence identity, and packet policy is also in the
 analysis key. Identity changes replace the validated current run, rather than
 creating another subdirectory or preserving old proposals. Focused state includes
@@ -811,7 +835,8 @@ skill instructions sandbox an arbitrary executable. Djinn's structured boundary
 does not register tools or discover repository/session context.
 
 The UTF-8 JSON request uses `protocolVersion: "agent-execution.v1"`, `requestId`,
-`instructions` (the bundled skill), `input` (`ideomancer.evidence.v1` evidence,
+`instructions` (the bundled skill), `input` (`ideomancer.evidence.v1` helper or
+`ideomancer.evidence.v2` native Python evidence,
 possibly a selected subset with `selection` metadata),
 `responseSchema` (draft-07), optional nonblank `model`, and optional integer
 `timeoutMs` (100 through 600000). Ideomancer includes `timeoutMs` on each new attempt

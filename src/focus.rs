@@ -986,8 +986,14 @@ impl Selection<'_> {
         }
         let mut input = json!({"schemaVersion": self.evidence.schema_version,
             "snapshotId": self.evidence.snapshot_id, "extractorVersion": self.evidence.extractor_version,
-            "pythonVersion": self.evidence.python_version, "diagnostics": self.evidence.diagnostics,
+            "diagnostics": self.evidence.diagnostics,
             "complete": self.evidence.complete});
+        if !self.evidence.python_version.is_empty() {
+            input["pythonVersion"] = json!(self.evidence.python_version);
+        }
+        if let Some(language) = &self.evidence.language {
+            input["language"] = json!(language);
+        }
         input["facts"] = json!(self.chosen.iter().map(|&i| facts[i]).collect::<Vec<_>>());
         let mut files: Vec<_> = self
             .evidence

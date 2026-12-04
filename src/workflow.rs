@@ -43,13 +43,24 @@ const FILE_LIMIT: u64 = 40 * 1024 * 1024;
 const REQUEST_LIMIT: usize = 16 * 1024 * 1024;
 const RESPONSE_LIMIT: usize = 8 * 1024 * 1024;
 
+fn is_helper_backend(backend: &analysis::PythonBackend) -> bool {
+    *backend == analysis::PythonBackend::Helper
+}
+
+fn empty_path(path: &Path) -> bool {
+    path.as_os_str().is_empty()
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RunState {
     schema_version: String,
     run_id: String,
     source_root: PathBuf,
+    #[serde(default, skip_serializing_if = "empty_path")]
     python: PathBuf,
+    #[serde(default, skip_serializing_if = "is_helper_backend")]
+    python_backend: analysis::PythonBackend,
     pub snapshot_id: String,
     evidence_sha256: String,
     skill_sha256: String,
@@ -545,6 +556,17 @@ fn load(dir: &Path) -> Result<(RunState, Evidence), String> {
         }
     }
     let state: RunState = parse(&read(&dir.join("state.json"))?)?;
+    match state.python_backend {
+        analysis::PythonBackend::Helper => {
+            if empty_path(&state.python) || program_path(&state.python)? != state.python {
+                return Err("Helper workflow requires a normalized Python executable".into());
+            }
+        }
+        analysis::PythonBackend::Native if !empty_path(&state.python) => {
+            return Err("Native workflow must not store a Python executable".into());
+        }
+        analysis::PythonBackend::Native => {}
+    }
     if fs::symlink_metadata(dir.join("identity.json")).is_ok() {
         let identity: Value = parse(&read(&dir.join("identity.json"))?)?;
         let expected_keys = [
@@ -553,6 +575,7 @@ fn load(dir: &Path) -> Result<(RunState, Evidence), String> {
             "snapshotId",
             "evidence",
             "python",
+            "pythonBackend",
             "skill",
             "packetPolicy",
             "agent",
@@ -566,7 +589,17 @@ fn load(dir: &Path) -> Result<(RunState, Evidence), String> {
             || identity["sourceRoot"] != json!(state.source_root)
             || identity["snapshotId"] != state.snapshot_id
             || identity["evidence"] != state.evidence_sha256
-            || identity["python"] != json!(state.python)
+            || match state.python_backend {
+                analysis::PythonBackend::Helper => {
+                    identity["python"] != json!(state.python)
+                        || identity
+                            .get("pythonBackend")
+                            .is_some_and(|value| value != "helper")
+                }
+                analysis::PythonBackend::Native => {
+                    identity["pythonBackend"] != "native" || identity.get("python").is_some()
+                }
+            }
             || identity["skill"] != state.skill_sha256
             || identity["packetPolicy"] != json!(state.packet_policy_version)
             || identity.get("focus")
@@ -600,6 +633,9 @@ fn load(dir: &Path) -> Result<(RunState, Evidence), String> {
     let evidence: Evidence = parse(&verify(dir, "evidence.json", &state.evidence_sha256)?)?;
     if evidence.validate_language()? != analysis::Language::Python {
         return Err("Agent workflows currently support Python/FastAPI evidence only; use a local JS/TS --view diagram instead".into());
+    }
+    if analysis::PythonBackend::from_evidence(&evidence)? != state.python_backend {
+        return Err("Evidence backend does not match workflow state".into());
     }
     if evidence.snapshot_id != state.snapshot_id || evidence.complete != state.complete {
         return Err("Evidence does not match workflow state".into());
@@ -700,7 +736,20 @@ fn program_path(program: &Path) -> Result<PathBuf, String> {
 }
 
 pub fn inspect(root: &Path, out: &Path, python: &Path) -> Result<RunState, String> {
-    let evidence = analysis::extract(root, python)?;
+    let evidence = analysis::PythonBackend::Helper.extract(root, python)?;
+    save_inspection(root, out, python, evidence)
+}
+
+pub fn inspect_with_backend(
+    root: &Path,
+    out: &Path,
+    python: &Path,
+    backend: analysis::PythonBackend,
+) -> Result<RunState, String> {
+    if backend == analysis::PythonBackend::Helper {
+        return inspect(root, out, python);
+    }
+    let evidence = backend.extract(root, python)?;
     save_inspection(root, out, python, evidence)
 }
 
@@ -738,7 +787,16 @@ pub(crate) fn save_inspection_locked(
         return Err("No eligible Python sources found".into());
     }
     let source_root = fs::canonicalize(root).map_err(|e| e.to_string())?;
-    let python = program_path(python)?;
+    let python_backend = analysis::PythonBackend::from_evidence(&evidence)?;
+    let python = match python_backend {
+        analysis::PythonBackend::Helper => {
+            if empty_path(python) {
+                return Err("Helper workflow requires a Python executable".into());
+            }
+            program_path(python)?
+        }
+        analysis::PythonBackend::Native => PathBuf::new(),
+    };
     let evidence_bytes = encoded(&evidence)?;
     let evidence_sha256 = hash(&evidence_bytes);
     if fs::symlink_metadata(out).is_ok() {
@@ -746,6 +804,7 @@ pub(crate) fn save_inspection_locked(
         let (state, _) = load(&dir)?;
         if state.source_root != source_root
             || state.python != python
+            || state.python_backend != python_backend
             || state.evidence_sha256 != evidence_sha256
             || state.skill_sha256 != hash(instructions_for(focus.is_some()).as_bytes())
             || state.packet_policy_version.as_deref() != Some(packet_policy(focus.is_some()))
@@ -799,6 +858,12 @@ pub(crate) fn save_inspection_locked(
         policy,
     ))
     .map_err(|e| e.to_string())?;
+    if python_backend == analysis::PythonBackend::Native {
+        identity
+            .as_array_mut()
+            .ok_or("Invalid run identity")?
+            .push(json!({"pythonBackend": python_backend}));
+    }
     if let Some(focus) = &focus {
         identity
             .as_array_mut()
@@ -810,6 +875,7 @@ pub(crate) fn save_inspection_locked(
         run_id: hash(&encoded(&identity)?),
         source_root,
         python,
+        python_backend,
         snapshot_id: evidence.snapshot_id.clone(),
         evidence_sha256,
         skill_sha256,
@@ -1485,10 +1551,12 @@ pub fn accept(run: &Path, fingerprint: &str) -> Result<RunState, String> {
     if state.status == "accepted" {
         return Ok(state);
     }
-    if evidence.extractor_version != analysis::EXTRACTOR_VERSION {
+    if evidence.extractor_version != state.python_backend.extractor_version() {
         return Err("Extractor changed since inspection; generate and review a new run before first acceptance".into());
     }
-    let current = analysis::extract(&state.source_root, &state.python)?;
+    let current = state
+        .python_backend
+        .extract(&state.source_root, &state.python)?;
     if !current.complete || current.snapshot_id != state.snapshot_id {
         return Err(
             "Source changed since inspection; create a new run and review a fresh proposal".into(),

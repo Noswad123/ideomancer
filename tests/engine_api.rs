@@ -276,6 +276,27 @@ fn requests_reject_capability_smuggling_and_invalid_tool_combinations() {
             "{field}"
         );
     }
+    let native_python = Toolchain::NativePython {};
+    roundtrip(&native_python);
+    assert_eq!(
+        serde_json::to_value(native_python).unwrap(),
+        json!({"language":"python_native"})
+    );
+    for field in [
+        "python",
+        "node",
+        "typescript",
+        "args",
+        "runtime",
+        "fallback",
+    ] {
+        let mut value = json!({"language":"python_native"});
+        value[field] = json!("untrusted");
+        assert!(
+            serde_json::from_value::<Toolchain>(value).is_err(),
+            "{field}"
+        );
+    }
     let js = Toolchain::JavaScriptTypeScript {
         node: "/trusted/node".into(),
         typescript: "/trusted/typescript.js".into(),
@@ -302,6 +323,102 @@ fn requests_reject_capability_smuggling_and_invalid_tool_combinations() {
         discover(&target_tool).unwrap_err().code,
         ErrorCode::InvalidRequest
     );
+}
+
+#[test]
+fn native_python_public_discovery_saved_browse_and_class_diagrams_need_no_python() {
+    let mut fixture = Fixture::new();
+    fixture.disable_tools();
+    fixture.request.toolchain = Toolchain::NativePython {};
+    let first = discover(&fixture.request).unwrap();
+    roundtrip(&first);
+    assert!(first.complete);
+    let evidence: Value =
+        serde_json::from_slice(&fs::read(first.catalog_directory.join("evidence.json")).unwrap())
+            .unwrap();
+    assert_eq!(evidence["schemaVersion"], "ideomancer.evidence.v2");
+    assert_eq!(evidence["language"]["name"], "python");
+    assert_eq!(evidence["language"]["parser"], "ruff");
+    assert_eq!(evidence["language"]["runtime"], "native");
+    assert!(evidence.get("pythonVersion").is_none());
+    assert!(evidence["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["code"] == "python_native_experimental"));
+    let second = discover(&fixture.request).unwrap();
+    assert_eq!(first.snapshot_id, second.snapshot_id);
+    let handle = open_catalog(&first.catalog_directory).unwrap();
+    let page = browse(
+        &handle,
+        &BrowseOptions {
+            kind: Some(ItemKind::Class),
+            ..BrowseOptions::default()
+        },
+    )
+    .unwrap();
+    roundtrip(&page);
+    assert!(page.items.iter().any(|item| item.symbol == "model.Widget"));
+    fs::remove_dir_all(&fixture.request.source_root).unwrap();
+    let diagrams = class_diagrams(&handle, &ClassSelection::All, &RenderMode::SourceOnly).unwrap();
+    roundtrip(&diagrams);
+    assert!(diagrams.coverage.all_selected_classes_represented);
+    assert_eq!(diagrams.coverage.catalog_classes, 1);
+    assert!(diagrams
+        .diagrams
+        .iter()
+        .all(|diagram| diagram.svg.is_none()));
+    assert!(!fixture.marker.exists());
+}
+
+#[test]
+fn native_python_incomplete_files_are_visible_and_hard_limits_do_not_publish() {
+    let mut fixture = Fixture::new();
+    fixture.disable_tools();
+    fixture.request.toolchain = Toolchain::NativePython {};
+    fs::write(
+        fixture.request.source_root.join("broken.py"),
+        "def broken(:\n",
+    )
+    .unwrap();
+    fs::write(
+        fixture.request.source_root.join("unsupported.py"),
+        b"# coding: unknown-experimental-codec\nvalue=1\n",
+    )
+    .unwrap();
+    let report = discover(&fixture.request).unwrap();
+    assert!(!report.complete);
+    let handle = open_catalog(&report.catalog_directory).unwrap();
+    assert!(!browse(&handle, &BrowseOptions::default()).unwrap().complete);
+    let evidence: Value =
+        serde_json::from_slice(&fs::read(report.catalog_directory.join("evidence.json")).unwrap())
+            .unwrap();
+    for path in ["broken.py", "unsupported.py"] {
+        assert!(evidence["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["path"] == path && d["code"] == "python_native_file_status"));
+        let facts: Vec<_> = evidence["facts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["path"] == path)
+            .collect();
+        assert_eq!(facts.len(), 1);
+        assert_eq!(facts[0]["kind"], "module");
+    }
+    let before = artifacts(&report.catalog_directory);
+    fs::write(
+        fixture.request.source_root.join("oversized.py"),
+        vec![b' '; 1024 * 1024 + 1],
+    )
+    .unwrap();
+    let error = discover(&fixture.request).unwrap_err();
+    assert_eq!(error.code, ErrorCode::DiscoveryFailed);
+    assert!(error.message.contains("1 MiB"));
+    assert_eq!(artifacts(&report.catalog_directory), before);
+    assert!(!fixture.marker.exists());
 }
 
 #[test]

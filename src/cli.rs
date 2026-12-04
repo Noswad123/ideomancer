@@ -21,6 +21,9 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Command {
     /// Discover source entry-point candidates locally, then show one page (no agent).
+    #[command(
+        after_help = "Examples:\n  ideomancer discover ./app\n  ideomancer discover ./app --python-backend native\n\nNative Python is experimental and requires no Python executable; helper remains the default."
+    )]
     Discover {
         root: PathBuf,
         /// Explicit source language; no target configuration or manifest is executed.
@@ -28,6 +31,10 @@ enum Command {
         lang: analysis::Language,
         #[arg(long, default_value = ".ideomancer/catalogs")]
         out: PathBuf,
+        /// Python only: helper uses Python >=3.12; experimental native needs no Python. No fallback.
+        #[arg(long, value_enum, default_value = "helper")]
+        python_backend: analysis::PythonBackend,
+        /// Helper executable; ignored (not validated) with --python-backend native.
         #[arg(long, env = "IDEOMANCER_PYTHON", default_value = "python3.12")]
         python: PathBuf,
         /// Retired: native JS/TS discovery needs no Node executable.
@@ -99,11 +106,18 @@ enum Command {
         command: PlanCommand,
     },
     /// Analyze a Python app and return a draft diagram. Sends evidence to the selected agent unless --extract-only.
+    #[command(
+        after_help = "Examples:\n  ideomancer analyze ./app --extract-only\n  ideomancer analyze ./app --python-backend native --extract-only\n  ideomancer analyze ./app --python-backend native --focus app.serve --extract-only\n\nNative Python is experimental and requires no Python executable; helper remains the default."
+    )]
     Analyze {
         root: PathBuf,
         /// Output container; each application's current output replaces its previous run.
         #[arg(long, default_value = ".ideomancer/analyses")]
         out: PathBuf,
+        /// Helper uses Python >=3.12; experimental native needs no Python. No fallback.
+        #[arg(long, value_enum, default_value = "helper")]
+        python_backend: analysis::PythonBackend,
+        /// Helper executable; ignored (not validated) with --python-backend native.
         #[arg(long, env = "IDEOMANCER_PYTHON", default_value = "python3.12")]
         python: PathBuf,
         /// Trusted protocol-compatible agent executable; may contact its provider.
@@ -135,10 +149,17 @@ enum Command {
         mmdc: PathBuf,
     },
     /// Extract Python evidence without importing or running the application.
+    #[command(
+        after_help = "Examples:\n  ideomancer inspect ./app --out ./inspection\n  ideomancer inspect ./app --out ./inspection --python-backend native\n\nNative Python is experimental and requires no Python executable; helper remains the default."
+    )]
     Inspect {
         root: PathBuf,
         #[arg(long)]
         out: PathBuf,
+        /// Helper uses Python >=3.12; experimental native needs no Python. No fallback.
+        #[arg(long, value_enum, default_value = "helper")]
+        python_backend: analysis::PythonBackend,
+        /// Helper executable; ignored (not validated) with --python-backend native.
         #[arg(long, default_value = "python3.12")]
         python: PathBuf,
     },
@@ -364,13 +385,22 @@ fn run() -> Result<bool, IdeomancerError> {
             lang,
             out,
             python,
+            python_backend,
             node,
             typescript,
             filter,
         } => {
             let store = match lang {
-                analysis::Language::Python => discovery::discover(&root, &out, &python),
+                analysis::Language::Python => match python_backend {
+                    analysis::PythonBackend::Helper => discovery::discover(&root, &out, &python),
+                    analysis::PythonBackend::Native => discovery::discover_python_native(&root, &out),
+                },
                 analysis::Language::JavaScriptTypeScript => {
+                    if !python_backend.is_helper() {
+                        return Err(IdeomancerError::Usage(
+                            "--python-backend native applies only to Python discovery, not JavaScript/TypeScript; remove --python-backend".into(),
+                        ));
+                    }
                     if node.is_some() || typescript.is_some() {
                         return Err(IdeomancerError::Usage(
                             "JavaScript/TypeScript discovery is native Tree-sitter: remove --node/--typescript and unset IDEOMANCER_NODE/IDEOMANCER_TYPESCRIPT; no external parser tools are used".into(),
@@ -486,6 +516,7 @@ fn run() -> Result<bool, IdeomancerError> {
             root,
             out,
             python,
+            python_backend,
             agent,
             model,
             timeout_seconds,
@@ -501,6 +532,7 @@ fn run() -> Result<bool, IdeomancerError> {
                 root,
                 out,
                 python,
+                python_backend,
                 agent,
                 model,
                 timeout_seconds,
@@ -521,9 +553,14 @@ fn run() -> Result<bool, IdeomancerError> {
             write_stdout(&format!("{json}\n"))?;
             return Ok(report.error.is_none());
         }
-        Command::Inspect { root, out, python } => {
-            let state =
-                workflow::inspect(&root, &out, &python).map_err(IdeomancerError::Workflow)?;
+        Command::Inspect {
+            root,
+            out,
+            python,
+            python_backend,
+        } => {
+            let state = workflow::inspect_with_backend(&root, &out, &python, python_backend)
+                .map_err(IdeomancerError::Workflow)?;
             workflow_status(&state)?;
             return Ok(state.complete);
         }
@@ -910,4 +947,36 @@ fn read_input(input: &str) -> Result<String, IdeomancerError> {
         path: input.to_string(),
         source,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn python_backend_parser_defaults_to_helper_and_accepts_explicit_selection() {
+        for command in ["discover", "analyze", "inspect"] {
+            for backend in [None, Some("helper"), Some("native")] {
+                let mut args = vec!["ideomancer", command, "source", "--out", "output"];
+                if let Some(backend) = backend {
+                    args.extend(["--python-backend", backend]);
+                }
+                let parsed = Cli::try_parse_from(args).unwrap();
+                let python_backend = match parsed.command {
+                    Command::Discover { python_backend, .. }
+                    | Command::Analyze { python_backend, .. }
+                    | Command::Inspect { python_backend, .. } => python_backend,
+                    _ => panic!("expected Python-capable command"),
+                };
+                assert_eq!(
+                    python_backend,
+                    if backend == Some("native") {
+                        analysis::PythonBackend::Native
+                    } else {
+                        analysis::PythonBackend::Helper
+                    }
+                );
+            }
+        }
+    }
 }

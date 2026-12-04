@@ -298,7 +298,21 @@ limits instead of executing the implementation/closeout commands below.
 
 ## Python frontend boundary
 
-**Current: independent Native v1 semantic-working bounded IMPLEMENTATION + DELIVERY
+**Current directive:** the user explicitly approved the practical experimental
+native Python public opt-in independently of strict replacement. Read
+[Native Python](../../../docs/python-native-backend.md) for CLI/API, evidence identity,
+and saved-backend behavior. Preserve the helper default/legacy data; native must not
+discover or launch Python or fall back. Generic facts/catalogs/classes/workflows are
+the practical deliverable, not CPython AST export or target execution. Strict exact
+CPython G4 remains OPEN and DEFERRED as a separate compatibility project; do not make
+another G4 microfix the default priority. Normative private target G5/G6/default gates
+stay unchanged, not claimed passed. Full resource proof remains pending, not hard
+timeout/RSS guarantees. Main owns integration validation; no new PASS is asserted here.
+
+The following checkpoint overviews/receipts are historical, not current public
+integration status, authorization, validation, or cache state. Preserve their hashes.
+
+**Historical: independent Native v1 semantic-working bounded IMPLEMENTATION + DELIVERY
 PASS, not resource-audit closure.** Read the
 [current contract](../../../docs/python-analysis.md#native-v1-independent-semantic-working-budget)
 for Design Decision/Architecture/API/Data Flow/Edge Cases/Example/Tests/Limits.

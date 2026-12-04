@@ -26,13 +26,15 @@ mod python_projection;
 #[path = "analysis/python_native/scalars.rs"]
 mod python_scalars;
 
-#[allow(dead_code)] // Private Ruff admission lane; no production dispatch.
+#[allow(dead_code)] // Also retains private compatibility/reference entrypoints.
 mod python_ruff;
 
 #[cfg(unix)]
 use rustix::fs::{openat, statat, AtFlags, Dir, FileType, Mode, OFlags};
 
 pub const EXTRACTOR_VERSION: &str = "python-static-8-generic-facts";
+pub const NATIVE_PYTHON_EXTRACTOR_VERSION: &str = "python-native-ruff-experimental-1";
+pub const NATIVE_PYTHON_PARSER_VERSION: &str = "0.12.0";
 const POLICY_VERSION: &str = "python-scope-2-nofollow";
 const MAX_FILES: usize = 5000;
 const MAX_FILE: usize = 1024 * 1024;
@@ -64,6 +66,46 @@ pub enum Language {
     JavaScriptTypeScript,
 }
 
+/// Explicit Python extraction selection. Saved native work never falls back to a helper.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PythonBackend {
+    #[default]
+    Helper,
+    Native,
+}
+
+impl PythonBackend {
+    pub fn is_helper(&self) -> bool {
+        *self == Self::Helper
+    }
+
+    pub fn extract(self, root: &Path, python: &Path) -> Result<Evidence, String> {
+        match self {
+            Self::Helper => extract(root, python),
+            Self::Native => extract_python_native(root),
+        }
+    }
+
+    pub fn extractor_version(self) -> &'static str {
+        match self {
+            Self::Helper => EXTRACTOR_VERSION,
+            Self::Native => NATIVE_PYTHON_EXTRACTOR_VERSION,
+        }
+    }
+
+    pub fn from_evidence(evidence: &Evidence) -> Result<Self, String> {
+        if evidence.validate_language()? != Language::Python {
+            return Err("Expected Python evidence for a Python workflow".into());
+        }
+        Ok(if evidence.schema_version == "ideomancer.evidence.v2" {
+            Self::Native
+        } else {
+            Self::Helper
+        })
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LanguageMetadata {
@@ -81,7 +123,25 @@ impl Evidence {
         match (self.schema_version.as_str(), &self.language) {
             ("ideomancer.evidence.v1", None)
                 if !self.python_version.is_empty()
-                    && !self.extractor_version.starts_with("javascript-typescript-") =>
+                    && !self.extractor_version.starts_with("javascript-typescript-")
+                    && !self.extractor_version.starts_with("python-native-") =>
+            {
+                Ok(Language::Python)
+            }
+            ("ideomancer.evidence.v2", Some(metadata))
+                if self.python_version.is_empty()
+                    && self.extractor_version == NATIVE_PYTHON_EXTRACTOR_VERSION
+                    && metadata.name == "python"
+                    && metadata.parser == "ruff"
+                    && metadata.parser_version == NATIVE_PYTHON_PARSER_VERSION
+                    && metadata.runtime == "native"
+                    && !metadata.runtime_version.is_empty()
+                    && metadata.scan_policy == POLICY_VERSION
+                    && metadata.parser_sha256.len() == 64
+                    && metadata
+                        .parser_sha256
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) =>
             {
                 Ok(Language::Python)
             }
@@ -254,6 +314,22 @@ pub(crate) fn scan_javascript(root: &Path) -> Result<Scan, String> {
 
 pub fn extract_javascript(root: &Path) -> Result<Evidence, String> {
     crate::javascript::extract(root)
+}
+
+#[cfg(unix)]
+pub(crate) fn scan_python(root: &Path) -> Result<Scan, String> {
+    extract_with_policy(root, Language::Python)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn scan_python(_root: &Path) -> Result<Scan, String> {
+    Err("Native Python extraction requires Unix descriptor-relative no-follow filesystem support (Linux/macOS); no insecure fallback is available".into())
+}
+
+pub(crate) fn extract_python_native(root: &Path) -> Result<Evidence, String> {
+    let evidence = python_ruff::extract_public(root)?;
+    evidence.validate_language()?;
+    Ok(evidence)
 }
 
 fn diagnostic(diagnostics: &mut Vec<Diagnostic>, code: &str, path: String, message: String) {

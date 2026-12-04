@@ -23,9 +23,37 @@ Standard FastAPI and generic Python analysis remain supported; custom router
 registration, pluralization, and factory conventions are no longer interpreted
 by the engine. See [adapter ownership and migration](docs/adapters.md).
 
+## Native Python: Practical Opt-in
+
+Use the experimental embedded Ruff backend without a Python executable:
+
+```sh
+ideomancer discover /path/to/app --python-backend native
+ideomancer inspect /path/to/app --out /existing/parent/run --python-backend native
+ideomancer analyze /path/to/app --extract-only --python-backend native --focus app.serve --no-render
+```
+
+Use a binary built from this checkout (normally `./target/debug/ideomancer`);
+rebuild through the normal development workflow if an installed binary is stale.
+Native provides static generic facts, catalogs, classes, and workflows, not target
+execution or CPython AST-object export. It never discovers or launches Python or
+falls back to a helper; unused `--python PATH` is ignored. The default remains the
+trusted Python >=3.12 helper with unchanged executable selection and legacy data.
+Saved local/source-only views need neither Python nor a rescan.
+
+The user explicitly approved this practical public opt-in milestone independently
+of strict replacement. Exact CPython G4 remains **OPEN and DEFERRED** as a separate
+compatibility project; private target G5/G6 and default gates are unchanged, not
+claimed passed. Full resource proof remains pending, not a hard timeout/RSS guarantee.
+See the [native Python guide](docs/python-native-backend.md) for API, metadata,
+diagnostics, saved-backend behavior, and examples. No validation is asserted here.
+
 ## Development Roadmap
 
-**Current: [Native v1 independent semantic-working budget](docs/python-analysis.md#native-v1-independent-semantic-working-budget).**
+The checkpoints below preserve historical receipts, hashes, and authorization at
+each checkpoint; they are not current integration status or new validation.
+
+**Historical: [Native v1 independent semantic-working budget](docs/python-analysis.md#native-v1-independent-semantic-working-budget).**
 Private policy `python-native-target-312-v1-private-controls-2` adds a per-file
 32 MiB live reservation ledger separate from sink capacity. Known `SemanticWorking`
 quotas in Semantic/Context retain only that file's module baseline and continue
@@ -243,7 +271,7 @@ modes/constructors; the AST-only predicate adds class-first and later-sequence
 child admission, not singleton-first admission. The independent
 missing-separator controls pass in both modes/constructors, not by weakening tests.
 
-**Current: F3e initialization failure-policy batch closure.** The
+**Historical: F3e initialization failure-policy batch closure.** The
 [finite five-item contract](docs/python-analysis.md#f3e-initialization-failure-policy-batch-closure)
 is frozen: **ALL FIVE EXIT ITEMS PASS; finite F3e initialization failure-policy batch COMPLETE**.
 **STOP initialization substages**, not another F3e2.

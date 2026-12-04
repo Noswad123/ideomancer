@@ -33,6 +33,9 @@ pub mod v1 {
         Python {
             python: PathBuf,
         },
+        /// Experimental embedded Ruff parser; no Python executable or fallback.
+        #[serde(rename = "python_native")]
+        NativePython {},
         /// Compiled-in Tree-sitter grammars; no runtime/tool settings are accepted.
         #[serde(rename = "javascript_typescript_native")]
         NativeJavaScriptTypeScript {},
@@ -389,7 +392,7 @@ pub mod v1 {
         }
         let tools: Vec<&Path> = match &request.toolchain {
             Toolchain::Python { python } => vec![python],
-            Toolchain::NativeJavaScriptTypeScript {} => vec![],
+            Toolchain::NativeJavaScriptTypeScript {} | Toolchain::NativePython {} => vec![],
             Toolchain::JavaScriptTypeScript { .. } => unreachable!("retired toolchain rejected"),
         };
         if tools.iter().any(|path| path.as_os_str().is_empty()) {
@@ -408,6 +411,9 @@ pub mod v1 {
             ),
             Toolchain::NativeJavaScriptTypeScript {} => {
                 discovery::discover_javascript(&request.source_root, &request.output_container)
+            }
+            Toolchain::NativePython {} => {
+                discovery::discover_python_native(&request.source_root, &request.output_container)
             }
             Toolchain::JavaScriptTypeScript { .. } => unreachable!("retired toolchain rejected"),
         }

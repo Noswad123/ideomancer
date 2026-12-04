@@ -24,6 +24,11 @@
     "Toolchain": {
       "oneOf": [
         {
+          "description": "Experimental native Python parsing with embedded Ruff; no Python executable or helper fallback. Exact CPython equivalence remains pending.",
+          "type": "object", "additionalProperties": false, "required": ["language"],
+          "properties": { "language": { "const": "python_native" } }
+        },
+        {
           "type": "object", "additionalProperties": false, "required": ["language"],
           "properties": { "language": { "const": "javascript_typescript_native" } }
         },

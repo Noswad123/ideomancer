@@ -10,9 +10,12 @@ mod failures;
 mod literals;
 #[path = "python_ruff/native_target.rs"]
 mod native_target;
+mod public_native;
 mod source;
 mod type_comments;
 mod unicode15;
+
+pub(crate) use public_native::extract as extract_public;
 
 #[cfg(test)]
 mod byte_lexer_tests;

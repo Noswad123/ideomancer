@@ -103,6 +103,207 @@ fn starter(bytes: &[u8], format: &str, id: &str) {
     );
 }
 
+fn without_tools(directory: &Path) -> Command {
+    let mut command = cli();
+    command
+        .env_clear()
+        .env("PATH", directory.join("missing-path"))
+        .env("TMPDIR", directory)
+        .current_dir(directory);
+    command
+}
+
+#[test]
+fn python_backend_help_explains_default_experimental_native_and_examples() {
+    for command in ["discover", "analyze", "inspect"] {
+        let output = cli().args([command, "--help"]).output().unwrap();
+        success(&output);
+        let help = String::from_utf8(output.stdout)
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        for text in [
+            "--python-backend",
+            "[default: helper]",
+            "experimental",
+            "requires no Python executable",
+            "ignored (not validated)",
+            "No fallback",
+            "--python-backend native",
+        ] {
+            assert!(
+                help.contains(text),
+                "{command} help missing {text:?}: {help}"
+            );
+        }
+    }
+    let output = cli().args(["diagram", "--help"]).output().unwrap();
+    success(&output);
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("--python-backend"));
+}
+
+#[cfg(unix)]
+#[test]
+fn native_python_commands_extract_without_environment_python_or_target_execution() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("source");
+    let marker = dir.path().join("TARGET_MUST_NOT_EXECUTE");
+    fs::create_dir(&root).unwrap();
+    fs::write(
+        root.join("app.py"),
+        format!(
+            "from pathlib import Path\nPath({}).touch()\nclass Service:\n    pass\ndef serve():\n    return 42\n",
+            serde_json::to_string(marker.to_str().unwrap()).unwrap()
+        ),
+    )
+    .unwrap();
+    for (name, command, focused) in [
+        ("discovery", "discover", false),
+        ("inspection", "inspect", false),
+        ("overview", "analyze", false),
+        ("focused", "analyze", true),
+    ] {
+        let out = dir.path().join(name);
+        let mut child = without_tools(dir.path());
+        child
+            .arg(command)
+            .arg(&root)
+            .arg("--out")
+            .arg(&out)
+            .args(["--python-backend", "native", "--python"])
+            .arg(dir.path().join("missing-python-sentinel"));
+        if command == "discover" {
+            child.arg("--json");
+        } else if command == "analyze" {
+            child.arg("--extract-only");
+        }
+        if focused {
+            child.args(["--focus", "app.serve"]);
+        }
+        let output = child.output().unwrap();
+        success(&output);
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let saved = match command {
+            "discover" => Path::new(report["catalogDirectory"].as_str().unwrap()),
+            "analyze" => {
+                assert_eq!(report["status"], "extracted");
+                assert!(report["error"].is_null());
+                Path::new(report["runDirectory"].as_str().unwrap())
+            }
+            _ => {
+                assert_eq!(report["pythonBackend"], "native");
+                assert!(report.get("python").is_none());
+                out.as_path()
+            }
+        };
+        let evidence: Value =
+            serde_json::from_slice(&fs::read(saved.join("evidence.json")).unwrap()).unwrap();
+        assert_eq!(evidence["schemaVersion"], "ideomancer.evidence.v2");
+        assert_eq!(evidence["language"]["name"], "python");
+        assert_eq!(evidence["language"]["parser"], "ruff");
+        assert_eq!(evidence["language"]["runtime"], "native");
+        assert!(evidence.get("pythonVersion").is_none());
+        assert!(evidence["facts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|fact| fact["symbol"] == "app.serve"));
+        assert!(!marker.exists(), "target source must not execute");
+    }
+}
+
+#[test]
+fn python_backend_unknown_values_fail_before_source_or_saved_output_access() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("missing-source");
+    let out = dir.path().join("saved-output");
+    fs::write(&out, "saved output must remain untouched").unwrap();
+    for command in ["discover", "analyze", "inspect"] {
+        let output = without_tools(dir.path())
+            .arg(command)
+            .arg(&root)
+            .arg("--out")
+            .arg(&out)
+            .args(["--python-backend", "automatic"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains("invalid value 'automatic'"), "{error}");
+        assert!(error.contains("helper"), "{error}");
+        assert!(error.contains("native"), "{error}");
+        assert!(!root.exists());
+        assert_eq!(
+            fs::read_to_string(&out).unwrap(),
+            "saved output must remain untouched"
+        );
+    }
+}
+
+#[test]
+fn native_python_backend_rejects_javascript_before_source_or_saved_output_access() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("missing-source");
+    let out = dir.path().join("saved-output");
+    fs::write(&out, "saved output must remain untouched").unwrap();
+    for lang in ["js", "ts", "javascript-typescript"] {
+        let output = without_tools(dir.path())
+            .arg("discover")
+            .arg(&root)
+            .arg("--out")
+            .arg(&out)
+            .args(["--lang", lang, "--python-backend", "native"])
+            .output()
+            .unwrap();
+        failure(&output);
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            error.contains("--python-backend native applies only to Python"),
+            "{error}"
+        );
+        assert!(!root.exists());
+        assert_eq!(
+            fs::read_to_string(&out).unwrap(),
+            "saved output must remain untouched"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn default_and_explicit_helper_do_not_fall_back_when_python_is_missing() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("source");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("app.py"), "class Service:\n    pass\n").unwrap();
+    for command in ["discover", "analyze", "inspect"] {
+        for explicit in [false, true] {
+            let out = dir.path().join(format!("{command}-{explicit}"));
+            let mut child = without_tools(dir.path());
+            child
+                .arg(command)
+                .arg(&root)
+                .arg("--out")
+                .arg(&out)
+                .arg("--python")
+                .arg(dir.path().join("missing-python-sentinel"));
+            if explicit {
+                child.args(["--python-backend", "helper"]);
+            }
+            if command == "analyze" {
+                child.arg("--extract-only");
+            }
+            let output = child.output().unwrap();
+            failure(&output);
+            assert!(String::from_utf8_lossy(&output.stderr).contains("missing-python-sentinel"));
+            assert!(!out.join("evidence.json").exists());
+            assert!(!out.join("source/evidence.json").exists());
+            assert!(!out.join("source/current/evidence.json").exists());
+        }
+    }
+}
+
 #[test]
 fn init_stdout_yaml_and_json_roundtrip() {
     let output = run(&["init", "--name", "My Project 42"], "");

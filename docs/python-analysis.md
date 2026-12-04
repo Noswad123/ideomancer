@@ -17,7 +17,34 @@ supports local syntax-only discovery and saved views; Rust remains future work.
 
 ## Overview
 
-**Current grammar correction: direct nested-star operands.** AST-only parsing now
+The explicitly approved [practical native Python backend](python-native-backend.md)
+is available through `--python-backend native` on `discover`, `inspect`, and
+`analyze`, and `engine::v1::Toolchain::NativePython {}`. Embedded Ruff statically
+parses captured source and produces generic facts, catalogs, classes, and workflows;
+it neither exports CPython AST objects nor executes analyzed code. The helper stays
+the default with unchanged `--python PATH` behavior and legacy data. Native ignores
+the unused Python path: no interpreter discovery, subprocess, or helper fallback.
+
+This is a separately approved practical public-integration milestone, independent
+of strict replacement. Exact CPython G4 remains **OPEN and DEFERRED** as a separate
+compatibility project. The normative private target's G5/G6/default gates remain
+unchanged and are not claimed passed. Full bounds/resource proof is pending;
+cooperative limits are not a hard timeout or RSS guarantee.
+
+Native evidence v2 uses extractor `python-native-ruff-experimental-1`, Ruff/native
+language metadata, and omits `pythonVersion`. `complete` means a complete scan and
+accepted facts for every selected file, not CPython equivalence. Global diagnostic
+`python_native_experimental` identifies the lane; per-file
+`python_native_file_status` rejections retain module/hash baselines and continue
+siblings. Terminal capacity/cancellation errors publish no successful partial evidence.
+The [guide](python-native-backend.md) covers metadata, snapshot inputs, CLI/API
+examples, and saved-backend freshness. No new validation is asserted here.
+
+The checkpoint overviews and detailed receipts below are historical. Preserve
+their hashes and original claims as checkpoint evidence, not current public
+integration status, authorization, or validation.
+
+**Historical grammar correction: direct nested-star operands.** AST-only parsing now
 rejects a starred expression whose immediate operand is another starred expression,
 including call and class-base arguments such as `f(* *items)`. This is not a
 recursive descendant ban: tuple/list/set-mediated nesting, generators, broader

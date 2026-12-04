@@ -412,11 +412,156 @@ fn assert_draft(report: &Value) {
 }
 
 #[test]
+fn native_extract_only_ignores_python_executables_and_preserves_managed_identity() {
+    let temp = tempdir().unwrap();
+    let root = temp.path().join("source");
+    let base = temp.path().join("analyses");
+    let marker = temp.path().join("MUST_NOT_EXECUTE");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("app.py"), "def serve():\n    return 42\n").unwrap();
+    let sentinel = temp.path().join("forbidden-python");
+    fs::write(
+        &sentinel,
+        "#!/bin/sh\ntouch \"$NATIVE_PYTHON_MARKER\"\nexit 91\n",
+    )
+    .unwrap();
+    fs::set_permissions(&sentinel, fs::Permissions::from_mode(0o755)).unwrap();
+    let analyze = |python: &Path| {
+        cli()
+            .arg("analyze")
+            .arg(&root)
+            .arg("--out")
+            .arg(&base)
+            .args(["--python-backend", "native", "--extract-only", "--python"])
+            .arg(python)
+            .env("NATIVE_PYTHON_MARKER", &marker)
+            .output()
+            .unwrap()
+    };
+    let first = analyze(&sentinel);
+    success(&first);
+    let report: Value = serde_json::from_slice(&first.stdout).unwrap();
+    let run = run_directory(&report);
+    let state = read_json(&run.join("state.json"));
+    assert_eq!(state["status"], "extracted");
+    assert_eq!(state["pythonBackend"], "native");
+    assert!(state.get("python").is_none());
+    let identity = read_json(&run.join("identity.json"));
+    assert_eq!(identity["pythonBackend"], "native");
+    assert!(identity.get("python").is_none());
+    let before = artifacts(&run);
+    success(&analyze(&temp.path().join("missing-python")));
+    assert_eq!(artifacts(&run), before);
+    for mutation in ["missing", "helper", "executable", "unknown-key"] {
+        let mut tampered = identity.clone();
+        match mutation {
+            "missing" => {
+                tampered.as_object_mut().unwrap().remove("pythonBackend");
+            }
+            "helper" => tampered["pythonBackend"] = "helper".into(),
+            "executable" => tampered["python"] = "python3.12".into(),
+            _ => tampered["unexpected"] = true.into(),
+        }
+        fs::write(
+            run.join("identity.json"),
+            serde_json::to_vec(&tampered).unwrap(),
+        )
+        .unwrap();
+        let output = cli().arg("status").arg(&run).output().unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "accepted {mutation} identity"
+        );
+    }
+    fs::write(
+        run.join("identity.json"),
+        &before[Path::new("identity.json")].0,
+    )
+    .unwrap();
+    success(&cli().arg("status").arg(&run).output().unwrap());
+    assert!(!marker.exists(), "native extraction invoked --python");
+}
+
+#[test]
+fn native_analyze_accept_and_saved_presentation_need_no_extractor_python() {
+    let Some(mut f) = Fixture::new() else { return };
+    f.python = f.base.with_file_name("missing-python");
+    let output = f
+        .analyze()
+        .args(["--python-backend", "native", "--no-render"])
+        .output()
+        .unwrap();
+    let report = f.report(&output, true, "proposal_ready");
+    assert_draft(&report);
+    let run = run_directory(&report);
+    let before = artifacts(&run);
+    f.python = PathBuf::from("different/missing-python");
+    let reused = f
+        .analyze()
+        .args(["--python-backend", "native", "--no-render"])
+        .output()
+        .unwrap();
+    f.report(&reused, true, "proposal_ready");
+    assert_eq!(artifacts(&run), before);
+    assert_eq!(calls(&f.agent_log).len(), 1);
+    let accepted = cli()
+        .arg("accept")
+        .arg(&run)
+        .arg("--proposal-sha256")
+        .arg(report["proposalSha256"].as_str().unwrap())
+        .output()
+        .unwrap();
+    success(&accepted);
+    fs::remove_dir_all(&f.root).unwrap();
+    success(
+        &cli()
+            .arg("present")
+            .arg(&run)
+            .arg("--no-render")
+            .output()
+            .unwrap(),
+    );
+    success(&cli().arg("status").arg(&run).output().unwrap());
+    assert_eq!(calls(&f.agent_log).len(), 1);
+    assert!(!f.marker.exists());
+}
+
+#[test]
+fn native_failed_analysis_cannot_be_replaced_by_helper_inputs() {
+    let Some(f) = Fixture::new() else { return };
+    let failed = f
+        .analyze()
+        .args(["--python-backend", "native", "--no-render"])
+        .env("ANALYZE_AGENT_MODE", "nonzero")
+        .output()
+        .unwrap();
+    let report = f.report(&failed, false, "failed");
+    let run = run_directory(&report);
+    let before = artifacts(&run);
+    let changed = f
+        .analyze()
+        .args(["--extract-only", "--no-render"])
+        .output()
+        .unwrap();
+    assert_eq!(changed.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&changed.stderr).contains("Prior agent work"));
+    assert_eq!(artifacts(&run), before);
+    assert_eq!(calls(&f.agent_log).len(), 1);
+}
+
+#[test]
 fn one_command_renders_reviewable_drafts_and_reuses_them_before_and_after_acceptance() {
     let Some(f) = Fixture::new() else { return };
     assert!(!f.base.exists());
     let ready = f.report(&f.analyze().output().unwrap(), true, "proposal_ready");
     let run = run_directory(&ready);
+    let identity = read_json(&run.join("identity.json"));
+    assert!(
+        identity.get("pythonBackend").is_none(),
+        "legacy helper identity changed"
+    );
+    assert!(!identity["python"].as_str().unwrap().is_empty());
     assert!(run.starts_with(&f.base));
     assert_ne!(
         run, f.base,

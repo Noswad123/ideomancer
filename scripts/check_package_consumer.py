@@ -162,6 +162,53 @@ module.exports = dependency => {
     assert_eq!(before, artifacts(catalog.directory()));
     assert!(!source.exists());
 }
+
+#[test]
+fn native_python_public_api_offline() {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("synthetic-python-fixture");
+    let source = base.join("source");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("model.py"), r#"
+raise RuntimeError('source must never execute')
+class Base:
+    def ping(self): return 1
+class Service(Base):
+    dependency: Base
+    def run(self): return self.dependency.ping()
+def make_service(): return Service()
+"#).unwrap();
+    let request = DiscoverRequest {
+        source_root: source.clone(),
+        output_container: base.join("catalogs"),
+        toolchain: Toolchain::NativePython {},
+    };
+    let discovered = discover(&request).unwrap();
+    assert!(discovered.complete);
+    assert_eq!(discovered.snapshot_id, discover(&request).unwrap().snapshot_id);
+    let catalog = open_catalog(&discovered.catalog_directory).unwrap();
+    for (kind, symbol) in [(ItemKind::Class, "model.Service"),
+                           (ItemKind::Workflow, "model.make_service")] {
+        let page = browse(&catalog, &BrowseOptions {
+            kind: Some(kind), limit: 30, ..Default::default()
+        }).unwrap();
+        assert!(page.complete);
+        assert!(page.items.iter().any(|item| item.symbol == symbol));
+    }
+    let facts = open_facts(&catalog, &FactsRequest::default()).unwrap();
+    assert!(facts.view().complete);
+    assert!(facts.view().classes.iter().any(|class| class.name == "Service"));
+    fs::remove_dir_all(&source).unwrap();
+    let saved = open_catalog(&discovered.catalog_directory).unwrap();
+    assert_eq!(open_facts(&saved, &FactsRequest::default()).unwrap().view(), facts.view());
+    let first = class_diagrams(&saved, &ClassSelection::All, &RenderMode::SourceOnly).unwrap();
+    assert!(first.complete && first.coverage.all_selected_classes_represented);
+    assert_eq!(first.coverage.catalog_classes, 2);
+    let before = artifacts(saved.directory());
+    let second = class_diagrams(&saved, &ClassSelection::All, &RenderMode::SourceOnly).unwrap();
+    assert!(second.reused);
+    assert_eq!(first.diagrams, second.diagrams);
+    assert_eq!(before, artifacts(saved.directory()));
+}
 '''
 
 

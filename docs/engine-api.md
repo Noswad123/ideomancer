@@ -29,7 +29,12 @@ pub fn class_diagrams(
 ```
 
 - `Toolchain::Python { python: PathBuf }` selects the existing Python >=3.12 AST
-  helper. `Toolchain::NativeJavaScriptTypeScript {}` selects compiled-in Tree-sitter
+  helper. `Toolchain::NativePython {}` explicitly selects experimental embedded Ruff
+  without interpreter discovery, Python subprocesses, or helper fallback. Its exact
+  wire form is `{"language":"python_native"}`; unknown fields (including `python`)
+  are rejected. `Language` remains `Python` (`python` on the wire). Downstream
+  exhaustive Rust matches must handle the added variant.
+  `Toolchain::NativeJavaScriptTypeScript {}` selects compiled-in Tree-sitter
   JS/TS parsing without Node or an external TypeScript compiler.
 - The legacy `Toolchain::JavaScriptTypeScript { node: PathBuf, typescript: PathBuf }`
   remains deserializable, but `discover` rejects it with an actionable `invalid_request`
@@ -69,6 +74,14 @@ pub fn class_diagrams(
 Request/configuration DTOs reject unknown fields. Neither arbitrary command strings
 nor executable hooks are accepted. Consumers own codebase registration, output
 ownership, source-root authorization, and company/framework adapters.
+
+Native Python publishes evidence v2 with extractor
+`python-native-ruff-experimental-1`, Ruff/native metadata, and no `pythonVersion`.
+`complete` requires a complete scan and accepted facts for every selected file,
+not exact CPython compatibility. The practical public opt-in is explicitly approved;
+strict G4 remains OPEN and DEFERRED, with private G5/G6/default gates unchanged.
+See [Native Python](python-native-backend.md) for request examples, snapshot identity,
+file-local diagnostics, terminal errors, resource limits, and related implementation.
 
 For serialized API DTOs, `Language` remains `javascript_typescript`. The native
 `Toolchain` wire shape is exactly `{"language":"javascript_typescript_native"}`:
