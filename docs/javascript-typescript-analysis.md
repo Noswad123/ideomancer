@@ -2,6 +2,16 @@
 
 ## Overview
 
+**Current workflow: `extract SOURCE --lang js` → optional `interpret SAVED_INPUT`
+→ `explore INPUT`.** Extraction saves static facts and a baseline producer-owned
+`views/view-model/model.json` under `.ideomancer/extractions/APP` by default.
+Interpretation is a separate frozen-input naming/descriptive draft for existing
+entities/groups only—not new runtime classes, graph membership, JS framework/DI
+analysis or architecture inference. Exploration never extracts or invokes an agent.
+See the [breaking CLI migration](pipeline-contract.md#breaking-cli-migration).
+Historical validation receipts below describe their dated source-navigation slice,
+not validation of this refactor or a prohibition on the new bounded naming layer.
+
 The JS/TS slice provides **offline source navigation**: local discovery, a complete
 saved-catalog grouped UML class bundle, and bounded native API, focused class, and callable
 services/network views from saved evidence. Its evaluated
@@ -9,25 +19,26 @@ boundary is syntax-proven same-file calls plus selected relative named-function
 call candidates and named-class UML relations, not runtime behavior, complete framework coverage, a type checker,
 or a whole-program graph. A network view is available but proves no JS network calls.
 Python remains the default language; its framework-aware scope is FastAPI-only,
-while basic Python callable support and the existing Python agent path remain intact.
+while basic Python callable support remains available.
 This does not promise Django or Flask support.
 
 The public [JavaScript worker](../examples/javascript-worker/README.md) is the
 distributable example. Runtime activation, DI, network proof,
-and JS/TS agent interpretation remain deferred; Python/FastAPI behavior is unchanged.
+and broader JS/TS semantic architecture interpretation remain deferred.
 
-The native parser is an implemented local candidate, still uncommitted/unpublished.
-The full local normal suite and applicable optional rendering/browser checks pass
-on Rust 1.89. Hosted supported-platform validation remains a separate release gate.
+The native parser provides the static boundary described here. Dated validation
+receipts are preserved below, not new refactor results or current Git/release status.
 
 ## API / Interfaces
 
 ```text
-discover ROOT --lang javascript-typescript [--out BASE]
-catalog SAVEDDIR [--kind api|workflow|class] [--query TEXT] [--path PREFIX]
-diagram SAVEDDIR --kind api|class [--no-render]
-diagram SAVEDDIR --entry ID --view services|network [--no-render]
-        [--focus-hops 0..5] [--focus-facts 1..2000] [--openapi FILE]
+extract SOURCE --lang javascript-typescript [--out BASE]
+explore SAVEDDIR --list [--kind api|workflow|class] [--query TEXT] [--path PREFIX]
+explore SAVEDDIR --kind api|class [--no-render]
+explore SAVEDDIR --entry ID --view services|network [--no-render]
+        [--context-hops 0..5] [--context-facts 1..2000] [--openapi FILE]
+explore INPUT [--no-source]
+explore INPUT --export
 ```
 
 - `--language` aliases `--lang`; `js`, `javascript`, `ts`, and `typescript` all
@@ -46,11 +57,11 @@ diagram SAVEDDIR --entry ID --view services|network [--no-render]
   object `{"language":"javascript_typescript_native"}`. The legacy Node/compiler
   variant remains readable but discovery returns `invalid_request` before source
   access. See the [engine contract](engine-api.md).
-- `diagram SAVEDDIR --kind class` with no entry/query/path or explicit limit/offset
+- `explore SAVEDDIR --kind class` with no entry/query/path or explicit limit/offset
   selects grouped actual UML at `views/class`. Any such selector, including
   `--limit 12` or `--offset 0`, selects the independent, paginated `views/class-focus`
   instead (default 12 entries, maximum 30). Focus never auto-generates full UML or
-  an inventory. Catalog browsing/paging is unchanged; see [class UML interfaces](discovery.md#class-uml).
+  an inventory. Saved listing retains its paging semantics; see [class UML interfaces](discovery.md#class-uml).
 
 Discovery never loads target `node_modules`, tsconfig, plugins, package scripts,
 or imported modules. It does not install tooling or infer the language from target
@@ -62,9 +73,13 @@ Catalog browsing and native API/class/callable projections work from saved artif
 without an extraction runtime, compiler, Python, agent, model, or authentication.
 With `--no-render`, no Node/browser toolchain is needed. SVG rendering uses a
 separately trusted `mmdc`, which normally has its own Node/Chromium requirements.
-JS/TS workflow analysis **without `--view`**, including `--extract-only`, is rejected
-before Python or model invocation. Use `--view services|network`, not a Python fallback.
-`--extract-only` is invalid with an explicit view.
+Workflow selection **without `--view`** is rejected for both languages, not rescanned
+or sent to an agent. Use `--view services|network` for static calls, or explicitly
+`interpret` complete frozen saved input for the limited draft naming layer.
+Removed `--extract-only`/`--focus-*` workflow options are not the current interface;
+`--context-hops`/`--context-facts` bound local static proof only. Default browser
+launch uses trusted Node/current Rust binary without building; this is separate
+from no-Node extraction and `--no-render` static projections.
 
 ## Data Flow
 
@@ -402,7 +417,7 @@ filter display only, not source selection or saved inventory.
 Unix (Linux/macOS) is required. The root must be an existing non-symlink directory;
 anchored no-follow/nonblocking opens and descriptor type checks avoid substituted
 symlinks/FIFOs. Relevant filesystem/parse failures mark evidence incomplete;
-incomplete catalogs can be saved but discovery/catalog exit 1. Completeness describes
+incomplete catalogs can be saved but extraction/saved listing exit 1. Completeness describes
 selected source availability/parsing, not runtime coverage. Excluded entries and
 static-resolution limitations are not automatically failed scans.
 
@@ -463,8 +478,8 @@ counts, whole-application completion, runtime coverage, or a live-model evaluati
 | Evidence/view tampering | Receipt validation fails, not silent reuse or repair |
 
 **Deferred capabilities:** runtime execution/activation and full mounts; runtime DI;
-receiver, prototype and inheritance dispatch; JS network/SDK provenance; JS/TS agent
-analysis; whole-program/caller discovery; package/index/config-based resolution,
+receiver, prototype and inheritance dispatch; JS network/SDK provenance; broader
+JS/TS semantic architecture analysis; whole-program/caller discovery; package/index/config-based resolution,
 extension remapping, module interop, default/namespace imports and re-exports;
 additional source extensions and configurable scan scope. The MVP does not claim
 that any whole private application is completely understood.
@@ -474,15 +489,16 @@ that any whole private application is completely understood.
 With the native candidate built:
 
 ```sh
-ideomancer discover examples/javascript-worker --language ts
-ideomancer catalog .ideomancer/catalogs/javascript-worker --kind workflow
-ideomancer diagram .ideomancer/catalogs/javascript-worker --kind class --no-render
-ideomancer diagram .ideomancer/catalogs/javascript-worker --kind class --query Formatter --no-render
-ideomancer diagram .ideomancer/catalogs/javascript-worker --kind api --no-render
-ideomancer diagram .ideomancer/catalogs/javascript-worker --kind workflow --entry prepareBatch --view services --no-render
-ideomancer diagram .ideomancer/catalogs/javascript-worker --kind workflow --entry prepareBatch --view network --no-render
-ideomancer catalog .ideomancer/catalogs/javascript-worker --kind api --query /normalize
-ideomancer diagram .ideomancer/catalogs/javascript-worker --entry API_ID --view services --no-render
+ideomancer extract examples/javascript-worker --language ts
+ideomancer explore .ideomancer/extractions/javascript-worker --list --kind workflow
+ideomancer explore .ideomancer/extractions/javascript-worker --kind class --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker --kind class --query Formatter --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker --kind api --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker --kind workflow --entry prepareBatch --view services --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker --kind workflow --entry prepareBatch --view network --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker --list --kind api --query /normalize
+ideomancer explore .ideomancer/extractions/javascript-worker --entry API_ID --view services --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker
 ```
 
 Replace `API_ID` with the POST `/normalize` API ID from the preceding catalog page.
@@ -491,7 +507,7 @@ unique dot-suffix; do not guess a stable anonymous-callback label. Entry selecti
 cannot be combined with query filters. The public `routes.js` handler calls an
 imported helper, which in turn calls its same-file helper.
 
-Open `.ideomancer/catalogs/javascript-worker/views/index.html` for the script-free
+Open `.ideomancer/extractions/javascript-worker/views/index.html` for the script-free
 index of generated current views. Start with grouped UML at `views/class/index.html`,
 then focus a class by ID, query, path, or explicit paging at `views/class-focus`.
 Both use multiple independent offline image viewports, with full details secondary.
@@ -639,13 +655,17 @@ IDEOMANCER_TEST_NODE=/absolute/trusted/node IDEOMANCER_PUPPETEER_MODULE=/absolut
 ## Related files
 
 - `src/cli.rs`: explicit discovery language selection and retired tool-setting errors.
+- `src/view_model/`, `src/interpretation/`: producer-owned labels/groups/tree/links,
+  separate portable document and frozen-input draft naming protocol. Rust
+  `engine::v1` names remain unchanged independent API names, not removed CLI aliases.
 - `src/analysis.rs`: shared evidence types, language validation, scanner, bounded child I/O.
 - `src/javascript.rs`, `src/javascript_native.rs`, `src/javascript_native/optional.rs`: native parser dispatch,
   syntax extraction, lexical guards, and route candidate metadata.
 - `src/js_modules.rs`: selected relative paths, summary validation, cycles, and module proof.
 - `src/js_focus.rs`, `src/focus.rs`: atomic local/module proof selection and shared focus dispatch.
-- `src/catalog.rs`, `src/discovery.rs`: catalog candidates, receipts, saved selection,
-  and pre-dispatch rejection of JS/TS agent workflows.
+- `src/catalog.rs`, `src/discovery.rs`: catalog candidates, receipts and saved selection;
+  `src/cli.rs` rejects no-view workflow selection for both languages. New saved-input
+  naming is separate from the legacy JS/TS workflow-analysis restriction.
 - `src/render/source_view.rs`, `src/render/endpoint.rs`: native member/call/API views.
 - `src/render/class_uml.rs`, `tests/class_uml.rs`, `tests/class_uml_browser.cjs`:
   grouped UML, independent full/focus behavior, and optional browser checks.

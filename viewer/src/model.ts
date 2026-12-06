@@ -1,3 +1,5 @@
+import { entityView } from './view-registry';
+
 export interface Source { factId: string; path: string; line: number; endLine: number }
 export interface Member { name: string; kind: 'method' | 'field'; signature: string; source: Source | null }
 export type Kind = 'class' | 'callable' | 'api' | 'module';
@@ -181,11 +183,6 @@ export function validateBundle(value: unknown): Bundle {
 }
 
 export function observedCalls(bundle: Bundle, entity: Entity): Call[] {
-  const owners = new Set([entity.id]);
-  if (entity.kind === 'api') {
-    for (const candidate of bundle.entities) {
-      if (candidate.kind === 'callable' && candidate.source.factId === entity.source.factId) owners.add(candidate.id);
-    }
-  }
+  const owners = new Set(entityView(entity).callOwnerIds);
   return bundle.calls.filter(call => call.ownerId !== null && owners.has(call.ownerId));
 }

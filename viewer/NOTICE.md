@@ -49,6 +49,10 @@ Retrieve pristine sources via
   bounded zoom, Fit, captured pointer panning and keyboard controls. Camera and
   pointer state are instance-local and reset on code changes and teardown; no
   upstream Mermaid interaction bindings or additional dependencies are used.
+- Canvas class navigation resolves only caller-owned generated class bindings to
+  unique, current sanitized SVG node IDs. Application-owned keyboard and bounded
+  pointer gestures use an in-memory identity map, with fail-closed fallback to
+  outside class buttons and teardown invalidation; no Mermaid click bindings.
 
 ## Dependency Selection
 

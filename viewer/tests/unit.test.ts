@@ -1,103 +1,66 @@
 import { describe, expect, it } from 'vitest';
-import { fixture } from './fixture';
+import { fixture, presented, viewFixture } from './fixture';
+import { installView } from '../src/view-model';
 import { MAX_BYTES, observedCalls, parseBundle, scanDepth, validateBundle } from '../src/model';
 import { callDiagram, decodeLabelEntities, decodeLabelTextParts, label, MAX_CALLS, validateDiagram } from '../src/diagram';
-import { compareEntities, displayLabel, humanize, relatedCallable, searchText, secondaryLabel } from '../src/presentation';
+import { apiPathExplanation, compareEntities, displayLabel, relatedCallable, searchText, secondaryLabel } from '../src/presentation';
 
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 
-describe('derived presentation', () => {
-  it.each([
-    ['get_by_name', 'Get by name'], ['getByName', 'Get by name'], ['HTTPServer', 'HTTP server'],
-    ['getHTTPResponse', 'Get HTTP response'], ['parseXML', 'Parse XML']
-  ])('humanizes %s without losing acronyms', (input, expected) => expect(humanize(input)).toBe(expected));
-
-  it('uses exact declared method and route, including legitimate path converters', () => {
-    const entity = fixture().entities.find(entity => entity.kind === 'api')!;
-    entity.name = 'unhelpful producer label [path fragment] sample.Inventory.lookup';
-    entity.symbol = 'sample.Inventory.register.get_by_key';
-    entity.httpMethod = 'get'; entity.routePath = '/records/{key:path}';
-    const before = JSON.stringify(entity);
-    expect(displayLabel(entity)).toBe('get /records/{key:path}');
-    expect(secondaryLabel(entity)).toBe('Get by key / sample.py');
-    expect(JSON.stringify(entity)).toBe(before);
+describe('producer presentation', () => {
+  it.each<[string | null, string | null, string]>([
+    [null, '/records', 'Unknown method /records'], ['POST', null, 'POST Unknown path'],
+    ['GET', '', 'GET "" (empty fragment)'], ['GET', '/', 'GET /'], [null, null, 'Unknown method Unknown path']
+  ])('retains supplied unknown route labels (%s, %s)', (httpMethod, routePath, expected) => {
+    const raw = fixture();
+    Object.assign(raw.entities.find(e => e.id === 'api')!, { httpMethod, routePath });
+    const document = viewFixture(raw);
+    document.presentation.entities.find(row => row.entityId === 'api')!.label = expected;
+    const bundle = installView(document), api = bundle.entities.find(e => e.id === 'api')!;
+    expect(displayLabel(api)).toBe(expected);
+    expect(api.routePath).toBe(routePath);
   });
 
-  it.each([
-    [null, '/records', 'Unknown method /records'],
-    ['POST', null, 'POST Dynamic path'],
-    ['GET', '', 'GET (empty path)'],
-    [null, null, 'Unknown method Dynamic path']
-  ])('preserves unknown route metadata (%s, %s)', (httpMethod, routePath, expected) => {
-    const entity = fixture().entities.find(entity => entity.kind === 'api')!;
-    expect(displayLabel({ ...entity, httpMethod, routePath })).toBe(expected);
+  it('uses explicit labels, search text and explanations even when structural fields suggest other text', () => {
+    const document = viewFixture(fixture());
+    Object.assign(document.presentation.entities.find(row => row.entityId === 'api')!, {
+      label: 'Curated endpoint', secondaryLabel: 'Curated context', searchText: 'curated vocabulary', pathExplanation: 'Producer caveat'
+    });
+    const bundle = installView(document), api = bundle.entities.find(e => e.id === 'api')!;
+    expect(displayLabel(api)).toBe('Curated endpoint');
+    expect(secondaryLabel(api, bundle.entities)).toBe('Curated context');
+    expect(searchText(api)).toBe('curated vocabulary');
+    expect(apiPathExplanation(api)).toBe('Producer caveat');
+    const code = callDiagram(api, []);
+    expect(code).toContain(`root["${label('Curated endpoint')}"]`);
+    expect(code).not.toContain('/sample');
+    validateDiagram(code);
   });
 
-  it('uses proven owner chains, never class-looking parts of a symbol', () => {
-    const bundle = fixture();
-    const api = bundle.entities.find(entity => entity.id === 'api')!;
-    const fn = bundle.entities.find(entity => entity.id === 'fn')!;
-    api.symbol = 'sample.PretendType.nested.get_record';
-    fn.ownerId = 'class0';
-    expect(secondaryLabel(api, bundle.entities)).toBe('Get record / Alpha');
-    fn.ownerId = null;
-    expect(secondaryLabel(api, bundle.entities)).toBe('Get record / sample.py');
-    fn.ownerId = 'api';
-    expect(secondaryLabel(api, bundle.entities)).toBe('Get record / sample.py');
-  });
-
-  it('only bridges uniquely matched callable fact IDs', () => {
-    const bundle = fixture();
-    const api = bundle.entities.find(entity => entity.id === 'api')!;
-    const fn = bundle.entities.find(entity => entity.id === 'fn')!;
-    expect(relatedCallable(api, bundle.entities)).toBe(fn);
-    bundle.entities.push({ ...fn, id: 'different-callable' });
-    expect(relatedCallable(api, bundle.entities)).toBeUndefined();
-  });
-
-  it('sorts naturally by label, then path, line and stable identity without changing IDs', () => {
-    const base = fixture().entities[0];
-    const entities = [
-      { ...base, id: 'hash-a', name: 'Type10' }, { ...base, id: 'hash-z', name: 'Type2' },
-      { ...base, id: 'duplicate-b', name: 'Same' }, { ...base, id: 'duplicate-a', name: 'Same' },
-      { ...base, id: 'earlier-line', name: 'Same', source: { ...base.source, line: 0 } },
-      { ...base, id: 'earlier-path', name: 'Same', source: { ...base.source, path: 'a.py' } }
-    ];
-    expect([...entities].sort(compareEntities).map(entity => entity.id)).toEqual([
-      'earlier-path', 'earlier-line', 'duplicate-a', 'duplicate-b', 'hash-z', 'hash-a'
-    ]);
-    expect(entities[0].id).toBe('hash-a');
-  });
-
-  it('searches readable handlers, full symbols and routes', () => {
-    const entity = fixture().entities.find(entity => entity.kind === 'api')!;
-    entity.symbol = 'sample.Widget.get_record'; entity.routePath = '/records/{key:path}';
-    for (const query of ['get record', 'sample.widget.get_record', '/records/{key:path}', 'get /records']) {
-      expect(searchText(entity)).toContain(query);
+  it('uses supplied handler IDs and explicit absence, never fact matching in the client', () => {
+    for (const handlerId of ['fn', null]) {
+      const document = viewFixture(fixture());
+      document.presentation.entities.find(row => row.entityId === 'api')!.handlerId = handlerId;
+      const bundle = installView(document);
+      expect(relatedCallable(bundle.entities.find(e => e.id === 'api')!, bundle.entities)?.id).toBe(handlerId ?? undefined);
     }
   });
 
-  it('retains type names and uses module basenames with source context', () => {
-    const entity = fixture().entities[0];
-    expect(displayLabel({ ...entity, name: 'HTTPRecord' })).toBe('HTTPRecord');
-    expect(displayLabel({ ...entity, kind: 'module', source: { ...entity.source, path: 'pkg/records.py' } })).toBe('records.py');
-    expect(displayLabel({ ...entity, kind: 'callable', symbol: 'pkg.getRecord' })).toBe('Get record');
+  it('uses producer ordering instead of sorting labels again', () => {
+    const document = viewFixture(fixture());
+    document.presentation.entities.reverse();
+    const expected = document.presentation.entities.map(row => row.entityId), bundle = installView(document);
+    expect([...bundle.entities].sort(compareEntities).map(e => e.id)).toEqual(expected);
   });
 
-  it('uses a readable diagram root, not source-candidate or producer display text', () => {
-    const entity = fixture().entities.find(entity => entity.kind === 'api')!;
-    entity.name = 'SOURCE CANDIDATE [path fragment] sample.Inventory.get_record';
-    entity.routePath = '/records/{key:path}';
-    const code = callDiagram(entity, []);
-    expect(code).toContain(`root["${label('GET /records/{key:path}')}"]`);
-    expect(code).not.toMatch(/SOURCE CANDIDATE|path fragment|sample.Inventory/);
-    expect(() => validateDiagram(code)).not.toThrow();
+  it('rejects missing presentation rather than humanizing structural data', () => {
+    expect(() => displayLabel(fixture().entities[0])).toThrow(/Missing producer/);
   });
 });
 
 describe('local reader', () => {
-  it('validates the frozen DTO and maps API observations through callable fact identity', () => {
-    const bundle = parseBundle(encode(fixture()));
+  it('validates the structural DTO and reads API observations through supplied call owners', () => {
+    const bundle = presented(parseBundle(encode(fixture())));
     expect(bundle.entities.length).toBe(38);
     expect(observedCalls(bundle, bundle.entities.find(entity => entity.id === 'api')!)).toHaveLength(2);
     expect(observedCalls(bundle, bundle.entities[0])).toHaveLength(0);
@@ -112,6 +75,7 @@ describe('local reader', () => {
     expect(() => parseBundle(new Uint8Array([0xc3, 0x28]))).toThrow(/UTF-8/);
     expect(() => parseBundle(new TextEncoder().encode('{broken}'))).toThrow(/JSON/);
     expect(() => scanDepth('['.repeat(65) + ']'.repeat(65))).toThrow(/64/);
+    expect(() => scanDepth('['.repeat(64) + ']'.repeat(64))).not.toThrow();
     expect(() => scanDepth(JSON.stringify({ text: '[{\\"'.repeat(100) }))).not.toThrow();
     expect(() => scanDepth('{"a":1')).toThrow();
   });
@@ -193,13 +157,14 @@ describe('bounded Mermaid grammar', () => {
   it('encodes hostile call labels without producing Mermaid syntax', () => {
     const bundle = fixture();
     bundle.calls[0].expression = '"]\nclick root "https://invalid.example"<svg onload=alert(1)>\u{1f600}';
-    const code = callDiagram(bundle.entities.find(entity => entity.id === 'fn')!, bundle.calls);
+    const model = presented(bundle);
+    const code = callDiagram(model.entities.find(entity => entity.id === 'fn')!, model.calls);
     expect(code).not.toContain('<svg'); expect(code).not.toContain('https:');
     expect(label('"\\<>\n')).toBe('#34;#92;#60;#62; ');
     expect(() => validateDiagram(code)).not.toThrow();
   });
   it('bounds the call projection without changing input facts', () => {
-    const bundle = fixture();
+    const bundle = presented(fixture());
     const calls = Array.from({ length: 200 }, (_, index) => ({ ...bundle.calls[0], id: String(index) }));
     const code = callDiagram(bundle.entities[0], calls);
     expect(code.match(/root -->/g)).toHaveLength(MAX_CALLS);

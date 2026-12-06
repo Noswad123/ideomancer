@@ -8,6 +8,7 @@ mod discovery;
 mod explorer;
 mod extensions;
 mod focus;
+mod interpretation;
 mod javascript;
 mod javascript_native;
 mod js_focus;
@@ -20,6 +21,7 @@ mod presentation;
 mod render;
 mod router_context;
 mod validate;
+mod view_model;
 mod workflow;
 
 pub mod engine;

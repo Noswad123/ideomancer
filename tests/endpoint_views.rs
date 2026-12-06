@@ -203,7 +203,7 @@ impl Fixture {
     fn saved(&self) -> Value {
         success(
             self.command()
-                .arg("discover")
+                .arg("extract")
                 .arg(&self.root)
                 .env("IDEOMANCER_PYTHON", &self.python)
                 .arg("--out")
@@ -228,19 +228,9 @@ impl Fixture {
     fn diagram(&self, saved: &Value, entry: &str, view: &str) -> Command {
         let mut command = self.command();
         command
-            .arg("diagram")
+            .arg("explore")
             .arg(saved["catalogDirectory"].as_str().unwrap())
-            .args([
-                "--entry",
-                entry,
-                "--view",
-                view,
-                "--no-render",
-                "--focus-hops",
-                "2",
-                "--focus-facts",
-                "80",
-            ]);
+            .args(["--entry", entry, "--view", view, "--no-render"]);
         command
     }
 
@@ -364,7 +354,7 @@ fn annotated_service_calls_are_candidates_but_unknown_calls_are_not_network_arro
     for view in ["network", "services"] {
         let report = success(f.diagram(&saved, &entry, view).output().unwrap());
         let data = legend(&report);
-        assert_eq!(data["limits"]["hops"], 2);
+        assert_eq!(data["limits"]["hops"], 3);
         assert!(data["retainedFactCount"].as_u64().unwrap() <= 80);
         assert!(data["focus"]["links"]
             .as_array()
@@ -547,7 +537,7 @@ fn native_options_reject_kind_mismatches_and_callable_contracts_before_agent() {
         );
         let output = f
             .command()
-            .arg("diagram")
+            .arg("explore")
             .arg(catalog)
             .args(["--kind", "api", "--view", view, "--no-render"])
             .output()
@@ -557,7 +547,8 @@ fn native_options_reject_kind_mismatches_and_callable_contracts_before_agent() {
     }
     let workflow = success(
         f.command()
-            .arg("catalog")
+            .arg("explore")
+            .arg("--list")
             .arg(catalog)
             .args([
                 "--json", "--kind", "workflow", "--query", "endpoint", "--limit", "1",
@@ -568,7 +559,7 @@ fn native_options_reject_kind_mismatches_and_callable_contracts_before_agent() {
     let workflow_id = workflow["page"]["items"][0]["id"].as_str().unwrap();
     let output = f
         .command()
-        .arg("diagram")
+        .arg("explore")
         .arg(catalog)
         .args([
             "--entry",
@@ -665,7 +656,7 @@ fn each_view_keeps_only_current_endpoint_and_replaces_changed_spec_stably() {
     let views = Path::new(saved["catalogDirectory"].as_str().unwrap()).join("views");
     assert_eq!(
         fs::read_dir(&views).unwrap().count(),
-        3,
+        5,
         "historical/staged views retained"
     );
     assert!(views.join("index.html").is_file());

@@ -34,6 +34,7 @@ pub struct Store {
     pub catalog: Catalog,
     pub evidence: Evidence,
     pub(crate) explorer: Option<crate::explorer::Canonical>,
+    pub(crate) view_model: Option<crate::view_model::Canonical>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -573,6 +574,7 @@ fn load_checked(path: &Path, check_views: bool) -> Result<Store, String> {
                 "network",
                 "services",
                 "explorer",
+                "view-model",
             ],
         )?;
         let index = directory.join("views/index.html");
@@ -641,11 +643,25 @@ fn load_checked(path: &Path, check_views: bool) -> Result<Store, String> {
     } else {
         None
     };
+    let view_model =
+        if check_views && fs::symlink_metadata(directory.join("views/view-model")).is_ok() {
+            Some(crate::view_model::validate_slot_cached(
+                &directory.join("views/view-model"),
+                &catalog,
+                &evidence,
+                &receipt.catalog_sha256,
+                &receipt.evidence_sha256,
+                explorer.as_ref(),
+            )?)
+        } else {
+            None
+        };
     Ok(Store {
         directory,
         catalog,
         evidence,
         explorer,
+        view_model,
     })
 }
 
@@ -658,24 +674,26 @@ pub fn browse(store: &Store, filter: &Filter) -> Result<Browse, String> {
     })
 }
 
-pub fn diagram(options: DiagramOptions) -> Result<(Value, bool), String> {
-    diagram_expected(options, None)
-}
-
-// The facade supplies identity expectations; CLI selections retain legacy behavior.
-pub(crate) fn diagram_expected(
-    options: DiagramOptions,
-    expected: Option<(&Path, &str)>,
-) -> Result<(Value, bool), String> {
-    diagram_augmented(options, expected, None)
-}
-
 pub(crate) fn diagram_augmented(
     options: DiagramOptions,
     expected: Option<(&Path, &str)>,
     claims: Option<&crate::extensions::ValidatedClaimsRef>,
 ) -> Result<(Value, bool), String> {
-    if options.view.is_some() && options.extract_only {
+    diagram_inner(options, expected, claims, false)
+}
+
+/// The public exploration stage can project saved facts, never dispatch analysis.
+pub(crate) fn diagram_saved(options: DiagramOptions) -> Result<(Value, bool), String> {
+    diagram_inner(options, None, None, true)
+}
+
+fn diagram_inner(
+    options: DiagramOptions,
+    expected: Option<(&Path, &str)>,
+    claims: Option<&crate::extensions::ValidatedClaimsRef>,
+    saved_only: bool,
+) -> Result<(Value, bool), String> {
+    if !saved_only && options.view.is_some() && options.extract_only {
         return Err(
             "--extract-only cannot be combined with a local --view; use --no-render".into(),
         );
@@ -766,6 +784,9 @@ pub(crate) fn diagram_augmented(
         return Err("--openapi requires --view network/services".into());
     }
     if kind == Kind::Workflow && options.view.is_none() {
+        if saved_only {
+            return Err("Exploration never extracts source or invokes an agent. Use interpret on the saved extraction, or select a saved --view services/network.".into());
+        }
         let item = selected
             .ok_or("Select one workflow entry; workflow batches are not invoked automatically")?;
         if item.kind == Kind::Class {
@@ -800,7 +821,7 @@ pub(crate) fn diagram_augmented(
         value["entrySymbol"] = json!(item.symbol);
         return Ok((value, success));
     }
-    if options.extract_only {
+    if !saved_only && options.extract_only {
         return Err("--extract-only is for workflow selection; use --no-render for local API/class source views".into());
     }
     let complete_classes = kind == Kind::Class
@@ -1268,6 +1289,12 @@ fn publish_view(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Exercise the retained private saved-view projection API without restoring
+    // a public CLI verb or the removed production forwarding wrappers.
+    fn diagram(options: DiagramOptions) -> Result<(Value, bool), String> {
+        diagram_augmented(options, None, None)
+    }
 
     fn saved_catalog(root: &Path, destination: &Path) -> Catalog {
         use crate::analysis::Fact;
@@ -2004,12 +2031,12 @@ mod tests {
             fs::write(root.path().join("swagger.yaml"), "also malformed: [").unwrap();
         }
         let api = catalog.items.iter().find(|i| i.kind == Kind::Api).unwrap();
-        assert!(diagram(options(destination.path(), Some(&api.id)))
+        assert!(diagram_saved(options(destination.path(), Some(&api.id)))
             .err()
             .unwrap()
             .contains("Multiple local API contracts"));
         fs::remove_file(root.path().join("swagger.yaml")).unwrap();
-        assert!(diagram(options(destination.path(), Some(&api.id)))
+        assert!(diagram_saved(options(destination.path(), Some(&api.id)))
             .err()
             .unwrap()
             .contains("OpenAPI"));
@@ -2019,7 +2046,7 @@ mod tests {
             .iter()
             .find(|i| i.kind == Kind::Workflow)
             .unwrap();
-        assert!(diagram(options(destination.path(), Some(&item.id))).is_ok());
+        assert!(diagram_saved(options(destination.path(), Some(&item.id))).is_ok());
         assert!(!destination.path().join("analyses").exists());
     }
 

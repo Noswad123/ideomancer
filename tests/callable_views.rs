@@ -188,7 +188,7 @@ impl Fixture {
     fn saved(&self) -> Value {
         let saved = success(
             self.command()
-                .arg("discover")
+                .arg("extract")
                 .arg(&self.root)
                 .arg("--out")
                 .arg(self.cwd.join("catalog output"))
@@ -205,9 +205,9 @@ impl Fixture {
     fn entry(&self, saved: &Value, kind: &str, suffix: &str) -> Value {
         let page = success(
             self.command()
-                .arg("catalog")
+                .arg("explore")
                 .arg(saved["catalogDirectory"].as_str().unwrap())
-                .args(["--json", "--kind", kind, "--limit", "100"])
+                .args(["--list", "--json", "--kind", kind, "--limit", "100"])
                 .output()
                 .unwrap(),
         );
@@ -224,7 +224,7 @@ impl Fixture {
     fn diagram(&self, saved: &Value, entry: &str, view: &str) -> Command {
         let mut command = self.command();
         command
-            .arg("diagram")
+            .arg("explore")
             .arg(saved["catalogDirectory"].as_str().unwrap())
             .args([
                 "--entry",
@@ -232,9 +232,9 @@ impl Fixture {
                 "--view",
                 view,
                 "--no-render",
-                "--focus-hops",
+                "--context-hops",
                 "3",
-                "--focus-facts",
+                "--context-facts",
                 "80",
             ]);
         command
@@ -548,10 +548,16 @@ fn repeat_is_byte_and_mtime_cached_and_selection_reuses_only_current_view_paths(
         .collect();
     assert_eq!(
         names,
-        ["index.html", "network", "services"]
-            .into_iter()
-            .map(Into::into)
-            .collect()
+        [
+            "explorer",
+            "index.html",
+            "network",
+            "services",
+            "view-model"
+        ]
+        .into_iter()
+        .map(Into::into)
+        .collect()
     );
     f.safe(&saved);
 }
@@ -663,6 +669,21 @@ fn incompatible_options_ids_and_ambiguous_symbols_fail_locally_without_writes() 
                 .unwrap(),
             "extract-only",
         );
+        for flag in [
+            "--agent",
+            "--model",
+            "--python",
+            "--focus-hops",
+            "--focus-facts",
+        ] {
+            rejected(
+                f.diagram(&saved, selected["id"].as_str().unwrap(), view)
+                    .args([flag, "forbidden"])
+                    .output()
+                    .unwrap(),
+                flag,
+            );
+        }
         rejected(
             f.diagram(&saved, class["id"].as_str().unwrap(), view)
                 .output()
@@ -707,7 +728,7 @@ fn http_handler_workflow_selection_has_callable_identity_not_an_http_contract() 
     .unwrap();
     let saved = success(
         f.command()
-            .arg("discover")
+            .arg("extract")
             .arg(&f.root)
             .arg("--out")
             .arg(f.cwd.join("catalog output"))
@@ -760,15 +781,15 @@ fn selected_entrypoint_metadata_counts_against_small_fact_budget_or_rejects() {
             check_callable(&report, &selected, &saved);
             let before = artifacts(catalog);
             let mut command = f.command();
-            command.arg("diagram").arg(catalog).args([
+            command.arg("explore").arg(catalog).args([
                 "--entry",
                 selected["id"].as_str().unwrap(),
                 "--view",
                 view,
                 "--no-render",
-                "--focus-hops",
+                "--context-hops",
                 "0",
-                "--focus-facts",
+                "--context-facts",
                 "1",
             ]);
             rejected(command.output().unwrap(), "fact");

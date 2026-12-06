@@ -1,11 +1,27 @@
-import { MAX_BYTES, parseBundle } from './model';
+import { MAX_BYTES, parseViewDocument } from './view-model';
 import type { Bundle } from './model';
 
 const TOKEN = /^[a-f0-9]{64}$/;
 const ROUTE = '/__ideomancer/bundle';
-const FAILURE = 'Could not open this project. Keep the explorer command running and use its printed URL to reconnect.';
+const FAILURE = 'Could not open this project. Keep the explore command running and use its printed URL to reconnect.';
+let revision = 0;
+let active: { bundle: Bundle; token: string; origin: string } | undefined;
+
+export function sessionAuthorization(bundle: Bundle): string | undefined {
+  if (!active || active.bundle !== bundle || typeof window === 'undefined') return undefined;
+  const url = new URL(window.location.href);
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.origin !== active.origin ||
+      !TOKEN.test(active.token) || window.history.state?.ideomancerSession !== active.token || url.hash) return undefined;
+  return `Bearer ${active.token}`;
+}
+
+export function hasLocalSource(bundle: Bundle): boolean {
+  return sessionAuthorization(bundle) !== undefined;
+}
 
 export function clearSession(): void {
+  revision++;
+  active = undefined;
   const url = new URL(window.location.href);
   if (window.history.state?.ideomancerSession !== undefined || new URLSearchParams(url.hash.slice(1)).has('session')) {
     window.history.replaceState(null, '', `${url.pathname}${url.search}`);
@@ -14,6 +30,8 @@ export function clearSession(): void {
 
 /** Only a launcher-created loopback tab may request a managed snapshot. */
 export async function loadSessionBundle(signal?: AbortSignal): Promise<Bundle | null> {
+  const current = ++revision;
+  active = undefined;
   const url = new URL(window.location.href);
   const fragment = new URLSearchParams(url.hash.slice(1));
   const supplied = fragment.has('session');
@@ -28,7 +46,7 @@ export async function loadSessionBundle(signal?: AbortSignal): Promise<Bundle | 
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' ||
       typeof token !== 'string' || !TOKEN.test(token) ||
       (supplied && ([...fragment.keys()].length !== 1 || fragment.getAll('session').length !== 1))) {
-    throw new Error('Invalid local project session. Use the URL printed by the explorer command.');
+    throw new Error('Invalid local project session. Use the URL printed by the explore command.');
   }
   window.history.replaceState({ ideomancerSession: token }, '', `${url.pathname}${url.search}`);
   let response: Response;
@@ -57,7 +75,7 @@ export async function loadSessionBundle(signal?: AbortSignal): Promise<Bundle | 
       size += value.byteLength;
       if (size > MAX_BYTES) {
         await reader.cancel();
-        throw new Error('The project snapshot exceeds the 16 MiB reader limit.');
+        throw new Error('The project view model exceeds the 32 MiB reader limit.');
       }
       chunks.push(value);
     }
@@ -67,5 +85,10 @@ export async function loadSessionBundle(signal?: AbortSignal): Promise<Bundle | 
   const bytes = new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  return parseBundle(bytes);
+  const bundle = await parseViewDocument(bytes);
+  if (current !== revision || signal?.aborted) return null;
+  if (window.location.origin === url.origin && window.history.state?.ideomancerSession === token) {
+    active = { bundle, token, origin: url.origin };
+  }
+  return bundle;
 }

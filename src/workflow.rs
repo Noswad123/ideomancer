@@ -217,7 +217,7 @@ fn matching_or_absent(dir: &Path, name: &str, bytes: &[u8]) -> Result<bool, Stri
     }
 }
 
-fn publish(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn publish(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     if matching_or_absent(dir, name, bytes)? {
         return Ok(());
     }
@@ -234,7 +234,7 @@ fn publish(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     }
 }
 
-fn replace(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn replace(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     if let Ok(meta) = fs::symlink_metadata(dir.join(name)) {
         if !meta.is_file() || meta.file_type().is_symlink() {
             return Err(format!("Unsafe artifact {name}"));
@@ -735,44 +735,6 @@ fn program_path(program: &Path) -> Result<PathBuf, String> {
     }
 }
 
-pub fn inspect(root: &Path, out: &Path, python: &Path) -> Result<RunState, String> {
-    let evidence = analysis::PythonBackend::Helper.extract(root, python)?;
-    save_inspection(root, out, python, evidence)
-}
-
-pub fn inspect_with_backend(
-    root: &Path,
-    out: &Path,
-    python: &Path,
-    backend: analysis::PythonBackend,
-) -> Result<RunState, String> {
-    if backend == analysis::PythonBackend::Helper {
-        return inspect(root, out, python);
-    }
-    let evidence = backend.extract(root, python)?;
-    save_inspection(root, out, python, evidence)
-}
-
-pub(crate) fn save_inspection(
-    root: &Path,
-    out: &Path,
-    python: &Path,
-    evidence: Evidence,
-) -> Result<RunState, String> {
-    save_inspection_with_focus(root, out, python, evidence, None)
-}
-
-pub(crate) fn save_inspection_with_focus(
-    root: &Path,
-    out: &Path,
-    python: &Path,
-    evidence: Evidence,
-    focus: Option<FocusOptions>,
-) -> Result<RunState, String> {
-    let _lock = Lock::acquire(out)?;
-    save_inspection_locked(root, out, python, evidence, focus)
-}
-
 pub(crate) fn save_inspection_locked(
     root: &Path,
     out: &Path,
@@ -1258,9 +1220,9 @@ fn validate_proposal(proposal: &Proposal, evidence: &Evidence) -> Result<Manifes
 }
 
 #[derive(Debug)]
-struct AgentFailure {
-    uncertain: bool,
-    message: String,
+pub(crate) struct AgentFailure {
+    pub(crate) uncertain: bool,
+    pub(crate) message: String,
 }
 
 fn agent_budget_ms(wall_seconds: u64) -> u64 {
@@ -1284,7 +1246,11 @@ fn bounded(pipe: impl Read, limit: usize, overflow: Arc<AtomicBool>) -> Vec<u8> 
     bytes
 }
 
-fn execute(agent: &Path, request: &Path, seconds: u64) -> Result<(bool, Vec<u8>), AgentFailure> {
+pub(crate) fn execute(
+    agent: &Path,
+    request: &Path,
+    seconds: u64,
+) -> Result<(bool, Vec<u8>), AgentFailure> {
     let fail = |message: &str| AgentFailure {
         uncertain: false,
         message: message.into(),
@@ -1346,17 +1312,6 @@ fn execute(agent: &Path, request: &Path, seconds: u64) -> Result<(bool, Vec<u8>)
         return Err(fail("Agent output exceeded limits"));
     }
     Ok((result.expect("checked success"), output))
-}
-
-pub fn interpret(
-    run: &Path,
-    agent: &Path,
-    model: Option<String>,
-    seconds: u64,
-    retry: bool,
-) -> Result<RunState, String> {
-    let _lock = Lock::acquire(run)?;
-    interpret_locked(run, agent, model, seconds, retry)
 }
 
 pub(crate) fn interpret_locked(

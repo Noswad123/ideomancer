@@ -221,7 +221,7 @@ fn empty_claim_sets_still_invalidate_derived_cache() {
 fn removed_profile_is_actionable_before_catalog_access() {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_ideomancer"))
         .args([
-            "diagram",
+            "explore",
             "/missing/catalog",
             "--kind",
             "class",
@@ -232,7 +232,10 @@ fn removed_profile_is_actionable_before_catalog_access() {
         .unwrap();
     assert!(!output.status.success());
     let error = String::from_utf8_lossy(&output.stderr);
-    assert!(error.contains("removed"), "{error}");
+    assert!(
+        error.contains("unexpected argument '--js-profile'"),
+        "{error}"
+    );
     assert!(!error.contains("any-retired-profile"));
 }
 

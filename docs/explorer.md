@@ -2,189 +2,357 @@
 
 ## Overview
 
-Open a saved catalog from the trusted checkout with
-`npm --prefix viewer run explore -- .ideomancer/catalogs/PROJECT`. After one-time
-dependency setup, this handles the build, saved export, private server and browser;
-no manual export, file picker or separate UI startup is needed. Browse classes,
-callables, API handlers and modules; **Show diagram** lazily renders only the
-selected diagram. This is a modified renderer-component fork of
-Mermaid Live Editor at `a55881ce9261ee714bce1aeb47f2eb1d13e9ba6b`, not the full
-editor or its cloud services. Existing catalog/source views and the native Python
-opt-in remain separate and unchanged; this adds no G4 compatibility claim.
+Start with **`extract SOURCE` → optional `interpret SAVED_INPUT` → `explore INPUT`**.
+The normal viewer entry point is now **`ideomancer explore INPUT`**. It uses the
+current Rust executable and a trusted Node launcher with `--no-build`; it does not
+build the checkout, rescan source or invoke an agent. See the
+[breaking CLI migration](pipeline-contract.md#breaking-cli-migration).
+
+The browser consumes a producer-owned `ideomancer.view-model.v1` document, not raw
+legacy browser JSON. Existing saved catalogs remain usable through the producer
+adapter: open the catalog directory with `explore`. Catalog and structural
+`ideomancer.explorer.v1` artifacts/receipts retain their wire contracts. The new
+document is a separate sibling slot, not an extension of that old bundle.
+
+Browse Classes and API endpoints, plus functions and owned methods in the source
+tree. **Show diagram** loads the renderer only on demand. This is an attributed
+renderer-component fork of Mermaid Live Editor at
+`a55881ce9261ee714bce1aeb47f2eb1d13e9ba6b`, not its full editor or cloud services.
+See the [viewer notices](../viewer/NOTICE.md) and [upstream license](../viewer/LICENSE.upstream).
 
 ## API / Interfaces
 
-`npm --prefix viewer run explore -- CATALOG [--no-open] [--no-build] [--port UINT]`
-requires Node 24+ and existing viewer dependencies. By default it builds **this
-trusted checkout** with `RUSTUP_AUTO_INSTALL=0 cargo build --locked --offline --jobs 2`
-using the existing toolchain; no toolchain is installed. It then runs the saved-only
-CLI export, validates/captures its output in memory and starts its own Vite server
-on `127.0.0.1` with an ephemeral port. It opens the default browser using macOS
-`open` or Linux `xdg-open` and stays in the foreground until Ctrl-C closes it.
+```text
+ideomancer explore INPUT [--no-open] [--port UINT] [--source-root PATH | --no-source]
+ideomancer explore INPUT --export
+ideomancer explore SAVEDDIR --list [--kind api|workflow|class] [--json]
+```
 
-- `--no-open`: print the local session URL without opening a browser.
-- `--no-build`: use an already-built `target/debug/ideomancer`, or the explicitly
-  trusted `IDEOMANCER_EXPLORER_BIN` override. The override is not used by default.
-- `--port UINT`: choose 0–65535; 0 (default) asks the OS for a free port.
+`INPUT` is a verified saved catalog directory or portable view-model file.
+`--list` and static class/API/services/network selection require a saved catalog;
+see [source views](discovery.md). Legacy workflow evidence can instead be passed
+to `interpret`; it is not a default viewer input.
 
-### Standalone export contract (advanced)
+Node **24+**, the trusted checkout's viewer files and existing viewer dependencies
+are required for the browser launcher. It starts its own Vite server on `127.0.0.1`
+with an ephemeral port, opens a browser via macOS `open` or Linux `xdg-open`, and
+stays in the foreground. Ctrl-C closes its owned server. `--no-open` prints the
+secret URL without opening it; `--port 0..65535` selects a port (0 lets the OS choose).
+No existing server is reused/stopped. Browser-opening failure leaves the printed
+local URL usable. The launcher never installs packages or runs target commands.
 
-`ideomancer explorer CATALOG` reads only saved catalog/evidence. It performs no
-live-source access, extraction, helper/agent dispatch or `mmdc` invocation. It writes:
+Source defaults to the saved catalog's receipt-bound source root. `--source-root`
+selects a relocated matching checkout; `--no-source` disables access. They are
+mutually exclusive and the absolute root stays server-private. Portable documents
+have no default source root: an explicit matching `--source-root` is required.
+Missing/unsafe roots disable source only, not saved browsing.
 
-- `CATALOG/views/explorer/bundle.json`: portable navigation data and embedded Mermaid.
-- `CATALOG/views/explorer/receipt.json`: saved input/exporter identity and SHA-256 hashes.
+### Export and storage
 
-Stdout is JSON with `schemaVersion: "ideomancer.explorer-export.v1"`,
-`catalogDirectory`, `bundle`, `receipt`, `snapshotId`, `complete`, `reused` and
-`warnings`. A valid incomplete saved catalog can still export: the report and
-bundle retain `complete: false`, and the command returns exit 1, not false success.
-Invalid storage or failed export is an error, not an incomplete success report.
-Identical validated output is reused. Existing catalog views remain available;
-the saved views index links to explorer data, not a running frontend server.
+`explore INPUT --export` prints only an `ideomancer.view-export.v1` JSON report:
+`catalogDirectory`, `bundle`, `receipt`, `viewModel`, `viewReceipt`, `snapshotId`,
+`complete`, `reused`, `warnings`. It does not launch a server, read live source,
+extract, dispatch an agent or invoke `mmdc`.
 
-The [Draft 2020-12 schema](explorer.schema.json) describes **bundle.json**, not the
-report or receipt. Its root is `schemaVersion: "ideomancer.explorer.v1"` and
-`exporterVersion: "explorer-1"`, with project/snapshot/extractor identity,
-`language` (`python` or `javascript-typescript`), completeness, warnings, files,
-entities, calls, relationships, diagrams, diagnostics and coverage counts.
+For a saved catalog, paths identify:
 
-Entities have kind `class`, `callable`, `api` or `module`, source provenance,
-nullable role/owner/catalog/API metadata, member details and diagram IDs.
-Members have nullable `source`. Source records contain `factId`, `path`, positive
-`line` and ordered `endLine`; even legacy module markers use line 1, not line 0.
-Relationships retain source citations and a nullable target for unresolved boundaries.
-Source IDs, paths and hashes refer to saved facts, not live availability or freshness.
+- `SAVEDDIR/views/view-model/model.json` and `receipt.json`: new baseline document
+  and `ideomancer.view-receipt.v1` identity/hashes.
+- `SAVEDDIR/views/explorer/bundle.json` and `receipt.json`: retained unchanged
+  `ideomancer.explorer.v1` / `explorer-1` structural bundle and legacy receipt.
+
+The new document embeds that structural bundle and explicit presentation records.
+The launcher verifies/captures both slots against saved catalog/evidence hashes.
+Matching output is verified/reused, not silently repaired. For a portable file,
+`viewModel` is its canonical path, `reused` is true and catalog/bundle/receipt paths
+are null; the file is strictly validated rather than copied into a catalog.
+
+Incomplete saved data can still export with `complete: false` and exit 1; the
+launcher accepts that validated report and displays Partial snapshot/Issues.
+Invalid/damaged data is an error, not an incomplete success. Do not use `&&` to
+gate manual UI startup if you intend to inspect a valid incomplete export.
+
+### On-demand source interface
+
+Only explicit **View source** (including property, call and relationship buttons)
+requests raw source. Canonical runtime route:
+
+```text
+GET /__ideomancer/source?file=INDEX&line=LINE&endLine=ENDLINE
+```
+
+Parameters must appear in that order with canonical unsigned decimals, no extras,
+aliases or traversal. `file` indexes the captured embedded bundle's allowlist,
+never an arbitrary path. Lines are positive ordered integers at most 10,000,000.
+Bearer token, Host/Origin and same-origin checks are the same as for the document.
+
+`ideomancer.source-context.v1` returns `snapshotId`, `path`, `sha256`, requested
+`line`/`endLine`, `startLine`, `totalLines`, `lines`, `truncated`. The client checks
+identity/range against the exact managed document's embedded bundle. Raw source
+is never persisted in extraction/view documents, exports or server artifacts.
+
+### Whole-document session interface
+
+Exact authenticated `GET /__ideomancer/bundle` now returns the **whole view-model
+document**, including producer groups, labels, tree and optional interpretation,
+not just the legacy structural bundle. There is **no runtime API-context endpoint**
+or category-triggered API-context fetch. Router grouping is produced from saved
+evidence before viewing and works independently of `--no-source`. Old guidance
+about `/__ideomancer/api-context` and browser grouping inference no longer applies.
 
 ## Data Flow
 
-1. The CLI verifies saved receipts and grounds the catalog against saved evidence.
-   The exporter includes all saved catalog classes and all saved callable/module
-   declarations, not just a catalog page or public workflow candidates. It reuses
-   the existing bounded class-group model and embeds each group's Mermaid text;
-   it neither fetches `.mmd` files nor prerenders SVG.
-2. The launcher captures one immutable bundle. The browser reads it from a fixed
-   same-origin private API, not a catalog static folder. The project name/counts,
-   compact **Partial snapshot** pill and collapsed **Issues** drawer summarize scope.
-   Search human labels or exact symbols; natural alphabetic ordering, path filters
-   and 30-row pagination do not truncate the inventory. Full symbols, hashes and
-   proof IDs remain in collapsed **Source & technical details**. API titles show
-   method plus the exact declared route (including converters); humanized handler
-   and proven owner class or filename are secondary. Static mount/prefix caveats
-   belong in details, not diagram titles. Labels do not change raw API data,
-   canonical catalogs, IDs or the v1 wire/schema; no re-export is needed for labels.
-3. Select a class for its home group, with other attached groups
-   selectable. Callable/API diagrams show the root and at most 40 observed call
-   shapes, with the shown/total count. They do not resolve callees or show runtime
-    execution order. Modules have details but no synthesized diagram. Names do
-    not establish business-service roles or runtime DI.
-4. Only **Show diagram** lazily loads Mermaid. Selection/group changes and Close hide and
-   invalidate old rendering. Optional source edits are explicitly unverified display
-   drafts; they cannot alter imported facts, provenance or navigation.
+1. `extract` saves static facts and a baseline view. `explore` can adapt an existing
+   verified catalog without re-extraction. The Rust producer supplies entity/member
+   labels, handler/call-owner bridges, member callable/property links, relationship
+   classification/arrow labels, class adjacency, lexical tree and endpoint groups.
+2. The Node launcher validates saved report/artifact identities and captures one
+   immutable document in server memory. The browser fetches it through the private
+   session API; this is not a live watch or a static catalog folder.
+3. The browser validates exact fields, identities, references and bounds. Missing
+   presentation is an error, not a cue to humanize labels, infer owners, resolve
+   handlers/types, classify edges or synthesize routers in the UI. The browser owns
+   selection/history, filtering, intersection with supplied memberships, paging,
+   bounded graph traversal/layout and safe rendering.
+4. An optional interpretation displays as a draft naming/descriptive overlay with
+   uncertainties. It is baseline-SHA-bound and cannot add entities, graph membership
+   or runtime meaning. Source lexical containment, source relationship basis and
+   interpreted naming remain separate, not interchangeable proofs.
+
+### Interpretation details page
+
+Choose **Interpretation details** in the header to leave the explorer for a
+dedicated in-app page: Issues, extraction/interpretation coverage, draft warnings
+and uncertainties, provenance, batch statuses, and entity/group annotation audits.
+Audits include supplied IDs, labels, descriptions, rationales and evidence
+references. Lists have independent 30-row pagination, including lazily disclosed
+nested references; warnings are not limited to the first page. Raw provider error
+bodies are not displayed. Snapshots without interpretation still show Issues and
+an explicit no-interpretation state.
+
+Back restores selection, filters, paging and disclosure state and focuses the
+entry button. As with other navigation, source context is closed/cancelled and a
+previously visible generated diagram can be restored, not edited draft text.
+The page uses only the loaded snapshot: no interpretation, source request,
+browser-storage write or live job polling is triggered.
+
+Fresh V2 interpretation checkpoints carry `ideomancer.interpretation-batches.v1`
+inside the unchanged outer view-model v1. The reader validates exact assignments,
+batch-local citations, coverage and receipt-list hashes; old single manifests
+remain readable, with batch coverage explicitly unavailable rather than invented.
+
+The details page distinguishes **source extraction** (`sourceComplete`),
+**available inventory processed** (`coverage.complete`, entity/group totals and
+batch statuses), and **annotation counts**. A successful empty overlay is processed,
+not annotated. Partial source stays partial even when all available targets succeed;
+unprocessed targets retain baseline presentation. Pending/running/failed/
+indeterminate/blocked counts describe a saved checkpoint, not live job status.
+Resume explicitly with the original CLI command; pending work needs no `--retry`,
+while failed/uncertain work needs remote reconciliation and explicit `--retry`.
+The viewer neither resumes agents nor extracts missing facts. See [batching](interpretation-batching.md).
+
+UI row paging/collapse, lazy diagram loading and explicit hash-checked source reads
+are current display behavior, not incremental parsing. [Lazy extraction](lazy-extraction.md)
+is a **future proposal**, with explicit producer jobs/new revisions, not an action
+implicitly triggered by browsing. In-progress or missing proof is not absence.
+
+### Navigation and endpoint groups
+
+The explorer fills the window with small outer gutters: entity navigation on the
+left, details in the center, and the source tree on the right. Each sidebar has its
+own Hide/Show button on the corresponding edge. Collapsing either sidebar gives
+its space to the detail view without changing the selection, filters, pagination,
+tree expansion, source panel or diagram. Visibility is an in-memory layout setting
+retained across navigation and reset for a new snapshot, not browser storage.
+On narrow screens the panels stack while retaining their independent controls.
+
+The first class in display order is selected, otherwise the first API endpoint;
+with neither, the project opens in Folder mode, never auto-selecting a function
+or module. Functions appear under files, methods under classes, and modules are
+represented by their files rather than duplicate module rows. Producer-supplied
+lexical parents/caveats determine placement, not name matching. Explicit links use
+exact IDs; module links open file scope. Callable/handler selection preserves the
+current Classes/API category. Full symbols/hashes/proof IDs stay in technical details.
+
+Endpoint groups are supplied for the whole inventory and filtered/intersected
+before paging: 10 groups per page, 30 routes per group. Disclosures start open;
+collapse removes child DOM, child pages clamp and no filtered routes are dropped.
+Search/path filters do not mutate saved membership. Back restores collapse/pages;
+a new document resets them. Receiver identity is source syntax/lexical context,
+not runtime object identity. Same spellings in different files/scopes stay distinct.
+Missing/ambiguous receiver proof yields producer file-fallback groups, not guessed
+routers. Enclosing-class/function titles come from the producer's validated owner
+chain; receiver/file provenance remains secondary context, not a naming heuristic.
+
+| Saved route fragment | GET label | Meaning |
+| --- | --- | --- |
+| `""` | `GET "" (empty fragment)` | Deliberate relative fragment; may denote a router prefix. |
+| `"/"` | `GET /` | Literal slash, distinct from empty. |
+| `null` | `GET Unknown path` | Dynamic or unsupported; no resolved static fragment. |
+
+Prefixes/mounts are not composed into a deployed URL here. A source router prefix
+`/items` plus empty route can yield candidate `/items`, not application `/` or an
+activation guarantee. No empty/unknown path is silently replaced by `/`.
+
+### Views and rendering lifecycle
+
+| Mode | Bounded projection |
+| --- | --- |
+| Class | Selected class and direct observed members, not attached home group. |
+| Inheritance | Direct incoming/outgoing producer-classified inheritance, not transitive hierarchy. |
+| Relationships | Supported direct non-inheritance observations, not runtime ownership/composition. |
+| Folder | Immediate containers/descendant class counts, or exact-file declarations; internal relationships counted, not drawn. |
+
+Members on known bases stays separate from declared/observed-here members. Traversal
+groups by declaring class, not MRO flattening/override merging or complete inherited
+API. Unknown bases/cycles stop with caveats. Property evidence and related-class
+links use producer-supplied exact references; they are not a resolved property type.
+Observed calls group identical expressions only in the same path, with source-site
+disclosures and 30-row pages, not resolved execution order. Callable/API diagrams
+show a root and at most 40 observed call boundaries using producer call-owner links.
+
+Ordinary selection closes/invalidates the previous diagram. Show diagram lazily
+imports Mermaid. Known-class graph activation uses generated exact-ID bindings,
+switches to Class mode and reveals that class; no label resolution is performed.
+Accessible class buttons are a fallback when SVG identity mapping is unavailable.
+Mode changes regenerate an open diagram, otherwise remain lazy. Draft diagram
+edits are unverified text, cannot change facts/provenance, and lose navigation
+bindings when different from generated source. Reset restores generated bindings.
+These display drafts are distinct from persisted agent interpretation manifests.
+
+Back retains up to 60 in-memory locations (selection, scope, mode, filters/pages,
+expanded tree, member state and reveal state), not source text, diagram draft text
+or camera position. Reload/new document clears it. The viewer camera supports
+25%–800% relative to Fit, drag/touch pan, buttons and focused arrow/+/-/Home keys;
+wheel/pinch zoom is not implemented. Selection/code change/Close resets camera.
+See [renderer boundaries](../viewer/README.md#reader-and-renderer-boundaries).
+
+### Source context lifecycle
+
+Each explicit source request reads live bytes and verifies the **whole file SHA-256**
+against the captured allowlist. Hash verified means matching at read time, not
+continuing freshness. The panel numbers lines/highlights citations; Previous/Next
+context and Retry reread/recheck. No watch/background refresh or source fallback
+is performed. For a mismatch, restore matching bytes or explicitly extract again
+and open updated saved data; reopening unchanged saved input cannot fix it.
+
+Closing/replacing the panel, changing entity/scope/category, Back or accepting a
+new document discards source and cancels pending work. Late responses cannot
+repopulate it. Paging/Retry replaces excerpts; Back never restores source. There
+is no browser source cache or browser-storage persistence.
 
 ## Edge Cases
 
-- The aggregate JSON cap is 16 MiB; oversized export fails rather than silently
-  dropping classes. Existing class-group/model bounds still apply. Browser import
-  additionally requires fatal UTF-8 decoding, nesting at most 64, exact object
-  fields, bounded text/arrays, unique identities, valid references and exact counts.
-  See the schema for per-field bounds and the [reader guide](../viewer/README.md)
-  for aggregate limits. Schema validity alone is insufficient: cross-record
-  references, `endLine >= line`, total members (100,000), coverage equality and
-  serialized byte size require reader checks. Schema string lengths count Unicode
-  code points; browser bounds use UTF-16 code units and reject unpaired surrogates.
-- Structural import validation is separate from Reveal grammar/graph validation.
-   One unsupported diagram does not block navigation. Show diagram accepts only the local
-  class/flowchart subset, capped at 128,000 code units, 2,000 lines, 100 declared
-  nodes and 200 edges. These are work bounds, not hard CPU/RSS guarantees.
-- Author configuration, HTML, styles, links and callbacks are disallowed. The
-  application owns strict Mermaid configuration and DOMPurify sanitizes placed SVG.
-   No automatic uploads, sharing, analytics, CDN, remote fonts or remote rendering
-   are provided. Rendering is not unrestricted Mermaid editing.
-- Incomplete snapshots remain visibly incomplete. Warnings and diagnostic codes/
-  paths are visible, but diagnostic messages are deliberately replaced with a
-  fixed redaction notice to avoid exporting source literals. Full native per-file
-  diagnostic/quota detail stays in the original saved evidence outside this bundle.
-- Receipts/hashes detect integrity mismatches, not authenticity against someone who
-  can rewrite and rehash. The browser does not verify files against live source or
-  load the CLI receipt. Bundles still disclose identifiers, paths, route fragments
-  and normalized call shapes; keep them private. Raw source/payload values are not
-   an export feature. Never check private fixtures or generated evidence into source.
+- Document cap: **32 MiB**, with unchanged embedded legacy bundle cap **16 MiB**,
+  fatal UTF-8 decoding, depth at most 64, one million aggregate container entries,
+  strict object properties/enums, bounded records/references, valid IDs/counts,
+  safe paths and ordered ranges. Overflow fails rather than dropping inventory.
+  The [legacy bundle schema](explorer.schema.json) describes only the embedded
+  structural bundle, not the whole document, report or receipt. Browser string
+  bounds use UTF-16 where applicable and reject unpaired surrogates; schema
+  code-point lengths alone are not the complete reader contract.
+- Raw `ideomancer.explorer.v1` JSON is no longer accepted by file picker/drop.
+  Use the saved-catalog producer adapter via `explore SAVEDDIR --export`, then import
+  its reported `viewModel` file. No browser legacy inference/fallback is provided.
+- Structural import is separate from diagram grammar validation. Unsupported
+  saved Mermaid does not block navigation; Reveal has its own safe subset/budgets.
+  Class-neighbor projections retain selected class within 64 classes; fields/methods
+  show 8/12 with 120-code-point labels. Exact-file views refuse >64 classes; folder
+  views refuse >100 immediate containers. Known-base walks stop at 64 ancestors/
+  256 edges with warnings. Tree paging is 60 visible rows; deep/excess folders
+  collapse/flatten with caveats while exact records remain.
+- Diagnostic messages are replaced by a fixed redaction notice; codes/paths and
+  partial status remain. Full quota/diagnostic detail stays in saved evidence.
+  Names, paths, route fragments and call shapes still disclose private structure.
+  Redaction is not a secret detector. Keep snapshots/interpretations private.
+- Source file cap: 1 MiB; excerpt cap: 100 lines/128 KiB JSON; four in-flight reads
+  per session (429 when busy). Windows extend up to eight lines before/after within
+  that cap, marking omitted tails truncated. Client timeout is 15 seconds.
+  Fatal UTF-8 only: Python non-UTF-8 coding cookies in the first two lines reject
+  viewing even if bytes decode. CRLF/CR/LF work; JS/TS additionally splits U+2028/
+  U+2029, Python does not. Missing/changed/unsafe/oversized/unsupported files return
+  no fallback source.
 
 ### Session privacy and lifecycle
 
-The startup URL is a **secret local capability**: do not share it or publish logs
-containing it. The client takes the random token from the URL fragment, clears the
-fragment from the address bar and sends `Authorization: Bearer TOKEN` only to
-`/__ideomancer/bundle` on the same origin. Only the ephemeral capability is retained
-in the tab's `history.state` for reload; no JSON snapshot/bulk data, localStorage or
-sessionStorage is persisted. Explicit manual file choice clears that managed
-history capability. Reload can refetch while the launcher runs; stopping it ends
-the capability, though data already loaded in a tab may remain visible.
+The startup URL is a **secret local capability**; never publish it or logs containing
+it. The client takes a random token from the URL fragment, clears the fragment and
+uses `Authorization: Bearer TOKEN` only for same-origin document/source requests.
+Only that ephemeral capability remains in tab `history.state` for reload, not bulk
+JSON/source data. No localStorage/sessionStorage is used. Manual import clears
+managed authority; even identical manually imported data cannot query source.
+Authority binds to the token, origin and exact managed bundle object. Stopping the
+launcher ends the capability, although already loaded data can remain in the tab.
 
-The server checks Host/Origin, disables CORS and accepts no query/path-based source
-access. Local assets come from the viewer root, never the catalog directory.
-The viewer CSP permits `connect-src 'self'` for the private API, not remote data
-services. This local capability is not an authentication sandbox against another
-process running as the same account. No target application code is executed.
-There is no live watch: rerun the launcher to change data sources or capture a new
-saved snapshot. Existing servers are not reused or stopped.
+Host/Origin checks, disabled CORS and `no-store` protect private routes. Only the
+canonical source query is accepted. Reads reject symlinks and check root/directory/
+file identities around reading. Portable Node checks are **not an `openat` sandbox**:
+parent renames can race them; mandatory byte hashing guards disclosure. This is
+not a sandbox against other same-account processes. Vite's filesystem allowlist
+stays viewer-only, never includes catalog/source roots; its editor-launch endpoint
+is blocked. CSP permits `connect-src 'self'` for local APIs, not remote services.
+
+**Privacy:** requested raw source is sent to the local browser and may contain
+secrets. It is transient display data, not written to artifacts/browser storage;
+`no-store` does not guarantee zero retention in browser/OS memory, caches or swap.
+Keep the tab private. There are no automatic uploads, sharing, analytics, remote
+fonts/CDNs or remote rendering. No target application code is executed.
 
 ## Example usage
 
-From the checkout root, use Node **24+**. Install dependencies once (this replaces
-`viewer/node_modules`; check for existing user-owned work before doing so):
+From the trusted checkout with an up-to-date existing binary and Node 24+:
+
+```sh
+ideomancer extract /path/to/app
+ideomancer explore .ideomancer/extractions/APP
+ideomancer explore .ideomancer/extractions/APP --source-root /absolute/path/to/matching-checkout
+ideomancer explore .ideomancer/extractions/APP --export
+```
+
+Use the actual reported saved path. One-time viewer setup, only when dependencies
+are not already available (this replaces `viewer/node_modules`; protect user work):
 
 ```sh
 npm --prefix viewer ci --ignore-scripts --registry=https://registry.npmjs.org
-npm --prefix viewer run explore -- .ideomancer/catalogs/PROJECT
 ```
 
-Replace `PROJECT` with an **existing saved catalog**, not an application source
-directory. Subsequent sessions need only the second command. Missing offline Rust
-dependencies/toolchain block the default build; nothing is installed implicitly.
-The launcher accepts valid incomplete exit-1 export data, not arbitrary failures.
-If browser opening fails, use its printed secret URL locally. Ctrl-C closes the
-owned server gracefully. Public-registry installation downloads dependencies, not bundles.
-
-### Advanced: standalone export and manual import
+### Advanced checkout launcher and manual import
 
 ```sh
-RUSTUP_AUTO_INSTALL=0 cargo build --locked --offline --jobs 2
-./target/debug/ideomancer explorer .ideomancer/catalogs/PROJECT
-npm --prefix viewer run dev
+npm --prefix viewer run explore -- .ideomancer/extractions/APP
 ```
 
-Open the printed loopback URL (normally `http://127.0.0.1:5173`), then use **Open
-snapshot** (the explorer JSON picker) or drop the reported `bundle.json`. Manual
-imports stay in memory and are forgotten on reload. Do not chain export/startup
-with `&&` when inspecting an incomplete export: its exit 1 is intentional.
+Unlike the normal Rust command, this advanced npm launcher **builds this trusted
+checkout by default**, offline/locked, with `RUSTUP_AUTO_INSTALL=0`, two Cargo jobs
+and the repository `target/`. It parses Cargo's declared executable and validates
+its location/type; missing offline dependencies/toolchain block startup, never
+trigger installation. It does not build the target application. `--no-build` uses
+prebuilt `target/debug/ideomancer` or explicit trusted `IDEOMANCER_EXPLORER_BIN`;
+the default build ignores that override. Rust `explore` uses this no-build path
+with its own current executable, regardless of an older installed debug binary.
 
-For a production build and local preview instead:
-
-```sh
-npm --prefix viewer run build
-npm --prefix viewer run preview
-```
-
-Preview uses `http://127.0.0.1:4173`; use its printed URL. Neither fallback automatically
-opens a browser or exposes an existing server. Keep servers on loopback; do not
-override the host or serve private bundles from a shared directory. For check/test
-commands, required owned disk-backed `TMPDIR` setup and validation ownership, follow
-the [viewer README](../viewer/README.md#validation-ownership). Integration validation
-remains main-owned and pending; these instructions are not a test receipt.
+For manual import, first use `explore SAVEDDIR --export`, then
+`npm --prefix viewer run dev` and choose Open snapshot/drop the reported
+`viewModel` JSON, not `bundle.json`. Imports stay in memory and disappear on reload;
+they have no source capability. Dev defaults to `127.0.0.1:5173`; production
+build/preview uses port 4173 by default. Use printed URLs and keep hosting private/
+loopback. Neither advanced static mode auto-opens a browser or exposes a prior
+server. See [viewer validation ownership](../viewer/README.md#validation-ownership)
+before any build/test work. These instructions are not a validation receipt.
 
 ## Related files
 
-- [Discovery and existing views](discovery.md); [schema](explorer.schema.json).
-- `src/cli.rs`, `src/explorer.rs`: command/report, saved-only verification and publication.
-- `src/explorer/model.rs`: authoritative Rust DTOs and saved-evidence projection.
-- `src/render/class_uml.rs`: existing bounded grouped class model.
-- `viewer/src/model.ts`, `viewer/src/diagram.ts`, `viewer/src/App.svelte`: browser
-   interfaces/validation, Reveal grammar and selection lifecycle.
-- `viewer/explore.js`, `viewer/session-server.js`, `viewer/src/session.ts`: launcher,
-  private immutable snapshot endpoint and capability client.
-- `viewer/src/presentation.ts`: display labels, exact-symbol search and natural sort.
-- [Viewer README](../viewer/README.md), [NOTICE](../viewer/NOTICE.md),
-  [full upstream MIT license](../viewer/LICENSE.upstream), and
-  [third-party notices](third-party-notices.md#local-svelte-explorer).
+- [Pipeline contract](pipeline-contract.md), [source views](discovery.md),
+  [interpretation](agent-workflow.md), [viewer README](../viewer/README.md).
+- `src/cli.rs`, `src/view_model.rs`, `src/view_model/{presentation,validation,storage}.rs`:
+  current command, producer decisions, strict portable document and separate slot.
+- `src/explorer.rs`, `src/explorer/model.rs`: unchanged structural bundle/receipts.
+- `viewer/explore.js`, `viewer/session-server.js`, `viewer/source-server.js`:
+  trusted launcher, whole-document API and bounded on-demand source reader.
+- `viewer/src/view-model.ts`, `viewer/src/view-registry.ts`, `viewer/src/session.ts`:
+  strict document reader, supplied presentation access and managed authority.
+- `viewer/src/App.svelte`, `viewer/src/NavigationTree.svelte`,
+  `viewer/src/EndpointGroups.svelte`, `viewer/src/SourcePanel.svelte`: interactions.
+- `viewer/src/class-view.ts`, `viewer/src/diagram.ts`,
+  `viewer/src/upstream/DiagramCanvas.svelte`: bounded mechanical projections/rendering.
+- [Third-party notices](third-party-notices.md#local-svelte-explorer).

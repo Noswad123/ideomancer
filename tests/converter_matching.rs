@@ -108,7 +108,7 @@ impl Fixture {
         fixture.saved = success(
             fixture
                 .command()
-                .arg("discover")
+                .arg("extract")
                 .arg(&root)
                 .env("IDEOMANCER_PYTHON", python)
                 .arg("--out")
@@ -118,6 +118,11 @@ impl Fixture {
                 .unwrap(),
         );
         fixture.original = artifacts(fixture.catalog());
+        // Extract now creates the baseline slots and their derived views index.
+        // Publishing a static projection may update that index, never its inputs.
+        fixture
+            .original
+            .remove(&fixture.catalog().join("views/index.html"));
         // Saved native views must not reopen, import or execute the application.
         fs::remove_dir_all(root).unwrap();
         fixture.safe();
@@ -150,7 +155,7 @@ impl Fixture {
         assert_eq!(entries[0]["routePath"], literal);
         let report = success(
             self.command()
-                .arg("diagram")
+                .arg("explore")
                 .arg(self.catalog())
                 .args([
                     "--entry",
@@ -158,10 +163,6 @@ impl Fixture {
                     "--view",
                     view,
                     "--no-render",
-                    "--focus-hops",
-                    "0",
-                    "--focus-facts",
-                    "600",
                     "--openapi",
                 ])
                 .arg(self.cwd.join("fixture.json"))
@@ -176,7 +177,7 @@ impl Fixture {
             serde_json::from_slice(&fs::read(report["legend"].as_str().unwrap()).unwrap()).unwrap();
         assert_eq!(data["item"]["routePath"], literal, "{data}");
         assert_eq!(data["sourceModel"], "static-candidate");
-        assert_eq!(data["limits"]["hops"], 0);
+        assert_eq!(data["limits"]["hops"], 3);
         self.safe();
         data
     }

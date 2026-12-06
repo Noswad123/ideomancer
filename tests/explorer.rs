@@ -102,7 +102,7 @@ impl Fixture {
         let discovered = report(
             fixture
                 .cli()
-                .arg("discover")
+                .arg("extract")
                 .arg(&fixture.root)
                 .args(["--json", "--python-backend", "native", "--out"])
                 .arg(fixture.home.join("catalogs"))
@@ -111,7 +111,11 @@ impl Fixture {
             !incomplete,
         );
         fixture.catalog = discovered["catalogDirectory"].as_str().unwrap().into();
-        assert!(!fixture.catalog.join("views").exists());
+        assert!(fixture
+            .catalog
+            .join("views/view-model/model.json")
+            .is_file());
+        assert!(fixture.slot().join("bundle.json").is_file());
         assert!(!fixture.marker.exists());
         fixture
     }
@@ -130,8 +134,9 @@ impl Fixture {
 
     fn export(&self) -> Output {
         self.cli()
-            .arg("explorer")
+            .arg("explore")
             .arg(&self.catalog)
+            .arg("--export")
             .output()
             .unwrap()
     }
@@ -169,12 +174,20 @@ fn saved_only_export_has_grounded_dto_and_reuses_bytes_and_mtimes() {
     let original = artifacts(&fixture.catalog);
     fs::remove_dir_all(&fixture.root).unwrap();
     let first = report(fixture.export(), true);
-    assert_eq!(first["schemaVersion"], "ideomancer.explorer-export.v1");
+    assert_eq!(first["schemaVersion"], "ideomancer.view-export.v1");
     assert_eq!(first["catalogDirectory"], json!(fixture.catalog));
     assert_eq!(first["bundle"], json!(fixture.slot().join("bundle.json")));
     assert_eq!(first["receipt"], json!(fixture.slot().join("receipt.json")));
+    assert_eq!(
+        first["viewModel"],
+        json!(fixture.catalog.join("views/view-model/model.json"))
+    );
+    assert_eq!(
+        first["viewReceipt"],
+        json!(fixture.catalog.join("views/view-model/receipt.json"))
+    );
     assert_eq!(first["complete"], true);
-    assert_eq!(first["reused"], false);
+    assert_eq!(first["reused"], true, "extract already saved the baseline");
     assert!(!first["warnings"].as_array().unwrap().is_empty());
     let slot_files: BTreeSet<_> = fs::read_dir(fixture.slot())
         .unwrap()
@@ -222,6 +235,20 @@ fn saved_only_export_has_grounded_dto_and_reuses_bytes_and_mtimes() {
     assert_eq!(bundle["projectName"], "synthetic-app");
     assert_eq!(bundle["language"], "python");
     assert_eq!(bundle["complete"], true);
+    let model = read_json(Path::new(first["viewModel"].as_str().unwrap()));
+    assert_eq!(model["schemaVersion"], "ideomancer.view-model.v1");
+    assert_eq!(model["bundle"], bundle);
+    assert_eq!(
+        model["input"]["bundleSha256"],
+        hash(&serde_json::to_vec(&bundle).unwrap())
+    );
+    let view_receipt = read_json(Path::new(first["viewReceipt"].as_str().unwrap()));
+    assert_eq!(view_receipt["schemaVersion"], "ideomancer.view-receipt.v1");
+    assert_eq!(view_receipt["snapshotId"], first["snapshotId"]);
+    assert_eq!(
+        view_receipt["modelSha256"],
+        hash(&fs::read(first["viewModel"].as_str().unwrap()).unwrap())
+    );
     let evidence = read_json(&fixture.catalog.join("evidence.json"));
     let catalog = read_json(&fixture.catalog.join("catalog.json"));
     assert_eq!(bundle["extractorVersion"], evidence["extractorVersion"]);
@@ -334,7 +361,8 @@ fn saved_only_export_has_grounded_dto_and_reuses_bytes_and_mtimes() {
     report(
         fixture
             .cli()
-            .arg("catalog")
+            .arg("explore")
+            .arg("--list")
             .arg(&fixture.catalog)
             .arg("--json")
             .output()
@@ -344,7 +372,7 @@ fn saved_only_export_has_grounded_dto_and_reuses_bytes_and_mtimes() {
     report(
         fixture
             .cli()
-            .arg("diagram")
+            .arg("explore")
             .arg(&fixture.catalog)
             .args(["--kind", "class", "--no-render"])
             .output()
@@ -386,7 +414,6 @@ fn foreign_files_and_special_artifacts_are_never_overwritten() {
     fixture.reject();
     assert_eq!(saved, artifacts(&fixture.catalog));
     fs::remove_file(foreign).unwrap();
-    fs::remove_dir(fixture.slot()).unwrap();
     report(fixture.export(), true);
     let saved = artifacts(&fixture.catalog);
     let fifo = fixture.slot().join("pipe");
@@ -426,9 +453,7 @@ fn symlink_tampering_fails_without_touching_targets_or_other_artifacts() {
         let fixture = Fixture::new(false);
         let external = fixture.home.join("external-directory");
         fs::create_dir(&external).unwrap();
-        if relative != "views" {
-            fs::create_dir(fixture.catalog.join("views")).unwrap();
-        }
+        fs::remove_dir_all(fixture.catalog.join(relative)).unwrap();
         symlink(&external, fixture.catalog.join(relative)).unwrap();
         fixture.reject();
         assert_eq!(fs::read_dir(external).unwrap().count(), 0);
@@ -469,7 +494,8 @@ fn strict_receipt_and_rehashed_bundle_tampering_fail_closed() {
         assert_eq!(saved, artifacts(&fixture.catalog));
         assert!(!fixture
             .cli()
-            .arg("catalog")
+            .arg("explore")
+            .arg("--list")
             .arg(&fixture.catalog)
             .output()
             .unwrap()

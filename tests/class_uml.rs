@@ -178,7 +178,7 @@ if [ "${UML_TOTAL_SVG:-0}" = 1 ]; then dd if=/dev/zero bs=1048576 count=7 >> "$o
     }
     fn discover(&self) -> Output {
         self.command()
-            .arg("discover")
+            .arg("extract")
             .arg(&self.root)
             .arg("--out")
             .arg(self.cwd.join("catalog output"))
@@ -196,7 +196,7 @@ if [ "${UML_TOTAL_SVG:-0}" = 1 ]; then dd if=/dev/zero bs=1048576 count=7 >> "$o
     }
     fn diagram(&self, catalog: &Path, args: &[&str]) -> Command {
         let mut c = self.command();
-        c.arg("diagram")
+        c.arg("explore")
             .arg(catalog)
             .args(["--kind", "class"])
             .args(args);
@@ -231,7 +231,7 @@ fn javascript_fixture(files: &[(&str, &str)]) -> Option<(Fixture, PathBuf)> {
     }
     let saved = report(
         f.command()
-            .arg("discover")
+            .arg("extract")
             .arg(&f.root)
             .args([
                 "--lang", "js", "--json", "--kind", "class", "--limit", "100",
@@ -293,7 +293,23 @@ fn oversized_full_bundle_does_not_block_cli_or_engine_entry_and_page() {
         .iter()
         .map(|(path, source)| (path.as_str(), source.as_str()))
         .collect();
-    let (f, catalog) = javascript_fixture(&files).unwrap();
+    // The Rust v1 extractor can save catalogs whose full presentation exceeds
+    // the UML budget; public extract now also requires a complete baseline.
+    let f = Fixture::with_python_requirement(false).unwrap();
+    fs::remove_dir_all(&f.root).unwrap();
+    fs::create_dir(&f.root).unwrap();
+    for (path, source) in files {
+        f.write(path, source);
+    }
+    let saved =
+        ideomancer_core::engine::v1::discover(&ideomancer_core::engine::v1::DiscoverRequest {
+            source_root: f.root.clone(),
+            output_container: f.cwd.join("catalog output"),
+            toolchain: ideomancer_core::engine::v1::Toolchain::NativeJavaScriptTypeScript {},
+        })
+        .unwrap();
+    let catalog = saved.catalog_directory;
+    fs::remove_dir_all(&f.root).unwrap();
     let id = classes(&catalog)
         .into_iter()
         .find(|i| i["symbol"] == "focus.ts.FocusClass")
@@ -568,7 +584,8 @@ fn explicit_selectors_only_publish_focus_and_match_catalog_pagination() {
         } else {
             let expected = report(
                 f.command()
-                    .arg("catalog")
+                    .arg("explore")
+                    .arg("--list")
                     .arg(&catalog)
                     .args([
                         "--kind", "class", "--json", "--limit", "12", "--offset", "0",
@@ -769,7 +786,7 @@ fn later_group_render_failure_and_svg_cap_leave_previous_bundle_intact() {
         f.complete(&catalog);
         let before = artifacts(&catalog);
         let mut command = f.diagram(&catalog, &[]);
-        command.env("IDEOMANCER_MMDC", &f.renderer);
+        command.arg("--mmdc").arg(&f.renderer);
         if mode == "second-group" {
             command.env("UML_FAIL_AT", "2");
         } else if mode == "svg-cap" {
@@ -804,7 +821,8 @@ fn rendered_cache_preserves_all_group_bytes_and_mtimes() {
     assert!(text(&source, "viewer").contains("Source-only: no image generated."));
     let r = report(
         f.diagram(&catalog, &[])
-            .env("IDEOMANCER_MMDC", &f.renderer)
+            .arg("--mmdc")
+            .arg(&f.renderer)
             .output()
             .unwrap(),
     );
@@ -815,7 +833,8 @@ fn rendered_cache_preserves_all_group_bytes_and_mtimes() {
     let before = artifacts(&catalog);
     report(
         f.diagram(&catalog, &[])
-            .env("IDEOMANCER_MMDC", &f.renderer)
+            .arg("--mmdc")
+            .arg(&f.renderer)
             .output()
             .unwrap(),
     );
@@ -876,7 +895,8 @@ fn cached_svg_size_cap_is_enforced_even_with_matching_hash() {
     let catalog = f.saved();
     let r = report(
         f.diagram(&catalog, &[])
-            .env("IDEOMANCER_MMDC", &f.renderer)
+            .arg("--mmdc")
+            .arg(&f.renderer)
             .output()
             .unwrap(),
     );
@@ -915,7 +935,9 @@ fn rediscovery_invalidates_both_slots_and_empty_incomplete_snapshots_stay_honest
     fs::create_dir(&f.root).unwrap();
     f.write("empty.py", "def no_classes():\n    pass\n");
     report(f.discover());
-    assert!(!catalog.join("views").exists());
+    assert!(catalog.join("views/view-model/model.json").is_file());
+    assert!(!catalog.join("views/class").exists());
+    assert!(!catalog.join("views/class-focus").exists());
     let empty = f.complete(&catalog);
     check_bundle(&empty, &[]);
     assert_eq!(empty["coverage"]["homeClasses"], 0);
@@ -930,7 +952,8 @@ fn rediscovery_invalidates_both_slots_and_empty_incomplete_snapshots_stay_honest
     assert!(!output.status.success());
     let saved: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(saved["complete"], false);
-    assert!(!catalog.join("views").exists());
+    assert!(catalog.join("views/view-model/model.json").is_file());
+    assert!(!catalog.join("views/class").exists());
     fs::remove_dir_all(&f.root).unwrap();
     let incomplete = f.complete(&catalog);
     check_bundle(&incomplete, &classes(&catalog));
@@ -957,7 +980,7 @@ fn trusted_javascript_hierarchy_and_scoped_dependencies_survive_deleted_source()
     f.write("swagger.yaml", "malformed: [");
     let saved = report(
         f.command()
-            .arg("discover")
+            .arg("extract")
             .arg(&f.root)
             .args([
                 "--lang", "js", "--json", "--kind", "class", "--limit", "100",
@@ -1260,7 +1283,7 @@ fn javascript_imported_class_called_as_function_is_not_class_creation_or_service
         .clone();
     let services = report(
         f.command()
-            .arg("diagram")
+            .arg("explore")
             .arg(&catalog)
             .args([
                 "--entry",
@@ -1427,6 +1450,9 @@ fn javascript_v4_saved_same_file_relations_remain_renderable_without_member_exte
     let mut saved = json_file(&catalog.join("catalog.json"));
     let mut evidence = json_file(&catalog.join("evidence.json"));
     let mut receipt = json_file(&catalog.join("receipt.json"));
+    // Construct a historical catalog without modern derived slots. Their
+    // identities would correctly reject the intentionally rewritten old facts.
+    fs::remove_dir_all(catalog.join("views")).unwrap();
     for document in [&mut saved, &mut evidence] {
         document["extractorVersion"] = json!("javascript-typescript-static-4-class-relations");
     }
@@ -1530,7 +1556,8 @@ fn chromium_multi_uml_controls_and_no_javascript_fallback() {
     let catalog = f.saved();
     let r = report(
         f.diagram(&catalog, &[])
-            .env("IDEOMANCER_MMDC", &f.renderer)
+            .arg("--mmdc")
+            .arg(&f.renderer)
             .output()
             .unwrap(),
     );

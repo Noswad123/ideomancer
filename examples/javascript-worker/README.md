@@ -2,6 +2,13 @@
 
 ## Overview
 
+**Current workflow: `extract SOURCE --lang js` → optional `interpret SAVED_INPUT`
+→ `explore INPUT`.** Extraction saves static facts and a baseline
+`views/view-model/model.json`; exploration is saved-only and never calls an agent.
+Optional interpretation only labels/describes existing entity/group IDs from a
+frozen packet. It adds no runtime classes, graph membership or architecture proof.
+See the [breaking CLI migration](../../docs/pipeline-contract.md#breaking-cli-migration).
+
 These small source fixtures exercise syntax-only discovery and offline diagrams.
 `batch.ts` contains an aliased named import from `normalize.ts`, which calls its
 own local helper, and a class with declared TypeScript visibility. `routes.js`
@@ -15,22 +22,26 @@ framework-specific provider resolution.
 
 ## API / Interfaces
 
-Build the native Tree-sitter candidate; discovery requires neither Node nor a
-TypeScript compiler. The native implementation passes the full local regression
-suite; hosted platform validation and publication remain separate gates:
+Use an existing current binary; native Tree-sitter extraction requires neither
+Node nor a TypeScript compiler. These instructions assert no new validation:
 
 ```sh
-./target/release/ideomancer discover examples/javascript-worker --lang javascript-typescript
-./target/release/ideomancer diagram .ideomancer/catalogs/javascript-worker --kind class --no-render
-./target/release/ideomancer diagram .ideomancer/catalogs/javascript-worker --kind class --query Formatter
-./target/release/ideomancer diagram .ideomancer/catalogs/javascript-worker --kind workflow --entry prepareBatch --view services
-./target/release/ideomancer diagram .ideomancer/catalogs/javascript-worker --kind api --query /normalize
+ideomancer extract examples/javascript-worker --lang javascript-typescript
+ideomancer explore .ideomancer/extractions/javascript-worker --kind class --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker --kind class --query Formatter --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker --kind workflow --entry prepareBatch --view services --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker --kind api --query /normalize --no-render
 ```
 
-Run these commands from the Ideomancer repository root after a release build.
+Run these commands from the Ideomancer repository root with a current binary.
 `--lang js`, `--lang ts`, and `--lang typescript` select the same combined adapter.
 The current viewers are linked from
-`.ideomancer/catalogs/javascript-worker/views/index.html`.
+`.ideomancer/extractions/javascript-worker/views/index.html`.
+Use the reported saved directory if different. Default `ideomancer explore INPUT`
+instead opens the browser viewer through trusted Node/current binary without a
+build; existing trusted viewer dependencies are required. `--export` emits a
+view-export JSON report for the separate new portable document. Raw legacy bundle
+JSON is not a browser input; use the saved-catalog producer adapter.
 
 Start with `views/class/index.html`: actual grouped UML images show members,
 declared-base generalizations, and observed dependencies. Every selected class has
@@ -64,10 +75,13 @@ Injected receivers, `this`, prototypes, mixins, inheritance dispatch, and JS net
 effects remain explicit boundaries. Class relations are source observations, not
 resolved runtime object relationships. API paths are fragments, not deployed URLs.
 
-**Use explicit `--view services` or `--view network` for callable entries.** JS/TS
-agent workflows are rejected locally in this MVP; no Python or model fallback
-is attempted. Python analysis remains focused on FastAPI rather than expansion to
-other Python web frameworks.
+**Use explicit `--view services` or `--view network` for callable entries.** No-view
+workflow selections are rejected, not rescanned or sent to an agent. Local proof
+limits are `--context-hops 0..5` and `--context-facts 1..2000` (defaults 3/600).
+For draft naming only, explicitly invoke `interpret SAVED_INPUT --out RUN` with a
+trusted configured agent; output is an exact path with existing parent outside
+input/source. No live extraction occurs. Python framework-aware analysis remains
+FastAPI-only rather than expanding to other Python web frameworks.
 
 ## Data Flow
 
@@ -175,11 +189,12 @@ Python and network semantics are unchanged.
 After building the native candidate, run from the repository root:
 
 ```sh
-ideomancer discover examples/javascript-worker --lang js
-ideomancer diagram .ideomancer/catalogs/javascript-worker --kind class --no-render
-ideomancer diagram .ideomancer/catalogs/javascript-worker --kind class --query Formatter --no-render
-ideomancer catalog .ideomancer/catalogs/javascript-worker --kind api --query /normalize
-ideomancer diagram .ideomancer/catalogs/javascript-worker --entry API_ID --view services --no-render
+ideomancer extract examples/javascript-worker --lang js
+ideomancer explore .ideomancer/extractions/javascript-worker --kind class --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker --kind class --query Formatter --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker --list --kind api --query /normalize
+ideomancer explore .ideomancer/extractions/javascript-worker --entry API_ID --view services --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker
 ```
 
 Replace `API_ID` with the POST `/normalize` API ID returned by the catalog command.

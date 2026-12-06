@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createServer, request } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 // @ts-expect-error The Node launcher is intentionally plain JavaScript, outside the client TS project.
 import { assertCatalogOutsideViewer, loadSnapshot, parseArgs, parseCargoArtifact, runCommand, startSession, validateBuildExecutable } from '../explore.js';
 // @ts-expect-error The Vite/Node plugin is intentionally plain JavaScript.
 import { createSessionPlugin, SESSION_ROUTE } from '../session-server.js';
-import { fixture } from './fixture';
+import { canonicalJSON, fixture, viewFixture } from './fixture';
 
 const token = 'a'.repeat(64);
 const authorization = `Bearer ${token}`;
@@ -109,7 +109,8 @@ describe('private loopback session', () => {
 
   it.each([
     '/__ideomancer/bundle?token=anything', '/__ideomancer/bundle?', '/__ideomancer/bundle/',
-    '/__ideomancer/bundle/other.json', '/__ideomancer/%62undle', '/__ideomancer/../bundle', '/catalog.json'
+    '/__ideomancer/bundle/other.json', '/__ideomancer/%62undle', '/__ideomancer/../bundle', '/catalog.json',
+    '/__ideomancer/api-context', '/__ideomancer/%61pi-context', '/%5f%5fideomancer/api-context'
   ])('rejects nonexact data paths: %s', async path => {
     const { server } = await session();
     const result = await get(server, path, { authorization });
@@ -140,7 +141,8 @@ describe('private loopback session', () => {
   it('requires a fixed-size hex token and bounded Buffer', () => {
     expect(() => createSessionPlugin(Buffer.from('{}'), 'short')).toThrow();
     expect(() => createSessionPlugin('{}', token)).toThrow();
-    expect(() => createSessionPlugin(Buffer.alloc(16 * 1024 * 1024 + 1), token)).toThrow();
+    expect(() => createSessionPlugin(Buffer.alloc(32 * 1024 * 1024 + 1), token)).toThrow();
+    expect(() => createSessionPlugin(Buffer.alloc(16 * 1024 * 1024 + 1), token)).not.toThrow();
   });
 
   it('closes its listener and connections during teardown', async () => {
@@ -324,21 +326,41 @@ async function exportedSnapshot(complete = true) {
   const directory = await temporaryDirectory('explorer-session-');
   const slot = join(directory, 'views', 'explorer');
   await mkdir(slot, { recursive: true });
+  const viewSlot = join(directory, 'views', 'view-model');
+  await mkdir(viewSlot);
   const bundle = { ...fixture(), complete };
-  const bytes = Buffer.from(JSON.stringify(bundle));
+  const legacyBytes = Buffer.from(JSON.stringify(bundle));
+  const catalogBytes = Buffer.from(JSON.stringify({ snapshotId: bundle.snapshotId }));
+  const evidenceBytes = Buffer.from('{"synthetic":"saved evidence"}');
+  const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
+  const document = viewFixture(bundle);
+  document.input.catalogSha256 = hash(catalogBytes);
+  document.input.evidenceSha256 = hash(evidenceBytes);
+  document.input.bundleSha256 = hash(canonicalJSON(bundle));
+  const bytes = Buffer.from(JSON.stringify(document));
   const receipt = {
     schemaVersion: 'ideomancer.explorer-receipt.v1', exporterVersion: 'explorer-1',
-    snapshotId: bundle.snapshotId, catalogSha256: 'a'.repeat(64), evidenceSha256: 'b'.repeat(64),
-    bundleSha256: createHash('sha256').update(bytes).digest('hex')
+    snapshotId: bundle.snapshotId, catalogSha256: hash(catalogBytes), evidenceSha256: hash(evidenceBytes),
+    bundleSha256: hash(legacyBytes)
   };
+  const viewReceipt = { schemaVersion: 'ideomancer.view-receipt.v1', producerVersion: 'view-model-1',
+    snapshotId: bundle.snapshotId, catalogSha256: receipt.catalogSha256, evidenceSha256: receipt.evidenceSha256,
+    bundleSha256: document.input.bundleSha256, modelSha256: hash(bytes) };
   const report = {
-    schemaVersion: 'ideomancer.explorer-export.v1', catalogDirectory: directory,
+    schemaVersion: 'ideomancer.view-export.v1', catalogDirectory: directory,
     bundle: join(slot, 'bundle.json'), receipt: join(slot, 'receipt.json'),
-    snapshotId: bundle.snapshotId, complete, reused: false, warnings: []
+    viewModel: join(viewSlot, 'model.json'), viewReceipt: join(viewSlot, 'receipt.json'),
+    viewModelSha256: hash(bytes),
+    snapshotId: bundle.snapshotId, complete, reused: false, warnings: bundle.warnings
   };
-  await writeFile(report.bundle, bytes);
+  await writeFile(join(directory, 'catalog.json'), catalogBytes);
+  await writeFile(join(directory, 'evidence.json'), evidenceBytes);
+  await writeFile(report.bundle, legacyBytes);
   await writeFile(report.receipt, JSON.stringify(receipt));
-  return { directory, report, bytes, receipt, result: () => ({ code: complete ? 0 : 1, stdout: JSON.stringify(report) }) };
+  await writeFile(report.viewModel, bytes);
+  await writeFile(report.viewReceipt, JSON.stringify(viewReceipt));
+  return { directory, report, bytes, legacyBytes, document, receipt, viewReceipt,
+    result: () => ({ code: complete ? 0 : 1, stdout: JSON.stringify(report) }) };
 }
 
 describe('verified artifact capture', () => {
@@ -346,7 +368,7 @@ describe('verified artifact capture', () => {
     const saved = await exportedSnapshot(complete);
     const captured = await loadSnapshot(saved.directory, saved.result());
     expect(captured.equals(saved.bytes)).toBe(true);
-    await writeFile(saved.report.bundle, '{}');
+    await writeFile(saved.report.viewModel, '{}');
     expect(captured.equals(saved.bytes)).toBe(true);
   });
 
@@ -359,9 +381,28 @@ describe('verified artifact capture', () => {
     ]) await expect(loadSnapshot(saved.directory, result)).rejects.toThrow();
   });
 
-  it('rejects paths outside the exact managed slot before reading them', async () => {
+  it.each([undefined, null, '', 'A'.repeat(64), 'a'.repeat(63), 'a'.repeat(65), 'g'.repeat(64), 123])(
+    'rejects a missing or invalid managed report digest: %s', async viewModelSha256 => {
+      const saved = await exportedSnapshot();
+      const stdout = JSON.stringify({ ...saved.report, viewModelSha256 });
+      await expect(loadSnapshot(saved.directory, { ...saved.result(), stdout })).rejects.toThrow(/report/);
+    }
+  );
+
+  it('rejects a managed model and receipt replaced after the producer report', async () => {
     const saved = await exportedSnapshot();
-    saved.report.bundle = join(saved.directory, 'arbitrary.json');
+    const result = saved.result();
+    saved.document.presentation.entities[0].label = 'replacement presentation';
+    const bytes = Buffer.from(JSON.stringify(saved.document));
+    await writeFile(saved.report.viewModel, bytes);
+    await writeFile(saved.report.viewReceipt, JSON.stringify({ ...saved.viewReceipt,
+      modelSha256: createHash('sha256').update(bytes).digest('hex') }));
+    await expect(loadSnapshot(saved.directory, result)).rejects.toThrow(/digest/);
+  });
+
+  it.each(['bundle', 'receipt', 'viewModel', 'viewReceipt'] as const)('rejects %s paths outside the exact managed slot before reading them', async artifact => {
+    const saved = await exportedSnapshot();
+    saved.report[artifact] = join(saved.directory, 'arbitrary.json');
     await expect(loadSnapshot(saved.directory, saved.result())).rejects.toThrow(/paths/);
   });
 
@@ -373,7 +414,7 @@ describe('verified artifact capture', () => {
 
   it.each(['snapshotId', 'schemaVersion', 'exporterVersion', 'complete'])('checks bundle identity: %s', async field => {
     const saved = await exportedSnapshot();
-    const bundle = JSON.parse(saved.bytes.toString());
+    const bundle = JSON.parse(saved.legacyBytes.toString());
     bundle[field] = field === 'complete' ? false : 'wrong';
     const bytes = Buffer.from(JSON.stringify(bundle));
     saved.receipt.bundleSha256 = createHash('sha256').update(bytes).digest('hex');
@@ -389,18 +430,187 @@ describe('verified artifact capture', () => {
     await expect(loadSnapshot(saved.directory, saved.result())).rejects.toThrow(/integrity/);
   });
 
-  it('rejects symlink artifacts and nonregular or oversized files', async () => {
+  it.each(['bundle', 'viewModel'] as const)('rejects symlink, nonregular and oversized %s files', async artifact => {
     const saved = await exportedSnapshot();
+    const path = saved.report[artifact];
     const target = join(saved.directory, 'not-a-managed-artifact.json');
-    await writeFile(target, await readFile(saved.report.bundle));
-    await rm(saved.report.bundle);
-    await symlink(target, saved.report.bundle);
+    await writeFile(target, await readFile(path));
+    await rm(path);
+    await symlink(target, path);
     await expect(loadSnapshot(saved.directory, saved.result())).rejects.toThrow();
-    await rm(saved.report.bundle);
-    await mkdir(saved.report.bundle);
+    await rm(path);
+    await mkdir(path);
     await expect(loadSnapshot(saved.directory, saved.result())).rejects.toThrow();
-    await rm(saved.report.bundle, { recursive: true });
-    await writeFile(saved.report.bundle, Buffer.alloc(16 * 1024 * 1024 + 1));
+    await rm(path, { recursive: true });
+    await writeFile(path, '');
+    await truncate(path, (artifact === 'bundle' ? 16 : 32) * 1024 * 1024 + 1);
     await expect(loadSnapshot(saved.directory, saved.result())).rejects.toThrow(/size/);
+  });
+
+  it('distinguishes the raw legacy hash from the canonical embedded bundle hash', async () => {
+    const saved = await exportedSnapshot();
+    expect(saved.receipt.bundleSha256).not.toBe(saved.viewReceipt.bundleSha256);
+    expect((await loadSnapshot(saved.directory, saved.result())).equals(saved.bytes)).toBe(true);
+    const reordered = Buffer.from(canonicalJSON(saved.document.bundle));
+    saved.receipt.bundleSha256 = createHash('sha256').update(reordered).digest('hex');
+    await writeFile(saved.report.bundle, reordered);
+    await writeFile(saved.report.receipt, JSON.stringify(saved.receipt));
+    expect((await loadSnapshot(saved.directory, saved.result())).equals(saved.bytes)).toBe(true);
+  });
+
+  it.each(['modelSha256', 'bundleSha256', 'catalogSha256', 'evidenceSha256', 'snapshotId', 'producerVersion', 'schemaVersion'] as const)(
+    'rejects a changed view receipt %s', async field => {
+      const saved = await exportedSnapshot();
+      await writeFile(saved.report.viewReceipt, JSON.stringify({ ...saved.viewReceipt, [field]: 'wrong' }));
+      await expect(loadSnapshot(saved.directory, saved.result())).rejects.toThrow(/integrity/);
+    }
+  );
+
+  it.each(['catalog.json', 'evidence.json'])('binds the captured %s bytes', async name => {
+    const saved = await exportedSnapshot();
+    await writeFile(join(saved.directory, name), '{}');
+    await expect(loadSnapshot(saved.directory, saved.result())).rejects.toThrow(/integrity/);
+  });
+
+  it('rejects unknown view receipt fields', async () => {
+    const saved = await exportedSnapshot();
+    await writeFile(saved.report.viewReceipt, JSON.stringify({ ...saved.viewReceipt, extra: true }));
+    await expect(loadSnapshot(saved.directory, saved.result())).rejects.toThrow(/integrity/);
+  });
+
+  it('rejects a model rehashed around a different structural bundle', async () => {
+    const saved = await exportedSnapshot();
+    saved.document.bundle.projectName = 'different inventory';
+    saved.document.input.bundleSha256 = createHash('sha256').update(canonicalJSON(saved.document.bundle)).digest('hex');
+    const bytes = Buffer.from(JSON.stringify(saved.document));
+    saved.viewReceipt.bundleSha256 = saved.document.input.bundleSha256;
+    saved.viewReceipt.modelSha256 = createHash('sha256').update(bytes).digest('hex');
+    saved.report.viewModelSha256 = saved.viewReceipt.modelSha256;
+    await writeFile(saved.report.viewModel, bytes);
+    await writeFile(saved.report.viewReceipt, JSON.stringify(saved.viewReceipt));
+    await expect(loadSnapshot(saved.directory, saved.result())).rejects.toThrow(/integrity/);
+  });
+
+  it('rejects changed view bytes even when only presentation changes', async () => {
+    const saved = await exportedSnapshot();
+    saved.document.presentation.entities[0].label = 'changed';
+    await writeFile(saved.report.viewModel, JSON.stringify(saved.document));
+    await expect(loadSnapshot(saved.directory, saved.result())).rejects.toThrow(/integrity/);
+  });
+});
+
+describe('portable view capture', () => {
+  async function portable(interpreted = false, bundle = fixture()) {
+    const directory = await temporaryDirectory('portable-view-');
+    const path = join(directory, 'portable.json');
+    const document = viewFixture(bundle);
+    if (interpreted) document.interpretation = {
+      manifest: { schemaVersion: 'ideomancer.interpretation.v1',
+        baselineSha256: createHash('sha256').update(canonicalJSON(document)).digest('hex'),
+        entityOverrides: [], groupOverrides: [], uncertainties: [] },
+      requestSha256: 'c'.repeat(64), packetSha256: 'd'.repeat(64), status: 'draft'
+    };
+    const bytes = Buffer.from(JSON.stringify(document));
+    await writeFile(path, bytes);
+    const report = { schemaVersion: 'ideomancer.view-export.v1', catalogDirectory: null,
+      bundle: null, receipt: null, viewReceipt: null, viewModel: path, snapshotId: document.input.snapshotId,
+      viewModelSha256: createHash('sha256').update(bytes).digest('hex'),
+      complete: document.bundle.complete, reused: true, warnings: document.bundle.warnings };
+    const result = () => ({ code: report.complete ? 0 : 1, stdout: JSON.stringify(report) });
+    return { path, bytes, document, report, result };
+  }
+
+  it.each([false, true])('captures portable interpreted=%s bytes without adjacent artifacts', async interpreted => {
+    const saved = await portable(interpreted);
+    const captured = await loadSnapshot(saved.path, saved.result());
+    await writeFile(saved.path, '{}');
+    expect(captured.equals(saved.bytes)).toBe(true);
+    expect(captured.toString()).not.toContain(saved.path);
+  });
+
+  it.each([undefined, null, '', 'A'.repeat(64), 'a'.repeat(63), 'a'.repeat(65), 'g'.repeat(64), 123])(
+    'rejects a missing or invalid portable report digest: %s', async viewModelSha256 => {
+      const saved = await portable();
+      const stdout = JSON.stringify({ ...saved.report, viewModelSha256 });
+      await expect(loadSnapshot(saved.path, { ...saved.result(), stdout })).rejects.toThrow(/report/);
+    }
+  );
+
+  it('rejects a well-formed report digest that does not match the captured portable bytes', async () => {
+    const saved = await portable();
+    const stdout = JSON.stringify({ ...saved.report, viewModelSha256: '0'.repeat(64) });
+    await expect(loadSnapshot(saved.path, { ...saved.result(), stdout })).rejects.toThrow(/digest/);
+  });
+
+  it('rejects a portable handler bridge changed after export to another existing callable', async () => {
+    const bundle = fixture();
+    const handler = bundle.entities.find(entity => entity.id === 'fn')!;
+    bundle.entities.push({ ...handler, id: 'other-fn', name: 'other', symbol: 'sample.other',
+      source: { ...handler.source, factId: 'other-handler' } });
+    bundle.coverage.callables++;
+    const saved = await portable(false, bundle);
+    const result = saved.result();
+    expect((await loadSnapshot(saved.path, result)).equals(saved.bytes)).toBe(true);
+    const document = JSON.parse(saved.bytes.toString());
+    const endpoint = document.presentation.entities.find((entity: { entityId: string }) => entity.entityId === 'api');
+    expect(endpoint.handlerId).toBe('fn');
+    expect(document.bundle.entities.some((entity: { id: string; kind: string }) => entity.id === 'other-fn' && entity.kind === 'callable')).toBe(true);
+    endpoint.handlerId = 'other-fn';
+    expect(document.bundle).toEqual(saved.document.bundle);
+    expect(document.input).toEqual(saved.document.input);
+    await writeFile(saved.path, JSON.stringify(document));
+    await expect(loadSnapshot(saved.path, result)).rejects.toThrow('View document digest integrity mismatch.');
+  });
+
+  it('binds portable raw bytes rather than a newly computed canonical-document hash', async () => {
+    const saved = await portable();
+    const result = saved.result();
+    await writeFile(saved.path, Buffer.concat([saved.bytes, Buffer.from('\n')]));
+    await expect(loadSnapshot(saved.path, result)).rejects.toThrow(/digest/);
+  });
+
+  it('captures and serves a 32 MiB model without applying the raw 16 MiB bundle limit', async () => {
+    const saved = await portable();
+    const bytes = Buffer.concat([saved.bytes, Buffer.alloc(32 * 1024 * 1024 - saved.bytes.length, ' ')]);
+    await writeFile(saved.path, bytes);
+    saved.report.viewModelSha256 = createHash('sha256').update(bytes).digest('hex');
+    const captured = await loadSnapshot(saved.path, saved.result());
+    expect(captured.equals(bytes)).toBe(true);
+    const { server } = await session(captured);
+    captured.fill(0);
+    const response = await get(server, SESSION_ROUTE, { authorization });
+    expect(response.status).toBe(200);
+    expect(Buffer.from(response.body).equals(bytes)).toBe(true);
+  });
+
+  it.each(['catalogDirectory', 'bundle', 'receipt', 'viewReceipt', 'viewModel'] as const)(
+    'rejects arbitrary portable report %s paths', async key => {
+      const saved = await portable();
+      const report = { ...saved.report, [key]: '/not-authorized/artifact.json' };
+      await expect(loadSnapshot(saved.path, { ...saved.result(), stdout: JSON.stringify(report) })).rejects.toThrow(/paths/);
+    }
+  );
+
+  it.each(['schema', 'policy', 'snapshot', 'bundleHash', 'presentation'])('rejects portable %s mismatch', async kind => {
+    const saved = await portable();
+    const document = JSON.parse(saved.bytes.toString());
+    if (kind === 'schema') document.schemaVersion = 'wrong';
+    if (kind === 'policy') document.producerVersion = 'wrong';
+    if (kind === 'snapshot') document.input.snapshotId = 'wrong';
+    if (kind === 'bundleHash') document.input.bundleSha256 = '0'.repeat(64);
+    if (kind === 'presentation') delete document.presentation.groups;
+    const bytes = Buffer.from(JSON.stringify(document));
+    saved.report.viewModelSha256 = createHash('sha256').update(bytes).digest('hex');
+    await writeFile(saved.path, bytes);
+    await expect(loadSnapshot(saved.path, saved.result())).rejects.toThrow(/integrity/);
+  });
+
+  it('rejects symlink inputs and portable capture overflow', async () => {
+    const saved = await portable();
+    const alias = join(saved.path, '..', 'alias.json');
+    await symlink(saved.path, alias);
+    await expect(loadSnapshot(alias, saved.result())).rejects.toThrow();
+    await truncate(saved.path, 32 * 1024 * 1024 + 1);
+    await expect(loadSnapshot(saved.path, saved.result())).rejects.toThrow(/size/);
   });
 });

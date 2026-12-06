@@ -6,11 +6,12 @@ import { createServer as createHttpServer } from 'node:http';
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSessionMiddleware, MAX_BUNDLE_BYTES } from './session-server.js';
+import { prepareSourceRoot } from './source-server.js';
 
 const viewer = dirname(fileURLToPath(import.meta.url));
 const repository = dirname(viewer);
-export const HELP = 'Usage: npm --prefix viewer run explore -- CATALOG [--no-open] [--no-build] [--port UINT]\n'
-  + 'Export a verified saved catalog and open a private loopback viewer.\n'
+export const HELP = 'Usage: npm --prefix viewer run explore -- INPUT [--no-open] [--no-build] [--port UINT] [--source-root PATH | --no-source]\n'
+  + 'Open a verified saved catalog directory or portable view-model file in a private loopback viewer.\n'
   + 'Default: build this checkout offline with existing Cargo and use an ephemeral port.\n'
   + '--no-build uses IDEOMANCER_EXPLORER_BIN (explicitly trusted) or target/debug/ideomancer.\n'
   + 'Requires existing viewer dependencies; this launcher does not install packages.';
@@ -25,7 +26,12 @@ export function parseArgs(args, cwd = process.env.INIT_CWD || process.cwd()) {
       seen.add(arg);
       if (arg === '--no-open') options.open = false;
       else if (arg === '--no-build') options.build = false;
-      else if (arg === '--help' || arg === '-h') options.help = true;
+      else if (arg === '--no-source') options.noSource = true;
+      else if (arg === '--source-root') {
+        const value = args[++i];
+        if (!value || value.startsWith('-')) throw new Error('--source-root requires a path.');
+        options.sourceRoot = resolve(cwd, value);
+      } else if (arg === '--help' || arg === '-h') options.help = true;
       else if (arg === '--port') {
         const value = args[++i];
         if (!value || !/^[0-9]{1,5}$/.test(value) || Number(value) > 65535) {
@@ -34,11 +40,12 @@ export function parseArgs(args, cwd = process.env.INIT_CWD || process.cwd()) {
         options.port = Number(value);
       } else throw new Error(`Unknown option: ${arg}`);
     } else {
-      if (options.catalog) throw new Error('Expected exactly one CATALOG.');
+      if (options.catalog) throw new Error('Expected exactly one INPUT.');
       options.catalog = resolve(cwd, arg);
     }
   }
-  if (!options.catalog && !options.help) throw new Error('CATALOG is required.');
+  if (!options.catalog && !options.help) throw new Error('INPUT is required.');
+  if (options.noSource && options.sourceRoot) throw new Error('--source-root and --no-source are mutually exclusive.');
   return options;
 }
 
@@ -158,11 +165,11 @@ async function noSymlinkDirectories(path) {
   }
 }
 
-async function readArtifact(path) {
+async function readArtifact(path, maxBytes = MAX_BUNDLE_BYTES) {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const before = await handle.stat();
-    if (!before.isFile() || before.size > MAX_BUNDLE_BYTES) throw new Error('Invalid explorer artifact size or type.');
+    if (!before.isFile() || before.size > maxBytes) throw new Error('Invalid explorer artifact size or type.');
     const bytes = Buffer.alloc(before.size + 1);
     let length = 0;
     while (length < bytes.length) {
@@ -183,43 +190,158 @@ async function readArtifact(path) {
   }
 }
 
+const sourceReceipts = new WeakMap();
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const decode = bytes => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+
+// Match serde_json::Value's sorted UTF-8 object keys, including numeric-looking keys.
+function canonicalJSON(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJSON).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    return `{${Object.keys(value).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))
+      .map(key => `${JSON.stringify(key)}:${canonicalJSON(value[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function validateView(document, report) {
+  let entries = 0;
+  function budget(value, depth = 0) {
+    if (depth > 64) throw new Error('View document exceeds shape bounds.');
+    if (value === null || typeof value !== 'object') return;
+    const values = Object.values(value);
+    entries += values.length;
+    if (entries > 1_000_000) throw new Error('View document exceeds shape bounds.');
+    for (const item of values) budget(item, depth + 1);
+  }
+  budget(document);
+  const input = document?.input;
+  const bundle = document?.bundle;
+  const presentation = document?.presentation;
+  if (!exactKeys(document, 'schemaVersion producerVersion input bundle presentation interpretation')
+    || document.schemaVersion !== 'ideomancer.view-model.v1' || document.producerVersion !== 'view-model-1'
+    || !exactKeys(input, 'snapshotId extractorVersion catalogSha256 evidenceSha256 bundleSha256')
+    || ![input.catalogSha256, input.evidenceSha256, input.bundleSha256].every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value))
+    || input.snapshotId !== report.snapshotId || input.extractorVersion !== bundle?.extractorVersion
+    || typeof input.extractorVersion !== 'string' || !input.extractorVersion
+    || bundle?.schemaVersion !== 'ideomancer.explorer.v1' || bundle.exporterVersion !== 'explorer-1'
+    || bundle.snapshotId !== input.snapshotId || bundle.complete !== report.complete
+    || !['files', 'entities', 'calls', 'relationships', 'diagrams', 'diagnostics', 'warnings'].every(key => Array.isArray(bundle[key]))
+    || canonicalJSON(bundle.warnings) !== canonicalJSON(report.warnings)
+    || !exactKeys(presentation, 'entities members groups navigation relationships classes')
+    || !['entities', 'members', 'groups', 'relationships', 'classes'].every(key => Array.isArray(presentation[key]))
+    || !exactKeys(presentation.navigation, 'rootId nodes warnings')
+    || !Array.isArray(presentation.navigation.nodes) || !Array.isArray(presentation.navigation.warnings)
+    || (document.interpretation !== null && (!exactKeys(document.interpretation, 'manifest requestSha256 packetSha256 status')
+      || document.interpretation.status !== 'draft'))
+    || sha256(canonicalJSON(bundle)) !== input.bundleSha256) throw new Error('View snapshot integrity mismatch.');
+}
+
 export async function loadSnapshot(catalog, result) {
   if (result.code !== 0 && result.code !== 1) throw new Error('Explorer export failed.');
   if (typeof result.stdout !== 'string' || Buffer.byteLength(result.stdout) > 1024 * 1024) {
     throw new Error('Invalid explorer report size.');
   }
   const report = JSON.parse(result.stdout);
-  if (!exactKeys(report, 'schemaVersion catalogDirectory bundle receipt snapshotId complete reused warnings')
-    || report.schemaVersion !== 'ideomancer.explorer-export.v1'
+  if (!exactKeys(report, 'schemaVersion catalogDirectory bundle receipt viewModel viewModelSha256 viewReceipt snapshotId complete reused warnings')
+    || report.schemaVersion !== 'ideomancer.view-export.v1'
+    || typeof report.viewModelSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(report.viewModelSha256)
     || typeof report.snapshotId !== 'string' || !report.snapshotId
     || typeof report.complete !== 'boolean' || typeof report.reused !== 'boolean'
     || !Array.isArray(report.warnings) || !report.warnings.every(warning => typeof warning === 'string')
     || result.code !== (report.complete ? 0 : 1)) throw new Error('Invalid explorer export report.');
   const directory = await assertCatalogOutsideViewer(catalog);
+  const info = await lstat(catalog);
+  if (info.isSymbolicLink()) throw new Error('View input must not be a symlink.');
+  if (info.isFile()) {
+    if (report.catalogDirectory !== null || report.bundle !== null || report.receipt !== null
+      || report.viewReceipt !== null || report.viewModel !== directory || !report.reused) {
+      throw new Error('Unexpected portable view artifact paths.');
+    }
+    await noSymlinkDirectories(dirname(directory));
+    const captured = await readArtifact(directory);
+    if (sha256(captured) !== report.viewModelSha256) throw new Error('View document digest integrity mismatch.');
+    validateView(decode(captured), report);
+    await noSymlinkDirectories(dirname(directory));
+    sourceReceipts.set(captured, { portable: true, modelSha256: report.viewModelSha256, directory });
+    return captured;
+  }
+  if (!info.isDirectory()) throw new Error('Invalid view input type.');
   const slot = join(directory, 'views', 'explorer');
+  const viewSlot = join(directory, 'views', 'view-model');
   if (report.catalogDirectory !== directory || report.bundle !== join(slot, 'bundle.json')
-    || report.receipt !== join(slot, 'receipt.json')) throw new Error('Unexpected explorer artifact paths.');
+    || report.receipt !== join(slot, 'receipt.json') || report.viewModel !== join(viewSlot, 'model.json')
+    || report.viewReceipt !== join(viewSlot, 'receipt.json')) throw new Error('Unexpected explorer artifact paths.');
   await noSymlinkDirectories(slot);
-  const bytes = await readArtifact(report.bundle);
-  const receipt = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await readArtifact(report.receipt)));
-  const bundle = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  await noSymlinkDirectories(viewSlot);
+  const bytes = await readArtifact(report.bundle, 16 * 1024 * 1024);
+  const receipt = decode(await readArtifact(report.receipt));
+  const bundle = decode(bytes);
+  const captured = await readArtifact(report.viewModel);
+  if (sha256(captured) !== report.viewModelSha256) throw new Error('View document digest integrity mismatch.');
+  const viewReceipt = decode(await readArtifact(report.viewReceipt));
+  const document = decode(captured);
+  validateView(document, report);
+  const catalogBytes = await readArtifact(join(directory, 'catalog.json'), 40 * 1024 * 1024);
+  const evidenceBytes = await readArtifact(join(directory, 'evidence.json'), 40 * 1024 * 1024);
   const hash = /^[a-f0-9]{64}$/;
   if (!exactKeys(receipt, 'schemaVersion snapshotId exporterVersion catalogSha256 evidenceSha256 bundleSha256')
     || receipt.schemaVersion !== 'ideomancer.explorer-receipt.v1' || receipt.exporterVersion !== 'explorer-1'
     || ![receipt.catalogSha256, receipt.evidenceSha256, receipt.bundleSha256].every(value => typeof value === 'string' && hash.test(value))
-    || receipt.bundleSha256 !== createHash('sha256').update(bytes).digest('hex')
+    || receipt.bundleSha256 !== sha256(bytes)
     || receipt.snapshotId !== report.snapshotId || bundle.snapshotId !== report.snapshotId
     || bundle.schemaVersion !== 'ideomancer.explorer.v1' || bundle.exporterVersion !== 'explorer-1'
-    || bundle.complete !== report.complete) throw new Error('Explorer snapshot integrity mismatch.');
+    || bundle.complete !== report.complete
+    || canonicalJSON(bundle) !== canonicalJSON(document.bundle)
+    || !exactKeys(viewReceipt, 'schemaVersion producerVersion snapshotId catalogSha256 evidenceSha256 bundleSha256 modelSha256')
+    || viewReceipt.schemaVersion !== 'ideomancer.view-receipt.v1' || viewReceipt.producerVersion !== 'view-model-1'
+    || viewReceipt.snapshotId !== report.snapshotId || viewReceipt.modelSha256 !== sha256(captured)
+    || viewReceipt.modelSha256 !== report.viewModelSha256
+    || viewReceipt.bundleSha256 !== document.input.bundleSha256
+    || viewReceipt.catalogSha256 !== document.input.catalogSha256 || viewReceipt.catalogSha256 !== receipt.catalogSha256
+    || viewReceipt.evidenceSha256 !== document.input.evidenceSha256 || viewReceipt.evidenceSha256 !== receipt.evidenceSha256
+    || sha256(catalogBytes) !== viewReceipt.catalogSha256 || sha256(evidenceBytes) !== viewReceipt.evidenceSha256) {
+    throw new Error('Explorer snapshot integrity mismatch.');
+  }
   await noSymlinkDirectories(slot);
-  return Buffer.from(bytes);
+  await noSymlinkDirectories(viewSlot);
+  sourceReceipts.set(captured, { catalogSha256: receipt.catalogSha256, evidenceSha256: receipt.evidenceSha256,
+    modelSha256: report.viewModelSha256, portable: false, directory });
+  return captured;
+}
+
+// A changed/missing catalog disables source only. Never reread a mutable receipt
+// to establish trust, and never publish the catalog's absolute source root.
+export async function loadSourceRoot(catalog, bytes, { sourceRoot, noSource = false } = {}) {
+  if (noSource) return undefined;
+  try {
+    const captured = sourceReceipts.get(bytes);
+    if (!captured || sha256(bytes) !== captured.modelSha256) return undefined;
+    if (captured.portable) {
+      if (sourceRoot === undefined) return undefined;
+      const root = await prepareSourceRoot(sourceRoot);
+      return sha256(bytes) === captured.modelSha256 ? root : undefined;
+    }
+    const directory = await assertCatalogOutsideViewer(catalog);
+    if (directory !== captured.directory) return undefined;
+    await noSymlinkDirectories(directory);
+    const raw = await readArtifact(join(directory, 'catalog.json'), 40 * 1024 * 1024);
+    if (createHash('sha256').update(raw).digest('hex') !== captured.catalogSha256) return undefined;
+    const saved = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw));
+    const bundle = decode(bytes).bundle;
+    if (saved.schemaVersion !== 'ideomancer.catalog.v1' || saved.snapshotId !== bundle.snapshotId
+      || saved.extractorVersion !== bundle.extractorVersion || saved.complete !== bundle.complete) return undefined;
+    await noSymlinkDirectories(directory);
+    const root = await prepareSourceRoot(sourceRoot ?? saved.sourceRoot);
+    return sha256(bytes) === captured.modelSha256 ? root : undefined;
+  } catch { return undefined; }
 }
 
 // Middleware mode prevents Vite from owning process signals or a listener.
 // The signal cancels startup; the owner must await close() after a session is returned.
-export async function startSession(bytes, { port = 0, token = randomBytes(32).toString('hex'), signal } = {}) {
+export async function startSession(bytes, { port = 0, token = randomBytes(32).toString('hex'), signal, sourceRoot } = {}) {
   signal?.throwIfAborted();
-  const middleware = createSessionMiddleware(bytes, token);
+  const middleware = createSessionMiddleware(bytes, token, { sourceRoot });
   let vite;
   let closing;
   const httpServer = createHttpServer({ maxHeaderSize: 16 * 1024 }, (req, res) => {
@@ -288,6 +410,7 @@ export async function main(args = process.argv.slice(2)) {
   process.on('SIGINT', interrupt);
   process.on('SIGTERM', terminate);
   try {
+    if ((await lstat(options.catalog)).isSymbolicLink()) throw new Error('View input must not be a symlink.');
     options.catalog = await assertCatalogOutsideViewer(options.catalog);
     // Import only from this checkout's existing dependencies, never catalog code.
     try { await import('vite'); }
@@ -311,10 +434,13 @@ export async function main(args = process.argv.slice(2)) {
         ? resolve(process.env.INIT_CWD || process.cwd(), process.env.IDEOMANCER_EXPLORER_BIN)
         : join(repository, 'target', 'debug', 'ideomancer');
     }
-    const result = await runCommand(binary, ['explorer', options.catalog], { signal: controller.signal, capture: true });
+    const result = await runCommand(binary, ['explore', options.catalog, '--export'], { signal: controller.signal, capture: true });
     const bytes = await loadSnapshot(options.catalog, result);
+    const sourceRoot = await loadSourceRoot(options.catalog, bytes, options);
+    if (sourceRoot) console.log('Source context enabled (verified on demand).');
+    else console.warn('Source context disabled; snapshot browsing remains available.');
     controller.signal.throwIfAborted();
-    server = await startSession(bytes, { port: options.port, signal: controller.signal });
+    server = await startSession(bytes, { port: options.port, signal: controller.signal, sourceRoot });
     controller.signal.throwIfAborted();
     const { url } = server;
     console.log(`Source Explorer ready: ${url}\nPress Ctrl-C to stop.`);
@@ -340,7 +466,7 @@ export async function main(args = process.argv.slice(2)) {
       if (controller.signal.aborted) stopped();
     });
   } catch (error) {
-    if (!controller.signal.aborted) { console.error(`Explorer startup failed: ${error.message}`); exitCode = 1; }
+    if (!controller.signal.aborted) { console.error('Explorer startup failed; verify the saved input and trusted viewer setup.'); exitCode = 1; }
   } finally {
     try { await server?.close(); }
     catch { console.error('Could not cleanly close the owned viewer server.'); exitCode ||= 1; }

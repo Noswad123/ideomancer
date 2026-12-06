@@ -185,14 +185,11 @@ impl Fixture {
         .unwrap();
         fs::set_permissions(&python, fs::Permissions::from_mode(0o755)).unwrap();
         let agent = directory.join("stub agent ; literal");
-        let script = directory.join("stub.py");
-        fs::write(&script, AGENT).unwrap();
         fs::write(
             &agent,
             format!(
-                "#!/bin/sh\nexec {} -I -S {} \"$@\"\n",
-                quote(trusted_python),
-                quote(&script)
+                "#!/bin/sh\nprintf 'unexpected agent call\\n' >> {}\nexit 97\n",
+                quote(&directory.join("agent-calls.jsonl"))
             ),
         )
         .unwrap();
@@ -213,28 +210,32 @@ impl Fixture {
         };
         let extracted = success(
             &cli()
-                .arg("inspect")
+                .arg("extract")
                 .arg(&f.root)
                 .arg("--out")
-                .arg(&f.run)
+                .arg(f.directory.join("extractions"))
+                .arg("--json")
                 .arg("--python")
                 .arg(&f.python)
                 .output()
                 .unwrap(),
         );
-        assert_eq!(extracted["status"], "extracted");
+        assert_eq!(extracted["complete"], true);
+        let evidence = read_json(
+            &Path::new(extracted["catalogDirectory"].as_str().unwrap()).join("evidence.json"),
+        );
+        legacy_saved_run(&f.run, &f.root, &f.python, &evidence, interpreted);
+        let loaded = success(&cli().arg("status").arg(&f.run).output().unwrap());
+        assert_eq!(
+            loaded["status"],
+            if interpreted {
+                "proposal_ready"
+            } else {
+                "extracted"
+            }
+        );
         if interpreted {
-            let ready = success(
-                &cli()
-                    .arg("interpret")
-                    .arg(&f.run)
-                    .arg("--agent")
-                    .arg(&f.agent)
-                    .args(["--model", "offline-plan-stub"])
-                    .env("PLAN_AGENT_LOG", &f.log)
-                    .output()
-                    .unwrap(),
-            );
+            let ready = loaded;
             assert_eq!(ready["status"], "proposal_ready");
             let request = read_json(&f.run.join("request.json"));
             let packet = read_json(&f.run.join("evidence-packet.json"));
@@ -289,30 +290,76 @@ impl Fixture {
     }
 }
 
-const AGENT: &str = r#"import json
-import os
-from pathlib import Path
-import sys
-assert len(sys.argv) == 5
-assert sys.argv[1:3] == ['execute', '--request'] and sys.argv[4] == '--json'
-path = Path(sys.argv[3])
-request = json.loads(path.read_text())
-assert request['protocolVersion'] == 'agent-execution.v1'
-with open(os.environ['PLAN_AGENT_LOG'], 'a') as log:
-    log.write(json.dumps(request) + '\n')
-evidence = request['input']
-assert evidence == json.loads((path.parent / 'evidence-packet.json').read_text())
-ref = next(f['id'] for f in evidence['facts'] if f['kind'] == 'module' and f['path'] == 'service.py')
-proposal = {
-    'schemaVersion': 'ideomancer.architecture.v1', 'snapshotId': evidence['snapshotId'],
-    'name': 'Synthetic Service',
-    'components': [{'id': 'service', 'label': 'Service', 'kind': 'component',
-                    'evidenceIds': [ref], 'rationale': 'Saved module evidence only.'}],
-    'relationships': [], 'uncertainties': ['No runtime proof.'],
+// Explicit historical persistence fixture, not a second interpretation entrypoint.
+// Every consumed artifact is pinned and verified through the public status/review CLI.
+fn legacy_saved_run(run: &Path, root: &Path, python: &Path, evidence: &Value, ready: bool) {
+    fs::create_dir(run).unwrap();
+    let hash = |name: &str| format!("{:x}", Sha256::digest(fs::read(run.join(name)).unwrap()));
+    write_json(&run.join("evidence.json"), evidence);
+    write_json(&run.join("evidence-packet.json"), evidence);
+    write_json(
+        &run.join("modules.json"),
+        &json!({"fixture":"unused module rendering"}),
+    );
+    fs::write(run.join("modules.mmd"), "flowchart TD\n").unwrap();
+    let facts = evidence["facts"].as_array().unwrap();
+    let mut by_kind = serde_json::Map::new();
+    for fact in facts {
+        let count = by_kind
+            .entry(fact["kind"].as_str().unwrap().to_owned())
+            .or_insert(json!({"total":0,"included":0,"omitted":0}));
+        for key in ["total", "included"] {
+            count[key] = json!(count[key].as_u64().unwrap() + 1);
+        }
+    }
+    write_json(
+        &run.join("evidence-coverage.json"),
+        &json!({
+            "policyVersion":"architecture-packet.v2-relations", "selectionApplied":false,
+            "inputBytes":serde_json::to_vec(evidence).unwrap().len(), "maxBytes":192*1024,
+            "totalFacts":facts.len(),"includedFacts":facts.len(),"omittedFacts":0,
+            "totalFiles":evidence["files"].as_array().unwrap().len(),
+            "includedFiles":evidence["files"].as_array().unwrap().len(),
+            "byKind":by_kind,"warnings":["Static evidence is not runtime proof."]
+        }),
+    );
+    let mut state = json!({
+        "schemaVersion":"ideomancer.run.v1","runId":"synthetic-legacy-plan",
+        "sourceRoot":root,"python":python,"snapshotId":evidence["snapshotId"],
+        "evidenceSha256":hash("evidence.json"),
+        "skillSha256":format!("{:x}", Sha256::digest(include_bytes!("../skills/architecture-interpretation/SKILL.md"))),
+        "status":if ready {"proposal_ready"} else {"extracted"},"complete":true,
+        "modulesSha256":hash("modules.json"),"modulesMermaidSha256":hash("modules.mmd"),
+        "attempts":if ready {1} else {0},"packetPolicyVersion":"architecture-packet.v2-relations",
+        "packetSha256":hash("evidence-packet.json"),"coverageSha256":hash("evidence-coverage.json")
+    });
+    if ready {
+        let fact = facts
+            .iter()
+            .find(|f| f["kind"] == "module" && f["path"] == "service.py")
+            .unwrap();
+        write_json(
+            &run.join("proposal.json"),
+            &json!({
+                "schemaVersion":"ideomancer.architecture.v1","snapshotId":evidence["snapshotId"],
+                "name":"Synthetic Service","components":[{"id":"service","label":"Service",
+                    "kind":"component","evidenceIds":[fact["id"]],"rationale":"Saved module evidence only."}],
+                "relationships":[],"uncertainties":["No runtime proof."]
+            }),
+        );
+        let request = json!({"protocolVersion":"agent-execution.v1","requestId":"synthetic-legacy-request",
+            "instructions":"Historical synthetic fixture; no model was called.","timeoutMs":1000,
+            "responseSchema":{"type":"object"},"input":evidence});
+        for name in ["request.json", "attempt-0001.request.json"] {
+            write_json(&run.join(name), &request);
+        }
+        state["requestFile"] = json!("attempt-0001.request.json");
+        state["requestSha256"] = json!(hash("attempt-0001.request.json"));
+        state["requestId"] = json!("synthetic-legacy-request");
+        state["proposalSha256"] = json!(hash("proposal.json"));
+    }
+    write_json(&run.join("state.json"), &state);
 }
-print(json.dumps({'protocolVersion': 'agent-execution.v1', 'requestId': request['requestId'],
-                  'status': 'completed', 'output': proposal, 'model': 'offline-plan-stub'}))
-"#;
 
 #[test]
 fn draft_renders_blockers_without_reading_citations_or_mutating_saved_inputs() {
@@ -666,10 +713,141 @@ fn accepted_readonly_architecture_reviews_saved_context_without_python_or_rescan
     exit(&markdown, 0);
     assert!(String::from_utf8_lossy(&markdown.stdout).contains("No implementation is authorized"));
     assert_eq!(artifacts(&f.directory), before);
-    assert_eq!(fs::read_to_string(&f.log).unwrap().lines().count(), 1);
+    assert!(!f.log.exists(), "manual plan review dispatched an agent");
     assert!(
         !fs::read(&f.python_log).unwrap().is_empty(),
         "tracking wrapper was not exercised"
     );
     assert!(!f.marker.exists());
+}
+
+#[test]
+fn legacy_states_without_packet_receipts_load_without_upgrading_saved_proposals() {
+    for ready in [false, true] {
+        let Some(f) = Fixture::new(ready) else { return };
+        let mut state = read_json(&f.run.join("state.json"));
+        for field in [
+            "packetPolicyVersion",
+            "packetSha256",
+            "coverageSha256",
+            "packetError",
+        ] {
+            state.as_object_mut().unwrap().remove(field);
+        }
+        write_json(&f.run.join("state.json"), &state);
+        let before = artifacts(&f.directory);
+        assert_eq!(
+            success(&cli().arg("status").arg(&f.run).output().unwrap()),
+            state
+        );
+        if ready {
+            review_report(&f.review().arg("--json").output().unwrap(), 0, true, false);
+        }
+        assert_eq!(
+            artifacts(&f.directory),
+            before,
+            "silently upgraded legacy data"
+        );
+        assert!(!f.log.exists());
+        assert!(!f.marker.exists());
+    }
+}
+
+#[test]
+fn old_extractor_blocks_first_acceptance_but_reuses_already_accepted_legacy_artifacts() {
+    for accepted in [false, true] {
+        let Some(f) = Fixture::new(true) else { return };
+        let mut state = read_json(&f.run.join("state.json"));
+        let fingerprint = state["proposalSha256"].as_str().unwrap().to_owned();
+        let accept = || {
+            cli()
+                .arg("accept")
+                .arg(&f.run)
+                .arg("--proposal-sha256")
+                .arg(&fingerprint)
+                .output()
+                .unwrap()
+        };
+        if accepted {
+            state = success(&accept());
+            assert_eq!(state["status"], "accepted");
+        }
+        // Change only the historical metadata guard, not snapshot/proof identities.
+        let evidence_path = f.run.join("evidence.json");
+        let mut evidence = read_json(&evidence_path);
+        evidence["extractorVersion"] = json!("python-static-1");
+        write_json(&evidence_path, &evidence);
+        state["evidenceSha256"] = json!(format!(
+            "{:x}",
+            Sha256::digest(fs::read(&evidence_path).unwrap())
+        ));
+        write_json(&f.run.join("state.json"), &state);
+        assert_eq!(
+            success(&cli().arg("status").arg(&f.run).output().unwrap()),
+            state
+        );
+        let before = artifacts(&f.directory);
+        let output = accept();
+        if accepted {
+            assert_eq!(success(&output), state);
+            for (field, name) in [
+                ("proposalSha256", "proposal.json"),
+                ("acceptedSha256", "architecture.json"),
+                ("diagramSha256", "diagram.mmd"),
+            ] {
+                assert_eq!(
+                    state[field],
+                    format!("{:x}", Sha256::digest(fs::read(f.run.join(name)).unwrap()))
+                );
+            }
+        } else {
+            exit(&output, 1);
+            let message = String::from_utf8_lossy(&output.stderr).to_lowercase();
+            assert!(
+                message.contains("extractor") && message.contains("new run"),
+                "{message}"
+            );
+            assert!(!f.run.join("architecture.json").exists());
+            assert!(!f.run.join("diagram.mmd").exists());
+        }
+        assert_eq!(
+            artifacts(&f.directory),
+            before,
+            "acceptance rescanned or rewrote saved data"
+        );
+        assert!(!f.log.exists());
+        assert!(!f.marker.exists());
+    }
+}
+
+#[test]
+fn proposal_citations_must_have_been_delivered_even_when_full_inventory_contains_them() {
+    let Some(f) = Fixture::new(true) else { return };
+    let mut state = read_json(&f.run.join("state.json"));
+    let request_file = state["requestFile"].as_str().unwrap().to_owned();
+    let path = f.run.join(&request_file);
+    let mut request = read_json(&path);
+    let proposal = read_json(&f.run.join("proposal.json"));
+    let cited = &proposal["components"][0]["evidenceIds"][0];
+    assert!(read_json(&f.run.join("evidence.json"))["facts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|fact| fact["id"] == *cited));
+    request["input"]["facts"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|fact| fact["id"] != *cited);
+    write_json(&path, &request);
+    state["requestSha256"] = json!(format!("{:x}", Sha256::digest(fs::read(&path).unwrap())));
+    write_json(&f.run.join("state.json"), &state);
+    // Receipts are consistent; semantic delivered-proof validation must still fail.
+    success(&cli().arg("status").arg(&f.run).output().unwrap());
+    let before = artifacts(&f.directory);
+    let report = review_report(&f.review().arg("--json").output().unwrap(), 1, false, false);
+    assert!(report["errors"].to_string().contains("not delivered"));
+    let out = f.directory.join("invalid.md");
+    exit(&f.review().arg("--out").arg(&out).output().unwrap(), 1);
+    assert!(!out.exists());
+    assert_eq!(artifacts(&f.directory), before);
 }

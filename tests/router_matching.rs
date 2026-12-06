@@ -122,7 +122,7 @@ impl Fixture {
     fn discover(&self) -> Value {
         let saved = success(
             self.command()
-                .arg("discover")
+                .arg("extract")
                 .arg(&self.root)
                 .env("IDEOMANCER_PYTHON", &self.python)
                 .arg("--out")
@@ -134,7 +134,8 @@ impl Fixture {
         // Exercise catalog-native selection with all execution helpers disabled.
         let listed = success(
             self.command()
-                .arg("catalog")
+                .arg("explore")
+                .arg("--list")
                 .arg(saved["catalogDirectory"].as_str().unwrap())
                 .args(["--json", "--kind", "api", "--limit", "100"])
                 .output()
@@ -154,7 +155,7 @@ impl Fixture {
         assert_eq!(entries.len(), 1, "entry {suffix}: {saved}");
         let report = success(
             self.command()
-                .arg("diagram")
+                .arg("explore")
                 .arg(saved["catalogDirectory"].as_str().unwrap())
                 .args([
                     "--entry",
@@ -162,8 +163,6 @@ impl Fixture {
                     "--view",
                     view,
                     "--no-render",
-                    "--focus-hops",
-                    "0",
                     "--openapi",
                 ])
                 .arg(self.cwd.join("fixture.json"))
@@ -177,7 +176,7 @@ impl Fixture {
         let data: Value =
             serde_json::from_str(&fs::read_to_string(report["legend"].as_str().unwrap()).unwrap())
                 .unwrap();
-        assert_eq!(data["limits"]["hops"], 0);
+        assert_eq!(data["limits"]["hops"], 3);
         assert_eq!(data["sourceModel"], "static-candidate");
         assert_eq!(
             data["counts"]["networkGroups"], 0,
@@ -296,7 +295,7 @@ fn prefix_proof(f: &Fixture, data: &Value) {
 }
 
 #[test]
-fn direct_prefixes_disambiguate_shared_search_in_both_zero_hop_views() {
+fn direct_prefixes_disambiguate_shared_search_in_both_saved_views() {
     let source = format!(
         "from fastapi import APIRouter\n{}\n{}",
         route("first", "/items", "search_items"),
@@ -488,16 +487,16 @@ fn direct_prefix_proof_cannot_be_published_outside_the_fact_budget() {
     for view in ["services", "network"] {
         let output = f
             .command()
-            .arg("diagram")
+            .arg("explore")
             .arg(saved["catalogDirectory"].as_str().unwrap())
             .args([
                 "--entry",
                 entry["id"].as_str().unwrap(),
                 "--view",
                 view,
-                "--focus-hops",
+                "--context-hops",
                 "0",
-                "--focus-facts",
+                "--context-facts",
                 "1",
                 "--no-render",
                 "--openapi",
@@ -505,6 +504,11 @@ fn direct_prefix_proof_cannot_be_published_outside_the_fact_budget() {
             .arg(f.cwd.join("fixture.json"))
             .output()
             .unwrap();
+        assert_ne!(
+            output.status.code(),
+            Some(2),
+            "one-fact proof coverage requires a supported budget selector: {output:?}"
+        );
         if output.status.success() {
             let report = success(output);
             let data: Value =

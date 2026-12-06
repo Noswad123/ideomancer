@@ -1,5 +1,5 @@
 //! Current-only explorer exports derived exclusively from verified saved catalogs.
-mod model;
+pub(crate) mod model;
 
 use crate::{analysis::Evidence, catalog::Catalog, discovery, workflow};
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,24 @@ pub(crate) struct Canonical {
     snapshot_id: String,
     complete: bool,
     warnings: Vec<String>,
+}
+
+impl Canonical {
+    /// Reuse only this Store's grounded bytes, with exact saved input bindings.
+    pub(crate) fn value(
+        &self,
+        snapshot_id: &str,
+        catalog_sha256: &str,
+        evidence_sha256: &str,
+    ) -> Result<serde_json::Value, String> {
+        if self.snapshot_id != snapshot_id
+            || self.catalog_sha256 != catalog_sha256
+            || self.evidence_sha256 != evidence_sha256
+        {
+            return Err("Explorer canonical cache input mismatch".into());
+        }
+        serde_json::from_slice(&self.bytes).map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(test)]

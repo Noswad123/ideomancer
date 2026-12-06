@@ -1,4 +1,6 @@
-use crate::{analysis, analyze, catalog, discovery, focus, plan, render, validate, workflow};
+use crate::{
+    analysis, catalog, discovery, interpretation, plan, render, validate, view_model, workflow,
+};
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -12,7 +14,7 @@ use serde::Serialize;
 #[derive(Debug, Parser)]
 #[command(name = "ideomancer")]
 #[command(version)]
-#[command(about = "Discover software and explore source-grounded diagrams in manageable views")]
+#[command(about = "Extract static facts, interpret saved evidence, and explore verified views")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -20,16 +22,16 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Discover source entry-point candidates locally, then show one page (no agent).
+    /// Extract static source facts and a baseline view model (no agent or source execution).
     #[command(
-        after_help = "Examples:\n  ideomancer discover ./app\n  ideomancer discover ./app --python-backend native\n\nNative Python is experimental and requires no Python executable; helper remains the default."
+        after_help = "Examples:\n  ideomancer extract ./app\n  ideomancer extract ./app --python-backend native --json\n\nNative Python is experimental and requires no Python executable; helper remains the default. JSON includes catalogDirectory, snapshotId, complete, page, viewModel and viewReceipt."
     )]
-    Discover {
+    Extract {
         root: PathBuf,
         /// Explicit source language; no target configuration or manifest is executed.
         #[arg(long, alias = "language", value_enum, default_value = "python")]
         lang: analysis::Language,
-        #[arg(long, default_value = ".ideomancer/catalogs")]
+        #[arg(long, default_value = ".ideomancer/extractions")]
         out: PathBuf,
         /// Python only: helper uses Python >=3.12; experimental native needs no Python. No fallback.
         #[arg(long, value_enum, default_value = "helper")]
@@ -46,21 +48,25 @@ enum Command {
         #[command(flatten)]
         filter: CatalogFilter,
     },
-    /// Browse a saved discovery snapshot without rescanning the application.
-    Catalog {
-        catalog: PathBuf,
-        #[command(flatten)]
-        filter: CatalogFilter,
-    },
-    /// Export saved navigation data for the local Svelte/Mermaid explorer. No rescan or renderer.
+    /// Open saved data in the local viewer, export it, or select a static source view.
     #[command(
-        after_help = "Writes a portable bundle to CATALOG/views/explorer/bundle.json. Open it in the Svelte viewer; diagrams render only when revealed. Incomplete snapshots remain visibly incomplete and return exit 1."
+        after_help = "Examples:\n  ideomancer explore SAVED_INPUT\n  ideomancer explore SAVED_INPUT --export\n  ideomancer explore CATALOG --list --json\n  ideomancer explore CATALOG --kind class --no-render\n\nNo agent or extraction. --export emits only ideomancer.view-export.v1 JSON. Portable view-model files are strictly validated. Legacy workflow directories can be passed to interpret instead."
     )]
-    Explorer { catalog: PathBuf },
-    /// Draw grouped class UML, a local source/callable view, or one workflow through an agent.
-    Diagram {
-        catalog: PathBuf,
-        #[arg(long, value_enum, required_unless_present = "entry")]
+    Explore {
+        input: PathBuf,
+        #[arg(long, conflicts_with_all = ["list", "kind", "entry", "view", "query", "path", "limit", "offset", "json", "no_render", "mmdc", "no_open", "source_root", "no_source", "port", "context_hops", "context_facts"])]
+        export: bool,
+        #[arg(long, conflicts_with_all = ["entry", "view", "no_render", "mmdc", "no_open", "source_root", "no_source", "port"])]
+        list: bool,
+        #[arg(long)]
+        no_open: bool,
+        #[arg(long, conflicts_with = "no_source")]
+        source_root: Option<PathBuf>,
+        #[arg(long)]
+        no_source: bool,
+        #[arg(long)]
+        port: Option<u16>,
+        #[arg(long, value_enum)]
         kind: Option<catalog::Kind>,
         /// Stable catalog ID, exact symbol or unique symbol suffix.
         #[arg(long)]
@@ -71,38 +77,27 @@ enum Command {
         /// Local OpenAPI/Swagger JSON or YAML export. No URLs or application startup.
         #[arg(long, requires = "view")]
         openapi: Option<PathBuf>,
-        #[arg(long = "js-profile", hide = true)]
-        removed_profile: Option<String>,
+        /// Saved local-context expansion depth; never an agent traversal.
+        #[arg(long, requires = "view", value_parser = clap::value_parser!(u8).range(0..=5))]
+        context_hops: Option<u8>,
+        /// Saved fact budget for local context and proof admission.
+        #[arg(long, requires = "view", value_parser = clap::value_parser!(u32).range(1..=2000))]
+        context_facts: Option<u32>,
         #[arg(long)]
         query: Option<String>,
         #[arg(long)]
         path: Option<String>,
         /// Select a bounded focus page; omitted for complete class structure.
-        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=30))]
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=100))]
         limit: Option<u32>,
         #[arg(long)]
         offset: Option<usize>,
         #[arg(long)]
+        json: bool,
+        #[arg(long)]
         no_render: bool,
-        /// Agent workflow path only (without --view): prepare evidence without an agent call.
         #[arg(long)]
-        extract_only: bool,
-        #[arg(long, env = "IDEOMANCER_MMDC", default_value = "mmdc")]
-        mmdc: PathBuf,
-        #[arg(long, env = "IDEOMANCER_AGENT", default_value = "djinn")]
-        agent: PathBuf,
-        #[arg(long, env = "IDEOMANCER_MODEL", default_value = "openai/gpt-6.1-sol")]
-        model: Option<String>,
-        #[arg(long, env = "IDEOMANCER_PYTHON", default_value = "python3.12")]
-        python: PathBuf,
-        #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u8).range(0..=5))]
-        focus_hops: u8,
-        #[arg(long, default_value_t = 600, value_parser = clap::value_parser!(u32).range(1..=2000))]
-        focus_facts: u32,
-        #[arg(long, default_value_t = 300, value_parser = clap::value_parser!(u64).range(1..=600))]
-        timeout_seconds: u64,
-        #[arg(long)]
-        retry: bool,
+        mmdc: Option<PathBuf>,
     },
     /// Review a manually authored software plan. Never runs agents or implementation work.
     #[command(hide = true)]
@@ -110,74 +105,25 @@ enum Command {
         #[command(subcommand)]
         command: PlanCommand,
     },
-    /// Analyze a Python app and return a draft diagram. Sends evidence to the selected agent unless --extract-only.
-    #[command(
-        after_help = "Examples:\n  ideomancer analyze ./app --extract-only\n  ideomancer analyze ./app --python-backend native --extract-only\n  ideomancer analyze ./app --python-backend native --focus app.serve --extract-only\n\nNative Python is experimental and requires no Python executable; helper remains the default."
-    )]
-    Analyze {
-        root: PathBuf,
-        /// Output container; each application's current output replaces its previous run.
-        #[arg(long, default_value = ".ideomancer/analyses")]
+    /// Annotate frozen saved input with draft semantic labels through an explicit agent.
+    Interpret {
+        input: PathBuf,
+        /// Exact managed run directory, not an output container.
+        #[arg(long, default_value = ".ideomancer/interpretations/current")]
         out: PathBuf,
-        /// Helper uses Python >=3.12; experimental native needs no Python. No fallback.
-        #[arg(long, value_enum, default_value = "helper")]
-        python_backend: analysis::PythonBackend,
-        /// Helper executable; ignored (not validated) with --python-backend native.
-        #[arg(long, env = "IDEOMANCER_PYTHON", default_value = "python3.12")]
-        python: PathBuf,
-        /// Trusted protocol-compatible agent executable; may contact its provider.
+        /// Trusted executable implementing agent-execution.v1 (no shell).
         #[arg(long, env = "IDEOMANCER_AGENT", default_value = "djinn")]
         agent: PathBuf,
         #[arg(long, env = "IDEOMANCER_MODEL", default_value = "openai/gpt-6.1-sol")]
         model: Option<String>,
         #[arg(long, default_value_t = 300, value_parser = clap::value_parser!(u64).range(1..=600))]
         timeout_seconds: u64,
-        /// Explicitly repeat failed or uncertain agent work.
+        /// Maximum new batch attempts in this invocation; completed work is reused.
+        #[arg(long, default_value_t = 32, value_parser = clap::value_parser!(u32).range(1..=256))]
+        max_batches: u32,
+        /// Verify saved input and report a deterministic plan without agent access or writes.
         #[arg(long)]
-        retry: bool,
-        /// Only extract evidence: no agent/provider or diagram renderer.
-        #[arg(long)]
-        extract_only: bool,
-        /// Generate the draft manifest and Mermaid source without requiring mmdc.
-        #[arg(long)]
-        no_render: bool,
-        /// Focus on an exact callable symbol or a unique dot-suffix.
-        #[arg(long)]
-        focus: Option<String>,
-        /// Local callable expansion depth for --focus (default: 3).
-        #[arg(long, requires = "focus", value_parser = clap::value_parser!(u8).range(0..=5))]
-        focus_hops: Option<u8>,
-        /// Total selected-fact cap for --focus, including context (default: 600).
-        #[arg(long, requires = "focus", value_parser = clap::value_parser!(u32).range(1..=2000))]
-        focus_facts: Option<u32>,
-        #[arg(long, env = "IDEOMANCER_MMDC", default_value = "mmdc")]
-        mmdc: PathBuf,
-    },
-    /// Extract Python evidence without importing or running the application.
-    #[command(
-        after_help = "Examples:\n  ideomancer inspect ./app --out ./inspection\n  ideomancer inspect ./app --out ./inspection --python-backend native\n\nNative Python is experimental and requires no Python executable; helper remains the default."
-    )]
-    Inspect {
-        root: PathBuf,
-        #[arg(long)]
-        out: PathBuf,
-        /// Helper uses Python >=3.12; experimental native needs no Python. No fallback.
-        #[arg(long, value_enum, default_value = "helper")]
-        python_backend: analysis::PythonBackend,
-        /// Helper executable; ignored (not validated) with --python-backend native.
-        #[arg(long, default_value = "python3.12")]
-        python: PathBuf,
-    },
-    /// Ask a protocol-compatible agent to propose an architecture for review.
-    Interpret {
-        run: PathBuf,
-        /// Trusted executable implementing agent-execution.v1 (no shell).
-        #[arg(long, default_value = "djinn")]
-        agent: PathBuf,
-        #[arg(long)]
-        model: Option<String>,
-        #[arg(long, default_value_t = 300, value_parser = clap::value_parser!(u64).range(1..=600))]
-        timeout_seconds: u64,
+        plan: bool,
         /// Explicitly repeat failed/uncertain work; may incur another model call.
         #[arg(long)]
         retry: bool,
@@ -190,14 +136,6 @@ enum Command {
     },
     /// Inspect a saved workflow and verify its artifact integrity.
     Status { run: PathBuf },
-    /// Rebuild a readable draft view from saved evidence, without an agent call.
-    Present {
-        run: PathBuf,
-        #[arg(long)]
-        no_render: bool,
-        #[arg(long, env = "IDEOMANCER_MMDC", default_value = "mmdc")]
-        mmdc: PathBuf,
-    },
     /// Print the exact built-in architecture workflow skill.
     Skill {
         /// Print the focused workflow instructions in addition to the overview skill.
@@ -385,16 +323,7 @@ fn run() -> Result<bool, IdeomancerError> {
     let cli = Cli::parse();
 
     match cli.command {
-        Command::Explorer { catalog } => {
-            let report = crate::explorer::export(&catalog).map_err(IdeomancerError::Workflow)?;
-            write_stdout(&format!(
-                "{}\n",
-                serde_json::to_string(&report)
-                    .map_err(|e| IdeomancerError::Workflow(e.to_string()))?
-            ))?;
-            return Ok(report.complete);
-        }
-        Command::Discover {
+        Command::Extract {
             root,
             lang,
             out,
@@ -412,12 +341,12 @@ fn run() -> Result<bool, IdeomancerError> {
                 analysis::Language::JavaScriptTypeScript => {
                     if !python_backend.is_helper() {
                         return Err(IdeomancerError::Usage(
-                            "--python-backend native applies only to Python discovery, not JavaScript/TypeScript; remove --python-backend".into(),
+                             "--python-backend native applies only to Python extraction, not JavaScript/TypeScript; remove --python-backend".into(),
                         ));
                     }
                     if node.is_some() || typescript.is_some() {
                         return Err(IdeomancerError::Usage(
-                            "JavaScript/TypeScript discovery is native Tree-sitter: remove --node/--typescript and unset IDEOMANCER_NODE/IDEOMANCER_TYPESCRIPT; no external parser tools are used".into(),
+                             "JavaScript/TypeScript extraction is native Tree-sitter: remove --node/--typescript and unset IDEOMANCER_NODE/IDEOMANCER_TYPESCRIPT; no external parser tools are used".into(),
                         ));
                     }
                     discovery::discover_javascript(&root, &out)
@@ -425,7 +354,15 @@ fn run() -> Result<bool, IdeomancerError> {
             }.map_err(IdeomancerError::Workflow)?;
             let report = discovery::browse(&store, &filter.selection())
                 .map_err(IdeomancerError::Workflow)?;
+            let exported =
+                view_model::export(&store.directory).map_err(IdeomancerError::Workflow)?;
+            let exported = serde_json::to_value(&exported)
+                .map_err(|e| IdeomancerError::Workflow(e.to_string()))?;
             if filter.json {
+                let mut report = serde_json::to_value(&report)
+                    .map_err(|e| IdeomancerError::Workflow(e.to_string()))?;
+                report["viewModel"] = exported["viewModel"].clone();
+                report["viewReceipt"] = exported["viewReceipt"].clone();
                 write_stdout(&format!(
                     "{}\n",
                     serde_json::to_string(&report)
@@ -436,57 +373,181 @@ fn run() -> Result<bool, IdeomancerError> {
                     &report.page,
                     &report.catalog_directory.to_string_lossy(),
                 ))?;
-            }
-            return Ok(report.complete);
-        }
-        Command::Catalog {
-            catalog: path,
-            filter,
-        } => {
-            let store = discovery::load(&path).map_err(IdeomancerError::Workflow)?;
-            let report = discovery::browse(&store, &filter.selection())
-                .map_err(IdeomancerError::Workflow)?;
-            if filter.json {
                 write_stdout(&format!(
-                    "{}\n",
-                    serde_json::to_string(&report)
-                        .map_err(|e| IdeomancerError::Workflow(e.to_string()))?
-                ))?;
-            } else {
-                write_stdout(&catalog::markdown(
-                    &report.page,
-                    &report.catalog_directory.to_string_lossy(),
+                    "\nView model: {}\nView receipt: {}\n",
+                    exported["viewModel"].as_str().unwrap_or(""),
+                    exported["viewReceipt"].as_str().unwrap_or("")
                 ))?;
             }
             return Ok(report.complete);
         }
-        Command::Diagram {
-            catalog,
+        Command::Explore {
+            input,
+            export,
+            list,
+            no_open,
+            source_root,
+            no_source,
+            port,
             kind,
             entry,
             view,
             openapi,
-            removed_profile,
+            context_hops,
+            context_facts,
             query,
             path,
             limit,
             offset,
+            json,
             no_render,
-            extract_only,
             mmdc,
-            agent,
-            model,
-            python,
-            focus_hops,
-            focus_facts,
-            timeout_seconds,
-            retry,
         } => {
-            if removed_profile.is_some() {
-                return Err(IdeomancerError::Usage("The framework profile feature was removed; use the typed facts and claims extension API".into()));
+            if export {
+                let report = if fs::symlink_metadata(&input)
+                    .map_err(|e| IdeomancerError::Workflow(e.to_string()))?
+                    .is_dir()
+                {
+                    serde_json::to_value(
+                        view_model::export(&input).map_err(IdeomancerError::Workflow)?,
+                    )
+                    .map_err(|e| IdeomancerError::Workflow(e.to_string()))?
+                } else {
+                    let (document, document_sha256) =
+                        view_model::read_view_capture(&input).map_err(IdeomancerError::Workflow)?;
+                    let canonical = fs::canonicalize(&input)
+                        .map_err(|e| IdeomancerError::Workflow(e.to_string()))?;
+                    serde_json::json!({
+                        "schemaVersion": "ideomancer.view-export.v1",
+                        "catalogDirectory": null, "bundle": null, "receipt": null,
+                        "viewModel": canonical, "viewReceipt": null,
+                        "viewModelSha256": document_sha256,
+                        "snapshotId": document["input"]["snapshotId"],
+                        "complete": document["bundle"]["complete"],
+                        "reused": true, "warnings": document["bundle"]["warnings"]
+                    })
+                };
+                let complete = report["complete"] == true;
+                write_stdout(&format!(
+                    "{}\n",
+                    serde_json::to_string(&report)
+                        .map_err(|e| IdeomancerError::Workflow(e.to_string()))?
+                ))?;
+                return Ok(complete);
             }
-            let (report, success) = discovery::diagram(discovery::DiagramOptions {
-                catalog,
+            if list {
+                let filter = CatalogFilter {
+                    kind,
+                    query,
+                    path,
+                    limit: limit.unwrap_or(20),
+                    offset: offset.unwrap_or(0),
+                    json,
+                };
+                let store = discovery::load(&input).map_err(IdeomancerError::Workflow)?;
+                let report = discovery::browse(&store, &filter.selection())
+                    .map_err(IdeomancerError::Workflow)?;
+                if filter.json {
+                    write_stdout(&format!(
+                        "{}\n",
+                        serde_json::to_string(&report)
+                            .map_err(|e| IdeomancerError::Workflow(e.to_string()))?
+                    ))?;
+                } else {
+                    write_stdout(&catalog::markdown(
+                        &report.page,
+                        &report.catalog_directory.to_string_lossy(),
+                    ))?;
+                }
+                return Ok(report.complete);
+            }
+            if kind.is_none() && entry.is_none() {
+                if query.is_some()
+                    || path.is_some()
+                    || limit.is_some()
+                    || offset.is_some()
+                    || json
+                    || no_render
+                    || mmdc.is_some()
+                {
+                    return Err(IdeomancerError::Usage(
+                        "explore selection options require --list, --kind or --entry".into(),
+                    ));
+                }
+                let executable = std::env::current_exe()
+                    .map_err(|e| IdeomancerError::Workflow(e.to_string()))?;
+                let cwd = std::env::current_dir()
+                    .map_err(|e| IdeomancerError::Workflow(e.to_string()))?;
+                let mut command = process::Command::new("node");
+                command
+                    .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("viewer/explore.js"))
+                    .arg(cwd.join(&input))
+                    .arg("--no-build")
+                    .env("IDEOMANCER_EXPLORER_BIN", executable);
+                if no_open {
+                    command.arg("--no-open");
+                }
+                if no_source {
+                    command.arg("--no-source");
+                }
+                if let Some(root) = source_root {
+                    command.arg("--source-root").arg(cwd.join(root));
+                }
+                if let Some(port) = port {
+                    command.arg("--port").arg(port.to_string());
+                }
+                // Replace the wrapper on Unix so SIGTERM cannot orphan the
+                // viewer's listener behind a terminated waiting Rust process.
+                #[cfg(unix)]
+                {
+                    use std::os::unix::process::CommandExt;
+                    return Err(IdeomancerError::Workflow(format!(
+                        "Failed to launch trusted explore viewer with Node: {}",
+                        command.exec()
+                    )));
+                }
+                #[cfg(not(unix))]
+                return command
+                    .status()
+                    .map(|status| status.success())
+                    .map_err(|e| {
+                        IdeomancerError::Workflow(format!(
+                            "Failed to launch trusted explore viewer with Node: {e}"
+                        ))
+                    });
+            }
+            if no_open || no_source || source_root.is_some() || port.is_some() {
+                return Err(IdeomancerError::Usage(
+                    "explore viewer options cannot be combined with static source selection".into(),
+                ));
+            }
+            if limit.is_some_and(|n| n > 30) {
+                return Err(IdeomancerError::Usage(
+                    "explore static views require --limit 1..30".into(),
+                ));
+            }
+            let store = discovery::load(&input).map_err(IdeomancerError::Workflow)?;
+            let selected = entry
+                .as_deref()
+                .map(|entry| {
+                    let mut selection = store.catalog.clone();
+                    if let Some(kind) = &kind {
+                        if !store.catalog.items.iter().any(|item| item.id == entry) {
+                            selection.items.retain(|item| &item.kind == kind);
+                        }
+                    }
+                    catalog::resolve(&selection, entry).map(|item| item.kind.clone())
+                })
+                .transpose()
+                .map_err(IdeomancerError::Workflow)?;
+            if view.is_none()
+                && (kind == Some(catalog::Kind::Workflow)
+                    || selected == Some(catalog::Kind::Workflow))
+            {
+                return Err(IdeomancerError::Usage("explore never rescans or analyzes workflow entries; use --entry with --view network/services for saved static facts, or interpret saved input".into()));
+            }
+            let (report, success) = discovery::diagram_saved(discovery::DiagramOptions {
+                catalog: input,
                 kind,
                 entry,
                 view,
@@ -497,15 +558,16 @@ fn run() -> Result<bool, IdeomancerError> {
                 limit: limit.unwrap_or(12) as usize,
                 offset: offset.unwrap_or(0),
                 no_render,
-                extract_only,
-                mmdc,
-                agent,
-                model,
-                python,
-                focus_hops: focus_hops as usize,
-                focus_facts: focus_facts as usize,
-                timeout_seconds,
-                retry,
+                // Saved static views only; interpretation is a separate command.
+                extract_only: true,
+                mmdc: mmdc.unwrap_or_else(|| "mmdc".into()),
+                agent: PathBuf::new(),
+                model: None,
+                python: PathBuf::new(),
+                focus_hops: context_hops.unwrap_or(3) as usize,
+                focus_facts: context_facts.unwrap_or(600) as usize,
+                timeout_seconds: 300,
+                retry: false,
             })
             .map_err(IdeomancerError::Workflow)?;
             write_stdout(&format!(
@@ -526,68 +588,31 @@ fn run() -> Result<bool, IdeomancerError> {
         } => {
             return run_plan_review(&input, out.as_deref(), check_ready, json);
         }
-        Command::Analyze {
-            root,
+        Command::Interpret {
+            input,
             out,
-            python,
-            python_backend,
             agent,
             model,
             timeout_seconds,
+            max_batches,
+            plan,
             retry,
-            extract_only,
-            no_render,
-            focus,
-            focus_hops,
-            focus_facts,
-            mmdc,
         } => {
-            let report = analyze::run(analyze::Options {
-                root,
+            let report = interpretation::run(interpretation::Options {
+                input,
                 out,
-                python,
-                python_backend,
                 agent,
                 model,
                 timeout_seconds,
+                max_batches,
+                plan_only: plan,
                 retry,
-                extract_only,
-                no_render,
-                expected_snapshot: None,
-                focus: focus.map(|symbol| focus::FocusOptions {
-                    symbol,
-                    hops: focus_hops.unwrap_or(3) as usize,
-                    max_facts: focus_facts.unwrap_or(600) as usize,
-                }),
-                mmdc,
             })
             .map_err(IdeomancerError::Workflow)?;
             let json = serde_json::to_string(&report)
-                .map_err(|error| IdeomancerError::Workflow(error.to_string()))?;
+                .map_err(|e| IdeomancerError::Workflow(e.to_string()))?;
             write_stdout(&format!("{json}\n"))?;
-            return Ok(report.error.is_none());
-        }
-        Command::Inspect {
-            root,
-            out,
-            python,
-            python_backend,
-        } => {
-            let state = workflow::inspect_with_backend(&root, &out, &python, python_backend)
-                .map_err(IdeomancerError::Workflow)?;
-            workflow_status(&state)?;
-            return Ok(state.complete);
-        }
-        Command::Interpret {
-            run,
-            agent,
-            model,
-            timeout_seconds,
-            retry,
-        } => {
-            let state = workflow::interpret(&run, &agent, model, timeout_seconds, retry)
-                .map_err(IdeomancerError::Workflow)?;
-            workflow_status(&state)?;
+            return Ok(report.success);
         }
         Command::Accept {
             run,
@@ -600,18 +625,6 @@ fn run() -> Result<bool, IdeomancerError> {
         Command::Status { run } => {
             let state = workflow::status(&run).map_err(IdeomancerError::Workflow)?;
             workflow_status(&state)?;
-        }
-        Command::Present {
-            run,
-            no_render,
-            mmdc,
-        } => {
-            let report =
-                analyze::present(&run, &mmdc, no_render).map_err(IdeomancerError::Workflow)?;
-            let json = serde_json::to_string(&report)
-                .map_err(|e| IdeomancerError::Workflow(e.to_string()))?;
-            write_stdout(&format!("{json}\n"))?;
-            return Ok(report.error.is_none());
         }
         Command::Skill { focus } => write_stdout(&workflow::instructions_for(focus))?,
         Command::Init {
@@ -968,29 +981,59 @@ mod tests {
     use super::*;
 
     #[test]
-    fn python_backend_parser_defaults_to_helper_and_accepts_explicit_selection() {
-        for command in ["discover", "analyze", "inspect"] {
-            for backend in [None, Some("helper"), Some("native")] {
-                let mut args = vec!["ideomancer", command, "source", "--out", "output"];
-                if let Some(backend) = backend {
-                    args.extend(["--python-backend", backend]);
-                }
-                let parsed = Cli::try_parse_from(args).unwrap();
-                let python_backend = match parsed.command {
-                    Command::Discover { python_backend, .. }
-                    | Command::Analyze { python_backend, .. }
-                    | Command::Inspect { python_backend, .. } => python_backend,
-                    _ => panic!("expected Python-capable command"),
-                };
-                assert_eq!(
-                    python_backend,
-                    if backend == Some("native") {
-                        analysis::PythonBackend::Native
-                    } else {
-                        analysis::PythonBackend::Helper
-                    }
-                );
+    fn pipeline_defaults_keep_extraction_interpretation_and_viewing_separate() {
+        let parsed = Cli::try_parse_from(["ideomancer", "extract", "source"]).unwrap();
+        assert!(matches!(parsed.command, Command::Extract { out, .. }
+            if out == Path::new(".ideomancer/extractions")));
+        let parsed = Cli::try_parse_from(["ideomancer", "interpret", "saved"]).unwrap();
+        assert!(
+            matches!(parsed.command, Command::Interpret { input, out, .. }
+            if input == Path::new("saved") && out == Path::new(".ideomancer/interpretations/current"))
+        );
+        let parsed = Cli::try_parse_from(["ideomancer", "explore", "saved"]).unwrap();
+        assert!(matches!(
+            parsed.command,
+            Command::Explore {
+                export: false,
+                list: false,
+                kind: None,
+                entry: None,
+                mmdc: None,
+                ..
             }
+        ));
+        for args in [
+            vec!["--list", "--kind", "class", "--limit", "100", "--json"],
+            vec!["--kind", "api", "--no-render"],
+            vec!["--entry", "app.serve", "--view", "services"],
+            vec!["--export"],
+            vec!["--no-open", "--no-source", "--port", "0"],
+        ] {
+            Cli::try_parse_from(["ideomancer", "explore", "saved"].into_iter().chain(args))
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn python_backend_parser_defaults_to_helper_and_accepts_explicit_selection() {
+        for backend in [None, Some("helper"), Some("native")] {
+            let mut args = vec!["ideomancer", "extract", "source", "--out", "output"];
+            if let Some(backend) = backend {
+                args.extend(["--python-backend", backend]);
+            }
+            let parsed = Cli::try_parse_from(args).unwrap();
+            let python_backend = match parsed.command {
+                Command::Extract { python_backend, .. } => python_backend,
+                _ => panic!("expected extraction command"),
+            };
+            assert_eq!(
+                python_backend,
+                if backend == Some("native") {
+                    analysis::PythonBackend::Native
+                } else {
+                    analysis::PythonBackend::Helper
+                }
+            );
         }
     }
 }

@@ -4,9 +4,15 @@
 -->
 <script lang="ts">
   import { renderAndPlaceDiagram } from './renderView';
+  import type { DiagramBindings } from '../class-view';
+  import { attachNodeNavigation } from '../node-navigation';
 
   // Store-free, props-driven diagram canvas. No editor state, storage or analytics.
-  let { code, isCurrent }: { code: string; isCurrent: () => boolean } = $props();
+  let { code, isCurrent, bindings, onNavigate }: {
+    code: string; isCurrent: () => boolean; bindings?: DiagramBindings; onNavigate?: (entityId: string) => void;
+  } = $props();
+  let navigation: ReturnType<typeof attachNodeNavigation> | undefined;
+  let navigationNotice = $state('');
   let container: HTMLDivElement | undefined = $state();
   let error = $state('');
   let rendering = $state(false);
@@ -21,7 +27,8 @@
   let svg: SVGSVGElement | undefined;
   let base: Box | undefined;
   let camera: Box | undefined;
-  let drag: { id: number; target: HTMLDivElement; x: number; y: number; box: Box; inverse: DOMMatrix } | undefined;
+  let drag: { id: number; target: HTMLDivElement; x: number; y: number; lastX: number; lastY: number;
+    distance: number; node?: Element; box: Box; inverse: DOMMatrix } | undefined;
 
   function stopPan() {
     const previous = drag;
@@ -66,20 +73,35 @@
       if (!inverse || ![inverse.a, inverse.b, inverse.c, inverse.d].every(value => Number.isFinite(value) && Math.abs(value) <= 1e12)) return;
       const target = event.currentTarget as HTMLDivElement;
       target.setPointerCapture(event.pointerId);
-      drag = { id: event.pointerId, target, x: event.clientX, y: event.clientY, box: [...camera], inverse };
+      const node = navigation?.entityAt(event.target);
+      drag = { id: event.pointerId, target, x: event.clientX, y: event.clientY,
+        lastX: event.clientX, lastY: event.clientY, distance: 0, node, box: [...camera], inverse };
       panning = true;
-      target.focus({ preventScroll: true });
+      if (node instanceof SVGElement) node.focus({ preventScroll: true });
+      else target.focus({ preventScroll: true });
       event.preventDefault();
     } catch { stopPan(); }
   }
   function pan(event: PointerEvent) {
     if (!drag || drag.id !== event.pointerId) return;
+    trackPointer(event);
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     const { a, b, c, d } = drag.inverse;
     moveCamera([drag.box[0] - dx * a - dy * c, drag.box[1] - dx * b - dy * d, drag.box[2], drag.box[3]], zoom);
     event.preventDefault();
   }
-  function endPan(event: PointerEvent) { if (drag?.id === event.pointerId) stopPan(); }
+  function trackPointer(event: PointerEvent) {
+    if (!drag || drag.id !== event.pointerId) return;
+    drag.distance += Math.hypot(event.clientX - drag.lastX, event.clientY - drag.lastY);
+    drag.lastX = event.clientX; drag.lastY = event.clientY;
+  }
+  function endPan(event: PointerEvent) {
+    if (drag?.id !== event.pointerId) return;
+    trackPointer(event);
+    const node = event.type === 'pointerup' && drag.distance < 5 ? drag.node : undefined;
+    stopPan();
+    navigation?.activate(node);
+  }
   function cameraKey(event: KeyboardEvent) {
     if (!camera || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === '+' || event.key === '=') changeZoom(1.25);
@@ -104,9 +126,11 @@
     const currentCode = code;
     const currentContainer = container;
     const currentRequest = isCurrent;
+    const currentBindings = bindings;
+    const currentNavigate = onNavigate;
     const abort = new AbortController();
     const seq = ++renderSeq;
-    const current = () => seq === renderSeq && currentRequest() && !!currentContainer?.isConnected;
+    const current = () => !abort.signal.aborted && seq === renderSeq && currentRequest() && !!currentContainer?.isConnected;
     pendingRender = pendingRender.then(async () => {
       if (!current() || !currentContainer) return;
       if (hasRendered && lastCode === currentCode) return;
@@ -115,10 +139,11 @@
       hasRendered = false;
       resetCamera();
       try {
+        const viewId = `graph-${instance}-${++svgSequence}`;
         const placed = await renderAndPlaceDiagram({
           code: currentCode,
           container: currentContainer,
-          viewId: `graph-${instance}-${++svgSequence}`,
+          viewId,
           isCurrent: current,
           signal: abort.signal
         });
@@ -128,6 +153,8 @@
         if (!box || box.length !== 4 || !box.every(value => Number.isFinite(value) && Math.abs(value) <= 1e9) ||
             box[2] < 1e-6 || box[3] < 1e-6) throw new Error('Invalid viewBox');
         svg = placed.graphDiv;
+        navigation = attachNodeNavigation({ svg, viewId, bindings: currentBindings, onNavigate: currentNavigate, isCurrent: current });
+        navigationNotice = navigation.notice;
         base = box as Box;
         svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
         moveCamera([...base], 1);
@@ -139,7 +166,7 @@
         if (current()) {
           resetCamera();
           currentContainer.replaceChildren();
-          error = 'The selected diagram could not be rendered safely. Reset the draft or choose another group.';
+          error = 'The selected diagram could not be rendered safely. Reset the draft or choose another view.';
         }
       } finally {
         if (current()) rendering = false;
@@ -150,6 +177,9 @@
       // Invalidate in-flight and queued renders on re-run or unmount.
       renderSeq++;
       abort.abort();
+      navigation?.cleanup();
+      navigation = undefined;
+      navigationNotice = '';
       resetCamera();
       currentContainer?.replaceChildren();
       hasRendered = false;
@@ -157,8 +187,9 @@
   });
 </script>
 
-{#if rendering}<p role="status">Rendering the selected group locally...</p>{/if}
+{#if rendering}<p role="status">Rendering the selected view locally...</p>{/if}
 {#if error}<p role="alert" class="error">{error}</p>{/if}
+{#if navigationNotice}<p role="status">{navigationNotice}</p>{/if}
 {#if cameraReady}
   <div class="camera-controls" role="group" aria-label="Diagram camera controls">
     <button aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onclick={() => changeZoom(1 / 1.25)}>Zoom -</button>

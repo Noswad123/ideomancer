@@ -4,15 +4,82 @@ import { Buffer } from 'node:buffer';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { fixture } from '../fixture';
+import { fixture, viewFixture } from '../fixture';
+import type { Bundle } from '../../src/model';
 
 async function openBundle(page: Page, value: unknown = fixture()) {
-  await page.getByLabel('Open explorer JSON', { exact: true }).setInputFiles({
-    name: 'synthetic.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value))
+  await page.getByLabel('Open view model JSON', { exact: true }).setInputFiles({
+    name: 'synthetic.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(
+      value && typeof value === 'object' && 'schemaVersion' in value && value.schemaVersion === 'ideomancer.explorer.v1' ? viewFixture(value as Bundle) : value))
   });
 }
 const alpha = (page: Page) => page.getByLabel('Entity navigation').getByRole('button', { name: /^Alpha / });
 const beta = (page: Page) => page.getByLabel('Entity navigation').getByRole('button', { name: /^Beta / });
+
+test('function-only snapshots use the file tree, never a hidden callable category', async ({ page }) => {
+  const bundle = fixture();
+  bundle.entities = bundle.entities.filter(entity => entity.kind === 'callable' || entity.kind === 'module');
+  bundle.entities.find(entity => entity.id === 'fn')!.ownerId = 'module';
+  bundle.relationships = []; bundle.diagrams = [];
+  bundle.coverage = { ...bundle.coverage, classes: 0, apis: 0, relationships: 0, diagrams: 0 };
+  await page.goto('/'); await openBundle(page, bundle);
+  const categories = page.getByRole('navigation', { name: 'Entity categories', exact: true });
+  const tree = page.getByRole('region', { name: 'Source tree', exact: true });
+  await expect(categories.getByRole('button')).toHaveCount(2);
+  await expect(categories.getByRole('button', { name: /^Classes/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Project', exact: true, level: 2 })).toBeVisible();
+  await tree.locator('button[data-node-kind="file"][data-source-path="sample.py"]').click();
+  await expect(tree.locator('button[data-node-kind="module"]')).toHaveCount(0);
+  const fn = tree.locator('button[data-node-kind="callable"][data-entity-id="fn"]');
+  await expect(fn).not.toContainText('owner unresolved');
+  await fn.click();
+  await expect(page.getByRole('heading', { name: 'Handle', exact: true, level: 2 })).toBeVisible();
+  await expect(page.locator('.kind-stamp')).toHaveText('Function');
+  await expect(categories.getByRole('button', { name: /^Classes/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.entity-list [data-entity-id="fn"]')).toHaveCount(0);
+  await expect(page.getByText('Observed calls (2)', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Show diagram', exact: true }).click();
+  await expect(page.locator('.diagram-canvas svg')).toContainText('service.execute');
+  await page.locator('.related').getByRole('button', { name: 'sample.py', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'sample.py', exact: true, level: 2 })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Navigation context', exact: true }).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Handle', exact: true, level: 2 })).toBeVisible();
+  await expect(categories.getByRole('button', { name: /^Classes/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.diagram-canvas svg')).toContainText('service.execute');
+  await page.getByRole('navigation', { name: 'Navigation context', exact: true }).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'sample.py', exact: true, level: 2 })).toBeVisible();
+  await expect(fn).toBeVisible();
+});
+
+test('endpoint-only snapshots select an endpoint and retain its handler navigation', async ({ page }) => {
+  const bundle = fixture();
+  bundle.entities = bundle.entities.filter(entity => entity.kind !== 'class');
+  bundle.relationships = []; bundle.diagrams = [];
+  bundle.coverage = { ...bundle.coverage, classes: 0, relationships: 0, diagrams: 0 };
+  await page.goto('/'); await openBundle(page, bundle);
+  const categories = page.getByRole('navigation', { name: 'Entity categories', exact: true });
+  await expect(categories.getByRole('button', { name: /^API endpoints/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'GET /sample', exact: true, level: 2 })).toBeVisible();
+  await page.getByRole('button', { name: 'Handler: Handle', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Handle', exact: true, level: 2 })).toBeVisible();
+  await expect(categories.getByRole('button')).toHaveCount(2);
+  await expect(categories.getByRole('button', { name: /^API endpoints/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('module-only snapshots retain their files without duplicate module destinations', async ({ page }) => {
+  const bundle = fixture();
+  bundle.entities = bundle.entities.filter(entity => entity.kind === 'module');
+  bundle.calls = []; bundle.relationships = []; bundle.diagrams = [];
+  bundle.coverage = { classes: 0, callables: 0, apis: 0, modules: 1, calls: 0, relationships: 0, diagrams: 0 };
+  await page.goto('/'); await openBundle(page, bundle);
+  await expect(page.getByRole('heading', { name: 'Project', exact: true, level: 2 })).toBeVisible();
+  const tree = page.getByRole('region', { name: 'Source tree', exact: true });
+  await expect(tree.locator('button[data-node-kind="module"]')).toHaveCount(0);
+  await tree.locator('button[data-node-kind="file"]').click();
+  await expect(page.getByRole('heading', { name: 'sample.py', exact: true, level: 2 })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Entity categories', exact: true }).getByRole('button')).toHaveCount(2);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
 
 async function managedProcess(catalog: string, environment: NodeJS.ProcessEnv = {}, openBrowser = false, build = false) {
   const child = spawn(process.execPath, [resolve(import.meta.dirname, '../../explore.js'), catalog,
@@ -54,6 +121,8 @@ test('real managed launcher opens and reloads saved data without a file picker a
   test.skip(!process.env.VIEWER_RUST_BUNDLE, 'requires an independently exported synthetic catalog');
   const catalog = resolve(dirname(process.env.VIEWER_RUST_BUNDLE!), '../..');
   const launcher = await managedProcess(catalog);
+  const sourceRequests: string[] = [];
+  page.on('request', value => { if (new URL(value.url()).pathname === '/__ideomancer/source') sourceRequests.push(value.url()); });
   let origin = '';
   try {
     const url = await launcher.ready;
@@ -61,6 +130,18 @@ test('real managed launcher opens and reloads saved data without a file picker a
     const token = new URLSearchParams(new URL(url).hash.slice(1)).get('session')!;
     await page.goto(url);
     await expect(page.getByRole('heading', { name: 'python-worker', exact: true })).toBeVisible();
+    expect(sourceRequests).toEqual([]);
+    await page.getByRole('button', { name: 'View source', exact: true }).click();
+    const source = page.getByRole('region', { name: 'Local source', exact: true });
+    await expect(source).toContainText('Hash verified');
+    await expect(source).toContainText('class BatchService:');
+    expect(sourceRequests).toHaveLength(1);
+    const sourcePath = new URL(sourceRequests[0]).pathname + new URL(sourceRequests[0]).search;
+    expect((await request.get(`${origin}${sourcePath}`)).status()).toBe(401);
+    expect((await request.get(`${origin}${sourcePath}`, { headers: { Authorization: `Bearer ${token}`, Origin: 'https://invalid.example' } })).status()).toBe(403);
+    const rawSource = await request.get(`${origin}/@fs${resolve(import.meta.dirname, '../../../examples/python-worker/worker.py')}`);
+    expect([403, 404]).toContain(rawSource.status());
+    expect(await rawSource.text()).not.toContain('class BatchService:');
     await expect(page.locator('.diagram-canvas svg')).toHaveCount(0);
     expect(new URL(page.url()).hash).toBe('');
     await page.reload();
@@ -85,7 +166,7 @@ test('normal one-command launch uses the executable reported by its guarded Carg
     const token = new URLSearchParams(url.hash.slice(1)).get('session')!;
     const response = await request.get(`${url.origin}/__ideomancer/bundle`, { headers: { Authorization: `Bearer ${token}` } });
     expect(response.status()).toBe(200);
-    expect((await response.json()).schemaVersion).toBe('ideomancer.explorer.v1');
+    expect((await response.json()).schemaVersion).toBe('ideomancer.view-model.v1');
   } finally { expect(await launcher.stop()).toBe(143); }
 });
 
@@ -120,11 +201,11 @@ test('managed session opens the project without a file choice or renderer', asyn
   await page.route('**/*', async route => {
     if (route.request().resourceType() !== 'fetch') return route.continue();
     requests.push({ url: route.request().url(), authorization: route.request().headers().authorization });
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixture()) });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(viewFixture(fixture())) });
   });
   await page.goto(`/#session=${token}`);
   await expect(page.getByRole('heading', { name: 'Synthetic inventory', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Alpha', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Alpha', exact: true, level: 2 })).toBeVisible();
   expect(requests).toHaveLength(1);
   expect(new URL(requests[0].url).origin).toBe(new URL(page.url()).origin);
   expect(requests[0].authorization).toBe(`Bearer ${token}`);
@@ -150,7 +231,7 @@ test('manual file choice wins over a pending initial session', async ({ page }) 
     if (route.request().resourceType() !== 'fetch') return route.continue();
     intercepted();
     await gate;
-    try { await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(session) }); }
+    try { await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(viewFixture(session)) }); }
     finally { completed(); }
   });
   await page.goto(`/#session=${'b2'.repeat(32)}`);
@@ -185,7 +266,7 @@ test('session failures remain actionable without displaying response bodies', as
     status: 401, contentType: 'application/json', body: '{"private":"must-not-display"}'
   }));
   await page.goto(`/#session=${'c3'.repeat(32)}`);
-  await expect(page.getByRole('alert')).toContainText('Keep the explorer command running');
+  await expect(page.getByRole('alert')).toContainText('Keep the explore command running');
   await expect(page.getByText('must-not-display')).toHaveCount(0);
   await expect(page.locator('.diagram-canvas svg')).toHaveCount(0);
 });
@@ -197,12 +278,16 @@ test('readable routes, hidden technical identity and quick handler/member naviga
   api.name = 'GET /records/{key:path} [path fragment] sample.Alpha.register.get_record';
   api.routePath = '/records/{key:path}';
   bundle.entities.find(entity => entity.id === 'fn')!.ownerId = 'class0';
-  bundle.entities[0].members[0].source!.factId = 'handler';
+  bundle.entities[0].members[0].source = { ...bundle.entities.find(entity => entity.id === 'fn')!.source };
   await page.goto('/'); await openBundle(page, bundle);
+  const categories = page.getByRole('navigation', { name: 'Entity categories', exact: true });
+  await expect(categories.getByRole('button')).toHaveCount(2);
+  await expect(categories.getByRole('button', { name: /Callables|Modules/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /Properties|Calls/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Execute', exact: true }).click();
+  await page.getByRole('button', { name: 'execute(value)', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Handle', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /API handlers/ }).click();
+  await expect(categories.getByRole('button', { name: /^Classes/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /API endpoints/ }).click();
   await page.getByRole('button', { name: /^GET \/records\/\{key:path\}/ }).click();
   await expect(page.getByRole('heading', { name: 'GET /records/{key:path}', exact: true })).toBeVisible();
   await expect(page.locator('.detail-heading')).toContainText('Get record / Alpha');
@@ -217,20 +302,25 @@ test('readable routes, hidden technical identity and quick handler/member naviga
   await expect(page.locator('.diagram-canvas svg')).not.toContainText('path fragment');
   await page.getByRole('button', { name: 'Handler: Handle', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Handle', exact: true })).toBeVisible();
+  await expect(categories.getByRole('button', { name: /^API endpoints/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(categories.getByRole('button')).toHaveCount(2);
+  await page.getByRole('navigation', { name: 'Navigation context', exact: true }).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'GET /records/{key:path}', exact: true, level: 2 })).toBeVisible();
   await expect(page.getByText('Source & technical details', { exact: true }).locator('..')).not.toHaveAttribute('open', '');
 });
 
 test('opens an actual Rust-exported bundle and renders its class and call views', async ({ page }) => {
   test.skip(!process.env.VIEWER_RUST_BUNDLE, 'requires an independently exported synthetic catalog bundle');
   await page.goto('/');
-  await page.getByLabel('Open explorer JSON', { exact: true }).setInputFiles(process.env.VIEWER_RUST_BUNDLE!);
+  await page.getByLabel('Open view model JSON', { exact: true }).setInputFiles(process.env.VIEWER_RUST_BUNDLE!);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByLabel('Entity navigation').locator('.entity-list button').first().click();
   await expect(page.locator('.diagram-canvas svg')).toHaveCount(0);
   await page.getByRole('button', { name: 'Show diagram', exact: true }).click();
   await expect(page.locator('.diagram-canvas svg')).toHaveCount(1);
-  await page.getByRole('button', { name: /Callables/ }).click();
-  await page.getByLabel('Entity navigation').locator('.entity-list button').first().click();
+  const tree = page.getByRole('region', { name: 'Source tree', exact: true });
+  await tree.getByRole('button', { name: 'Expand worker.py', exact: true }).click();
+  await tree.locator('button[data-node-kind="callable"]').first().click();
   await expect(page.locator('.diagram-canvas svg')).toHaveCount(0);
   await page.getByRole('button', { name: 'Show diagram', exact: true }).click();
   await expect(page.locator('.diagram-canvas svg')).toHaveCount(1);
@@ -259,9 +349,12 @@ test('browse without renderer, reveal real SVG, invalidate on selection and show
   await expect(page.getByRole('heading', { name: 'Alpha', exact: true })).toBeVisible();
   await expect(page.locator('.diagram-canvas svg')).toHaveCount(0);
   expect(rendererRequests).toEqual([]);
-  await page.locator('.diagnostics summary').click();
-  await expect(page.getByText('Some source facts are missing. This inventory is incomplete.')).toBeVisible();
-  await expect(page.getByText(/Synthetic native quota message/)).toBeVisible();
+  await page.getByRole('button', { name: 'Interpretation details', exact: true }).click();
+  const issues = page.getByRole('region', { name: 'Issues', exact: true });
+  await expect(issues).toContainText('Some source facts are missing. This inventory is incomplete.');
+  await expect(issues).toContainText('Synthetic native quota message');
+  expect(rendererRequests).toEqual([]);
+  await page.getByRole('navigation', { name: 'Interpretation navigation', exact: true }).getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('button', { name: 'Show diagram', exact: true }).click();
   await expect(page.locator('.diagram-canvas svg')).toHaveCount(1);
   await expect(page.locator('.diagram-canvas svg')).toContainText('Alpha');
@@ -275,7 +368,7 @@ test('browse without renderer, reveal real SVG, invalidate on selection and show
   expect(external).toEqual([]);
 });
 
-test('filters, pagination, related navigation and API fact mapping', async ({ page }) => {
+test('filters, pagination, related navigation and supplied API call owners', async ({ page }) => {
   await page.goto('/'); await openBundle(page);
   const inventory = page.getByLabel('Entity navigation');
   await expect(inventory.locator('.entity-list > li')).toHaveCount(30);
@@ -289,8 +382,10 @@ test('filters, pagination, related navigation and API fact mapping', async ({ pa
   await alpha(page).click();
   await page.locator('.related').getByRole('button', { name: 'Beta' }).click();
   await expect(page.getByRole('heading', { name: 'Beta', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /API handlers/ }).click();
+  await page.getByRole('button', { name: /API endpoints/ }).click();
   await page.getByRole('button', { name: /^GET \/sample / }).click();
+  await expect(page.getByText('service.execute(request)', { exact: true })).toHaveCount(0);
+  await page.getByText('Observed calls (2)', { exact: true }).click();
   await expect(page.getByText('service.execute(request)', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Show diagram', exact: true }).click();
   await expect(page.locator('.diagram-canvas svg')).toContainText('service.execute');
@@ -318,7 +413,7 @@ test('drafts are unverified, grammar failures clear output, reset restores gener
   await page.getByRole('button', { name: 'Reset to generated source' }).click();
   await expect(page.locator('.diagram-canvas svg')).toContainText('Alpha');
   await expect(page.getByText('Generated source', { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Alpha', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Alpha', exact: true, level: 2 })).toBeVisible();
   await page.getByRole('button', { name: 'Close diagram' }).click();
   await expect(page.locator('.diagram-canvas svg, .render-staging')).toHaveCount(0);
 });
@@ -346,6 +441,32 @@ test('selection invalidates a pending renderer import', async ({ page }) => {
   await expect(page.locator('.render-staging')).toHaveCount(0);
 });
 
+test('interpretation details invalidates pending rendering and Back restores the generated diagram', async ({ page }) => {
+  let release!: () => void, intercepted!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const requested = new Promise<void>(resolve => { intercepted = resolve; });
+  await page.route(/DiagramCanvas[^/]*\.js/, async route => {
+    intercepted();
+    await gate;
+    await route.continue();
+  });
+  await page.goto('/'); await openBundle(page);
+  const details = page.getByRole('main', { name: 'Interpretation details', exact: true });
+  try {
+    await page.getByRole('button', { name: 'Show diagram', exact: true }).click();
+    await requested;
+    await page.getByRole('button', { name: 'Interpretation details', exact: true }).click();
+    await expect(details).toBeVisible();
+  } finally { release(); }
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('.diagram-canvas, .render-staging')).toHaveCount(0);
+  await expect(details.getByRole('heading', { name: 'Interpretation details', exact: true })).toBeFocused();
+  await details.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Interpretation details', exact: true })).toBeFocused();
+  await expect(page.locator('.diagram-canvas svg')).toContainText('Alpha');
+  await expect(page.locator('.render-staging')).toHaveCount(0);
+});
+
 test('rejects invalid imports and treats private labels as text', async ({ page }) => {
   const external: string[] = [];
   page.on('request', request => {
@@ -353,14 +474,14 @@ test('rejects invalid imports and treats private labels as text', async ({ page 
   });
   await page.goto('/');
   await openBundle(page, { schemaVersion: 'unknown' });
-  await expect(page.getByRole('alert')).toContainText('Invalid explorer bundle');
+  await expect(page.getByRole('alert')).toContainText('Invalid view model');
   const bundle = fixture();
   bundle.entities[0].name = '<img src="https://invalid.example" onerror="alert(1)">';
   await openBundle(page, bundle);
   await page.getByLabel('Entity navigation').getByRole('button', { name: /<img src=/ }).click();
   await expect(page.getByRole('heading', { name: bundle.entities[0].name, exact: true })).toBeVisible();
   await expect(page.locator('img, iframe, object')).toHaveCount(0);
-  await page.getByRole('button', { name: /API handlers/ }).click();
+  await page.getByRole('button', { name: /API endpoints/ }).click();
   await page.getByRole('button', { name: /^GET \/sample / }).click();
   await page.getByRole('button', { name: 'Show diagram', exact: true }).click();
   await expect(page.locator('.diagram-canvas svg')).toHaveCount(1);
@@ -377,7 +498,7 @@ for (const [name, source] of [
   ['init directive', '%%{init: {"securityLevel":"loose"}}%%\nclassDiagram'],
   ['edge budget', 'classDiagram\nclass A\nclass B\n' + 'A ..> B : creates\n'.repeat(201)]
 ]) {
-  test(`inert imported ${name} preserves navigation and is refused before renderer load`, async ({ page }) => {
+  test(`inert imported ${name} cannot override generated class views and is refused as a draft`, async ({ page }) => {
     const rendererRequests: string[] = [];
     const external: string[] = [];
     page.on('request', request => {
@@ -392,15 +513,20 @@ for (const [name, source] of [
     await expect(page.getByRole('alert')).toHaveCount(0);
     await alpha(page).click();
     await expect(page.getByRole('heading', { name: 'Alpha', exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Execute', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'execute(value)', exact: true })).toBeVisible();
+    expect(rendererRequests).toEqual([]);
     await page.getByRole('button', { name: 'Show diagram', exact: true }).click();
-    await expect(page.getByRole('alert')).toContainText('outside the supported safe grammar');
+    await expect(page.locator('.diagram-canvas svg')).toContainText('Alpha');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.getByText('Inspect or edit diagram source', { exact: true }).click();
+    await expect(page.getByLabel('Diagram source', { exact: true })).not.toHaveValue(source);
+    await page.getByLabel('Diagram source', { exact: true }).fill(source);
+    await page.getByRole('button', { name: 'Render unverified draft' }).click();
+    await expect(page.getByRole('alert')).toContainText('Draft rejected');
     await expect(page.locator('.diagram-canvas svg, .render-staging, img, iframe, object')).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'Revealed diagram' })).toHaveCount(0);
     await beta(page).click();
     await expect(page.getByRole('heading', { name: 'Beta', exact: true })).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
-    expect(rendererRequests).toEqual([]);
     expect(external).toEqual([]);
   });
 }
@@ -477,3 +603,252 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole('heading', { name: 'Open a snapshot', exact: true })).toBeVisible();
   });
 }
+
+test('desktop sidebars occupy opposite edges and release their width independently without a workspace cap', async ({ page }) => {
+  await page.goto('/'); await openBundle(page);
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const workspace = page.locator('.workspace');
+    const inventory = page.locator('aside#entity-sidebar.inventory');
+    const source = page.locator('aside#source-sidebar.source-sidebar');
+    const main = page.locator('.explorer > main.detail#details');
+    const controls = page.getByRole('group', { name: 'Explorer sidebars', exact: true });
+    await expect(inventory).toHaveAttribute('aria-label', 'Entity navigation');
+    await expect(source).toHaveAttribute('aria-label', 'Source navigation');
+    await expect(source.getByRole('region', { name: 'Source tree', exact: true })).toBeVisible();
+    await expect(inventory.getByRole('region', { name: 'Source tree', exact: true })).toHaveCount(0);
+    await expect(controls).toHaveClass(/\bsidebar-controls\b/);
+    expect(await controls.evaluate(node => node.tagName)).toBe('DIV');
+    const outer = (await workspace.boundingBox())!;
+    expect(outer.x).toBeGreaterThanOrEqual(0);
+    expect(outer.x).toBeLessThanOrEqual(8);
+    expect(width - outer.x - outer.width).toBeGreaterThanOrEqual(-1);
+    expect(width - outer.x - outer.width).toBeLessThanOrEqual(8);
+    const left = (await inventory.boundingBox())!, center = (await main.boundingBox())!, right = (await source.boundingBox())!;
+    expect(left.width).toBeGreaterThan(0);
+    expect(right.width).toBeGreaterThan(0);
+    expect(left.x + left.width).toBeLessThanOrEqual(center.x + 1);
+    expect(center.x + center.width).toBeLessThanOrEqual(right.x + 1);
+    expect(Math.abs(left.y - center.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(right.y - center.y)).toBeLessThanOrEqual(1);
+    const entityButton = controls.locator('button[aria-controls="entity-sidebar"]');
+    const sourceButton = controls.locator('button[aria-controls="source-sidebar"]');
+    const toolbar = (await controls.boundingBox())!, entityControl = (await entityButton.boundingBox())!, sourceControl = (await sourceButton.boundingBox())!;
+    expect(entityControl.x - toolbar.x).toBeLessThanOrEqual(8);
+    expect(toolbar.x + toolbar.width - sourceControl.x - sourceControl.width).toBeLessThanOrEqual(8);
+    await entityButton.click();
+    await expect(inventory).toHaveAttribute('hidden', '');
+    await expect(source).toBeVisible();
+    await expect.poll(async () => (await main.boundingBox())!.width).toBeGreaterThan(center.width + left.width - 1);
+    const entityHiddenWidth = (await main.boundingBox())!.width;
+    await sourceButton.click();
+    await expect(source).toHaveAttribute('hidden', '');
+    await expect.poll(async () => (await main.boundingBox())!.width).toBeGreaterThan(entityHiddenWidth + right.width - 1);
+    const bothHiddenWidth = (await main.boundingBox())!.width;
+    await entityButton.click();
+    await expect(inventory).toBeVisible();
+    await expect(source).toHaveAttribute('hidden', '');
+    await expect.poll(async () => (await main.boundingBox())!.width).toBeGreaterThan(center.width + right.width - 1);
+    expect((await main.boundingBox())!.width).toBeLessThan(bothHiddenWidth);
+    await sourceButton.click();
+    await expect(source).toBeVisible();
+    await expect.poll(async () => Math.abs((await main.boundingBox())!.width - center.width)).toBeLessThanOrEqual(1);
+  }
+});
+
+test('native sidebar buttons retain keyboard focus, source and the exact rendered SVG without new requests', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const bundle = fixture();
+  await page.route('**/__ideomancer/bundle', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify(viewFixture(bundle))
+  }));
+  await page.route('**/__ideomancer/source?*', route => {
+    const url = new URL(route.request().url());
+    const line = Number(url.searchParams.get('line')), endLine = Number(url.searchParams.get('endLine'));
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      schemaVersion: 'ideomancer.source-context.v1', snapshotId: bundle.snapshotId,
+      path: 'sample.py', sha256: bundle.files[0].sha256, line, endLine, startLine: 1, totalLines: 10,
+      lines: ['class Alpha:', ...Array.from({ length: 9 }, () => '    # synthetic sidebar source')], truncated: false
+    }) });
+  });
+  await page.goto(`/#session=${'d5'.repeat(32)}`);
+  await alpha(page).click();
+  await page.getByRole('button', { name: 'View source', exact: true }).click();
+  const localSource = page.getByRole('region', { name: 'Local source', exact: true });
+  await expect(localSource).toContainText('class Alpha:');
+  await page.getByRole('button', { name: 'Show diagram', exact: true }).click();
+  const svg = page.locator('.diagram-canvas svg');
+  await expect(svg).toContainText('Alpha');
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await expect(page.getByLabel('Diagram zoom', { exact: true })).toHaveText('125%');
+  await page.waitForLoadState('networkidle');
+  const rendered = (await svg.elementHandle())!, viewBox = await svg.getAttribute('viewBox');
+  const sourceText = await localSource.textContent();
+  const requests: string[] = [];
+  page.on('request', request => requests.push(request.url()));
+  const controls = page.getByRole('group', { name: 'Explorer sidebars', exact: true });
+  for (const [id, hide, show] of [
+    ['entity-sidebar', 'Hide entity sidebar', 'Show entity sidebar'],
+    ['source-sidebar', 'Hide source tree', 'Show source tree']
+  ]) {
+    const button = controls.locator(`button[aria-controls="${id}"]`);
+    const originalButton = (await button.elementHandle())!;
+    const aside = page.locator(`aside#${id}`);
+    await expect(button).toHaveAccessibleName(hide);
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await button.focus();
+    await button.press('Enter');
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAccessibleName(show);
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await expect(aside).toHaveAttribute('hidden', '');
+    await expect(aside.locator('*')).toHaveCount(0);
+    expect(await rendered.evaluate(node => node.isConnected && node === document.querySelector('.diagram-canvas svg'))).toBe(true);
+    await expect(svg).toHaveAttribute('viewBox', viewBox!);
+    await expect(localSource).toHaveText(sourceText!);
+    await page.keyboard.press('Tab');
+    expect(await aside.evaluate(node => node.contains(document.activeElement))).toBe(false);
+    await button.focus();
+    await button.press('Space');
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAccessibleName(hide);
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await expect(aside).not.toHaveAttribute('hidden');
+    expect(await originalButton.evaluate(node => node.isConnected && node === document.activeElement)).toBe(true);
+    expect(await rendered.evaluate(node => node.isConnected && node === document.querySelector('.diagram-canvas svg'))).toBe(true);
+    await expect(svg).toHaveAttribute('viewBox', viewBox!);
+    await expect(localSource).toHaveText(sourceText!);
+    await expect(page.locator('#details').getByRole('heading', { name: 'Alpha', exact: true, level: 2 })).toBeVisible();
+  }
+  await page.waitForLoadState('networkidle');
+  expect(requests).toEqual([]);
+});
+
+test('sidebar preferences survive selection, Back and interpretation while filters and pages survive unmounting; a new snapshot resets visibility', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const bundle = fixture();
+  for (let index = 35; index < 75; index++) bundle.entities.push({
+    ...bundle.entities[2], id: `class${index}`, catalogId: `class${index}`, name: `Type ${index}`,
+    symbol: `sample.Type${index}`, source: { ...bundle.entities[2].source, factId: `class${index}`, line: index + 1, endLine: index + 2 }
+  });
+  bundle.coverage.classes = 75;
+  await page.goto('/'); await openBundle(page, bundle); await alpha(page).click();
+  const inventory = page.locator('#entity-sidebar'), source = page.locator('#source-sidebar');
+  const entityButton = page.locator('.sidebar-controls button[aria-controls="entity-sidebar"]');
+  const sourceButton = page.locator('.sidebar-controls button[aria-controls="source-sidebar"]');
+  await inventory.getByLabel('Search names & symbols').fill('sample');
+  await inventory.getByLabel('Source path contains').fill('sample.py');
+  await inventory.getByRole('button', { name: 'Next', exact: true }).click();
+  const entityRows = await inventory.locator('.entity-list button').allTextContents();
+  await source.getByRole('button', { name: 'Expand sample.py', exact: true }).click();
+  await source.getByRole('button', { name: 'Next source rows', exact: true }).click();
+  const sourceRows = await source.locator('.source-tree-select').allTextContents();
+  await entityButton.click(); await sourceButton.click();
+  await entityButton.click(); await sourceButton.click();
+  await expect(inventory.getByLabel('Search names & symbols')).toHaveValue('sample');
+  await expect(inventory.getByLabel('Source path contains')).toHaveValue('sample.py');
+  await expect(inventory.locator('.entity-list button')).toHaveText(entityRows);
+  await expect(source.locator('.source-tree-select')).toHaveText(sourceRows);
+  await entityButton.click(); await sourceButton.click();
+  await page.locator('.related').getByRole('button', { name: 'Beta', exact: true }).click();
+  await expect(page.locator('#details h2')).toHaveText('Beta');
+  await expect(inventory).toHaveAttribute('hidden', '');
+  await expect(source).toHaveAttribute('hidden', '');
+  // Change preferences at Beta: Back must not restore Alpha's old visibility.
+  await sourceButton.click();
+  await page.getByRole('navigation', { name: 'Navigation context', exact: true }).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('#details h2')).toHaveText('Alpha');
+  await expect(inventory).toHaveAttribute('hidden', '');
+  await expect(source).toBeVisible();
+  await expect(source.locator('.source-tree-select')).toHaveText(sourceRows);
+  await page.getByRole('button', { name: 'Interpretation details', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Interpretation navigation', exact: true }).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(inventory).toHaveAttribute('hidden', '');
+  await expect(source).toBeVisible();
+  await entityButton.click();
+  await expect(inventory.getByLabel('Search names & symbols')).toHaveValue('sample');
+  await expect(inventory.getByLabel('Source path contains')).toHaveValue('sample.py');
+  await expect(inventory.locator('.entity-list button')).toHaveText(entityRows);
+  await expect(inventory.getByLabel('Inventory pages')).toContainText('2 / 3');
+  await expect(source.getByLabel('Source tree pages')).toContainText('2 / 2');
+  await source.getByRole('button', { name: 'Previous source rows', exact: true }).click();
+  await expect(source.getByRole('button', { name: 'Collapse sample.py', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await entityButton.click(); await sourceButton.click();
+  const replacement = fixture(); replacement.projectName = 'Replacement sidebar snapshot'; replacement.snapshotId = 'replacement-sidebar-snapshot';
+  await openBundle(page, replacement);
+  await expect(page.getByRole('heading', { name: replacement.projectName, exact: true })).toBeVisible();
+  await expect(inventory).toBeVisible(); await expect(source).toBeVisible();
+  await expect(entityButton).toHaveAttribute('aria-expanded', 'true');
+  await expect(sourceButton).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('endpoint group collapse and route pages survive independent sidebar restoration', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const bundle = fixture(), endpoint = bundle.entities.find(entity => entity.id === 'api')!;
+  for (let index = 0; index < 34; index++) bundle.entities.push({
+    ...endpoint, id: `sidebar-api-${index}`, catalogId: `sidebar-api-${index}`,
+    name: `GET /sidebar/${index}`, symbol: `sample.sidebar${index}`, routePath: `/sidebar/${index}`,
+    source: { ...endpoint.source, factId: `sidebar-api-${index}` }
+  });
+  bundle.coverage.apis = 35;
+  await page.goto('/'); await openBundle(page, bundle);
+  const inventory = page.locator('#entity-sidebar');
+  await inventory.getByRole('button', { name: /^API endpoints/ }).click();
+  const group = inventory.locator('details.endpoint-group');
+  await group.getByRole('button', { name: /^Next routes for / }).click();
+  const routes = await group.locator('.entity-list button').allTextContents();
+  await group.locator('summary').click();
+  await expect(group).not.toHaveAttribute('open');
+  const entityButton = page.locator('.sidebar-controls button[aria-controls="entity-sidebar"]');
+  const sourceButton = page.locator('.sidebar-controls button[aria-controls="source-sidebar"]');
+  await entityButton.click(); await sourceButton.click(); await entityButton.click();
+  await expect(page.locator('#source-sidebar')).toHaveAttribute('hidden', '');
+  await expect(group).not.toHaveAttribute('open');
+  await expect(inventory.getByRole('button', { name: /^API endpoints/ })).toHaveAttribute('aria-pressed', 'true');
+  await group.locator('summary').click();
+  await expect(group.locator('.entity-list button')).toHaveText(routes);
+  await expect(group.locator('.pagination')).toContainText('2 / 2');
+  await sourceButton.click();
+  await expect(group.locator('.entity-list button')).toHaveText(routes);
+});
+
+test('mobile and tablet stack inventory, details and source without overflow in all four sidebar combinations', async ({ page }) => {
+  await page.goto('/'); await openBundle(page);
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    const inventory = page.locator('#entity-sidebar'), source = page.locator('#source-sidebar'), main = page.locator('main#details');
+    const controls = page.getByRole('group', { name: 'Explorer sidebars', exact: true });
+    const entityButton = controls.locator('button[aria-controls="entity-sidebar"]');
+    const sourceButton = controls.locator('button[aria-controls="source-sidebar"]');
+    for (const [entityShown, sourceShown] of [[true, true], [false, true], [false, false], [true, false]]) {
+      if ((await entityButton.getAttribute('aria-expanded') === 'true') !== entityShown) await entityButton.click();
+      if ((await sourceButton.getAttribute('aria-expanded') === 'true') !== sourceShown) await sourceButton.click();
+      await expect(entityButton).toHaveAttribute('aria-expanded', String(entityShown));
+      await expect(sourceButton).toHaveAttribute('aria-expanded', String(sourceShown));
+      await expect(inventory).toBeVisible({ visible: entityShown });
+      await expect(source).toBeVisible({ visible: sourceShown });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const center = (await main.boundingBox())!;
+      expect(center.width).toBeGreaterThanOrEqual(width - 48);
+      expect(center.x).toBeGreaterThanOrEqual(0);
+      expect(center.x + center.width).toBeLessThanOrEqual(width + 1);
+      if (entityShown) {
+        const left = (await inventory.boundingBox())!;
+        expect(left.y + left.height).toBeLessThanOrEqual(center.y + 1);
+      }
+      if (sourceShown) expect((await source.boundingBox())!.y).toBeGreaterThanOrEqual(center.y + center.height - 1);
+      const heading = main.getByRole('heading', { name: 'Alpha', exact: true, level: 2 });
+      await heading.scrollIntoViewIfNeeded(); await expect(heading).toBeInViewport();
+      for (const button of [entityButton, sourceButton]) {
+        await button.scrollIntoViewIfNeeded(); await button.focus();
+        await expect(button).toBeInViewport(); await expect(button).toBeFocused();
+      }
+      const leftControl = (await entityButton.boundingBox())!, rightControl = (await sourceButton.boundingBox())!;
+      expect(leftControl.x).toBeLessThan(rightControl.x);
+      expect(leftControl.x + leftControl.width).toBeLessThanOrEqual(rightControl.x + 1);
+      expect(Math.abs(leftControl.y - rightControl.y)).toBeLessThanOrEqual(1);
+    }
+    if (await entityButton.getAttribute('aria-expanded') === 'false') await entityButton.click();
+    if (await sourceButton.getAttribute('aria-expanded') === 'false') await sourceButton.click();
+  }
+});

@@ -6,6 +6,44 @@ use std::process::{Command, Output, Stdio};
 use serde_json::{json, Value};
 use tempfile::tempdir;
 
+#[cfg(unix)]
+#[test]
+fn explore_replaces_its_process_with_the_viewer_to_preserve_signal_ownership() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = tempdir().unwrap();
+    let node = directory.path().join("node");
+    fs::write(
+        &node,
+        "#!/bin/sh\nprintf '%s\\n' \"$$\" \"$3\" \"$IDEOMANCER_EXPLORER_BIN\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&node, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!(
+        "{}:{}",
+        directory.path().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let child = Command::new(env!("CARGO_BIN_EXE_ideomancer"))
+        .args(["explore", "saved-input", "--no-open", "--port", "0"])
+        .env("PATH", path)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            pid.to_string(),
+            "--no-build".into(),
+            env!("CARGO_BIN_EXE_ideomancer").into()
+        ]
+    );
+}
+
 const YAML: &str = r#"schemaVersion: 0.1.0
 id: sample
 name: Sample Project
@@ -114,8 +152,133 @@ fn without_tools(directory: &Path) -> Command {
 }
 
 #[test]
+fn workflow_help_exposes_only_the_new_verbs_and_keeps_utilities() {
+    let output = cli().arg("--help").output().unwrap();
+    success(&output);
+    let help = String::from_utf8(output.stdout).unwrap();
+    let commands: Vec<_> = help
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("  ")
+                .and_then(|line| line.split_whitespace().next())
+        })
+        .collect();
+    for command in [
+        "extract",
+        "interpret",
+        "explore",
+        "init",
+        "validate",
+        "emit",
+        "render",
+        "accept",
+        "status",
+        "skill",
+    ] {
+        assert!(commands.contains(&command), "missing {command}: {help}");
+    }
+    for command in [
+        "discover", "inspect", "analyze", "catalog", "diagram", "present", "explorer", "plan",
+    ] {
+        assert!(!commands.contains(&command), "unexpected {command}: {help}");
+    }
+}
+
+#[test]
+fn removed_workflow_verbs_are_not_aliases_or_hidden_forwarders() {
+    for command in [
+        "discover", "inspect", "analyze", "catalog", "diagram", "present", "explorer",
+    ] {
+        for suffix in [vec!["missing-input"], vec!["--help"]] {
+            let output = cli().arg(command).args(suffix).output().unwrap();
+            assert_eq!(output.status.code(), Some(2), "{command}: {output:?}");
+            assert!(output.stdout.is_empty());
+            assert!(String::from_utf8_lossy(&output.stderr).contains("unrecognized subcommand"));
+        }
+    }
+}
+
+#[test]
+fn workflow_arguments_enforce_pipeline_boundaries_before_io() {
+    for (command, flags) in [
+        (
+            "extract",
+            vec![
+                "--agent",
+                "--model",
+                "--retry",
+                "--extract-only",
+                "--no-render",
+            ],
+        ),
+        (
+            "interpret",
+            vec![
+                "--lang",
+                "--python",
+                "--python-backend",
+                "--node",
+                "--typescript",
+                "--extract-only",
+                "--no-render",
+                "--mmdc",
+                "--focus",
+                "--source-root",
+            ],
+        ),
+        (
+            "explore",
+            vec![
+                "--agent",
+                "--model",
+                "--retry",
+                "--timeout-seconds",
+                "--extract-only",
+                "--python",
+                "--python-backend",
+                "--lang",
+            ],
+        ),
+    ] {
+        for flag in flags {
+            let output = cli()
+                .args([command, "missing-input", flag, "sentinel"])
+                .output()
+                .unwrap();
+            assert_eq!(
+                output.status.code(),
+                Some(2),
+                "{command} {flag}: {output:?}"
+            );
+            assert!(output.stdout.is_empty());
+            assert!(String::from_utf8_lossy(&output.stderr).contains("unexpected argument"));
+        }
+    }
+}
+
+#[test]
+fn explore_export_and_list_reject_conflicting_modes() {
+    for flags in [
+        vec!["--export", "--list"],
+        vec!["--export", "--kind", "class"],
+        vec!["--export", "--json"],
+        vec!["--list", "--entry", "app.serve"],
+        vec!["--source-root", "source", "--no-source"],
+    ] {
+        let output = cli()
+            .args(["explore", "missing-input"])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        assert!(output.stdout.is_empty());
+    }
+}
+
+#[test]
 fn python_backend_help_explains_default_experimental_native_and_examples() {
-    for command in ["discover", "analyze", "inspect"] {
+    {
+        let command = "extract";
         let output = cli().args([command, "--help"]).output().unwrap();
         success(&output);
         let help = String::from_utf8(output.stdout)
@@ -138,7 +301,7 @@ fn python_backend_help_explains_default_experimental_native_and_examples() {
             );
         }
     }
-    let output = cli().args(["diagram", "--help"]).output().unwrap();
+    let output = cli().args(["explore", "--help"]).output().unwrap();
     success(&output);
     assert!(!String::from_utf8_lossy(&output.stdout).contains("--python-backend"));
 }
@@ -158,45 +321,86 @@ fn native_python_commands_extract_without_environment_python_or_target_execution
         ),
     )
     .unwrap();
-    for (name, command, focused) in [
-        ("discovery", "discover", false),
-        ("inspection", "inspect", false),
-        ("overview", "analyze", false),
-        ("focused", "analyze", true),
-    ] {
+    {
+        let name = "extraction";
         let out = dir.path().join(name);
         let mut child = without_tools(dir.path());
         child
-            .arg(command)
+            .arg("extract")
             .arg(&root)
             .arg("--out")
             .arg(&out)
             .args(["--python-backend", "native", "--python"])
             .arg(dir.path().join("missing-python-sentinel"));
-        if command == "discover" {
-            child.arg("--json");
-        } else if command == "analyze" {
-            child.arg("--extract-only");
-        }
-        if focused {
-            child.args(["--focus", "app.serve"]);
-        }
+        child.arg("--json");
         let output = child.output().unwrap();
         success(&output);
         let report: Value = serde_json::from_slice(&output.stdout).unwrap();
-        let saved = match command {
-            "discover" => Path::new(report["catalogDirectory"].as_str().unwrap()),
-            "analyze" => {
-                assert_eq!(report["status"], "extracted");
-                assert!(report["error"].is_null());
-                Path::new(report["runDirectory"].as_str().unwrap())
+        let saved = Path::new(report["catalogDirectory"].as_str().unwrap());
+        assert!(Path::new(report["viewModel"].as_str().unwrap()).is_file());
+        assert!(Path::new(report["viewReceipt"].as_str().unwrap()).is_file());
+        for input in [saved, Path::new(report["viewModel"].as_str().unwrap())] {
+            let exported = without_tools(dir.path())
+                .arg("explore")
+                .arg(input)
+                .arg("--export")
+                .output()
+                .unwrap();
+            success(&exported);
+            let exported: Value = serde_json::from_slice(&exported.stdout).unwrap();
+            let mut keys: Vec<_> = exported
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            keys.sort_unstable();
+            assert_eq!(
+                keys,
+                [
+                    "bundle",
+                    "catalogDirectory",
+                    "complete",
+                    "receipt",
+                    "reused",
+                    "schemaVersion",
+                    "snapshotId",
+                    "viewModel",
+                    "viewModelSha256",
+                    "viewReceipt",
+                    "warnings"
+                ]
+            );
+            assert_eq!(exported["schemaVersion"], "ideomancer.view-export.v1");
+            assert_eq!(exported["snapshotId"], report["snapshotId"]);
+            assert_eq!(exported["complete"], true);
+            if input.is_file() {
+                for key in ["catalogDirectory", "bundle", "receipt", "viewReceipt"] {
+                    assert!(exported[key].is_null(), "{key}: {exported}");
+                }
+                assert_eq!(
+                    exported["viewModel"],
+                    json!(fs::canonicalize(input).unwrap())
+                );
             }
-            _ => {
-                assert_eq!(report["pythonBackend"], "native");
-                assert!(report.get("python").is_none());
-                out.as_path()
-            }
-        };
+        }
+        let listed = without_tools(dir.path())
+            .arg("explore")
+            .arg(saved)
+            .args(["--list", "--json"])
+            .output()
+            .unwrap();
+        success(&listed);
+        let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
+        assert_eq!(listed["snapshotId"], report["snapshotId"]);
+        let rejected = without_tools(dir.path())
+            .arg("explore")
+            .arg(saved)
+            .args(["--entry", "app.serve"])
+            .output()
+            .unwrap();
+        failure(&rejected);
+        assert!(String::from_utf8_lossy(&rejected.stderr).contains("explore never rescans"));
         let evidence: Value =
             serde_json::from_slice(&fs::read(saved.join("evidence.json")).unwrap()).unwrap();
         assert_eq!(evidence["schemaVersion"], "ideomancer.evidence.v2");
@@ -219,7 +423,8 @@ fn python_backend_unknown_values_fail_before_source_or_saved_output_access() {
     let root = dir.path().join("missing-source");
     let out = dir.path().join("saved-output");
     fs::write(&out, "saved output must remain untouched").unwrap();
-    for command in ["discover", "analyze", "inspect"] {
+    {
+        let command = "extract";
         let output = without_tools(dir.path())
             .arg(command)
             .arg(&root)
@@ -249,7 +454,7 @@ fn native_python_backend_rejects_javascript_before_source_or_saved_output_access
     fs::write(&out, "saved output must remain untouched").unwrap();
     for lang in ["js", "ts", "javascript-typescript"] {
         let output = without_tools(dir.path())
-            .arg("discover")
+            .arg("extract")
             .arg(&root)
             .arg("--out")
             .arg(&out)
@@ -277,7 +482,8 @@ fn default_and_explicit_helper_do_not_fall_back_when_python_is_missing() {
     let root = dir.path().join("source");
     fs::create_dir(&root).unwrap();
     fs::write(root.join("app.py"), "class Service:\n    pass\n").unwrap();
-    for command in ["discover", "analyze", "inspect"] {
+    {
+        let command = "extract";
         for explicit in [false, true] {
             let out = dir.path().join(format!("{command}-{explicit}"));
             let mut child = without_tools(dir.path());
@@ -290,9 +496,6 @@ fn default_and_explicit_helper_do_not_fall_back_when_python_is_missing() {
                 .arg(dir.path().join("missing-python-sentinel"));
             if explicit {
                 child.args(["--python-backend", "helper"]);
-            }
-            if command == "analyze" {
-                child.arg("--extract-only");
             }
             let output = child.output().unwrap();
             failure(&output);

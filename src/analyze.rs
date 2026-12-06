@@ -451,42 +451,6 @@ pub fn run(options: Options) -> Result<Report, String> {
     Ok(report)
 }
 
-pub(crate) fn present(run: &Path, renderer: &Path, no_render: bool) -> Result<Report, String> {
-    let _lock = workflow::Lock::acquire(run)?;
-    let state = workflow::status_locked(run)?;
-    let run = fs::canonicalize(run).map_err(|e| e.to_string())?;
-    let mut report = Report {
-        run_directory: run.clone(),
-        status: state.status.clone(),
-        snapshot_id: state.snapshot_id.clone(),
-        proposal_sha256: state.proposal_sha256.clone(),
-        requires_acceptance: state.status == "proposal_ready" && state.proposal_sha256.is_some(),
-        complete: state.complete,
-        draft_manifest: None,
-        draft_mermaid: None,
-        draft_svg: None,
-        draft_legend: None,
-        draft_viewer: None,
-        presentation_version: None,
-        evidence_packet: state
-            .packet_sha256
-            .as_ref()
-            .map(|_| run.join("evidence-packet.json")),
-        coverage_report: state
-            .coverage_sha256
-            .as_ref()
-            .map(|_| run.join("evidence-coverage.json")),
-        coverage: workflow::packet_coverage(&run, &state)?,
-        packet_error: state.packet_error.clone(),
-        focus: state.focus.clone(),
-        error: None,
-    };
-    if let Err(error) = drafts(&run, renderer, no_render, &mut report) {
-        report.error = Some(format!("{error} Run: {}", run.display()));
-    }
-    Ok(report)
-}
-
 fn drafts(run: &Path, renderer: &Path, no_render: bool, report: &mut Report) -> Result<(), String> {
     let (_, graph) = workflow::draft_manifest(run)?;
     let input = workflow::presentation_input(run)?;

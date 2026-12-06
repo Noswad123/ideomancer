@@ -2,10 +2,11 @@
 
 ## Overview
 
-Ideomancer is a Rust engine and CLI for developers who want to understand existing software
-through readable, source-grounded diagrams in manageable chunks. Discover a Python or JavaScript/TypeScript
-application locally, browse API/class/workflow candidates, draw a small source
-view, then select one workflow for focused agent interpretation when useful.
+Ideomancer is a Rust engine and CLI for understanding existing Python and
+JavaScript/TypeScript software through static facts and source-grounded views.
+The current workflow is **`extract SOURCE` → optional `interpret SAVED_INPUT` →
+`explore INPUT`**. Extract locally, browse saved candidates, optionally authorize
+draft naming/descriptions, then explore a verified producer-owned view document.
 
 This is progressive exploration through explicit commands, not a background job
 stream or an all-view generator. Public callables are workflow **candidates**, not
@@ -15,7 +16,7 @@ views remain supported. Django and Flask support is not promised. The JS/TS slic
 **offline source navigation**: API/class/callable views, syntax-proven same-file
 calls, bounded selected relative named-function call candidates, and named-class UML
 relations from saved evidence.
-It is not runtime, DI, network, or JS/TS agent analysis, complete framework coverage,
+It is not runtime/DI proof, JS network proof, broad semantic architecture analysis, complete framework coverage,
 or completion of a whole application. Organizational interpretation belongs to
 consumer adapters; public framework/vendor support is separated into adapters,
 not hidden company profiles in Core.
@@ -23,34 +24,92 @@ Standard FastAPI and generic Python analysis remain supported; custom router
 registration, pluralization, and factory conventions are no longer interpreted
 by the engine. See [adapter ownership and migration](docs/adapters.md).
 
-## Getting Started: Local Explorer
+## Getting Started
 
-From this trusted checkout, open an existing saved catalog with one command:
+Use a current binary and the trusted checkout's viewer with Node 24+ and existing
+viewer dependencies:
 
 ```sh
-npm --prefix viewer run explore -- .ideomancer/catalogs/PROJECT
+ideomancer extract /path/to/app
+ideomancer explore .ideomancer/extractions/APP
 ```
 
 One-time setup requires Node **24+** and
 `npm --prefix viewer ci --ignore-scripts --registry=https://registry.npmjs.org`
 (this replaces `viewer/node_modules`; do not rerun over user-owned work).
-The launcher builds this checkout with existing offline Rust dependencies, exports
-the saved catalog and opens a private loopback browser session. No manual export,
-file picker or separate UI startup is needed. Keep it running; **Ctrl-C** closes
-the session. Browse classes, callables, API handlers and modules; **Show diagram**
-loads the renderer only on demand, without `mmdc`, a rescan or an agent.
-See the [explorer guide](docs/explorer.md) for options, privacy, partial snapshots
-and advanced standalone JSON import. The session is a saved snapshot, not a live watch.
-Existing [discovery and source views](docs/discovery.md) remain available.
+Use the actual reported `catalogDirectory` if its name differs. Extraction is
+static and local; it saves a baseline `views/view-model/model.json` alongside
+unchanged v1 catalog/structural bundle artifacts. Python helper remains the default;
+JS/TS requires explicit `--lang js`. The Rust `explore` command starts trusted Node
+with `--no-build` and the **current executable**, not a checkout rebuild. The
+advanced npm launcher builds the trusted checkout offline by default instead.
+No application install/build/test/start/import is performed.
+
+Keep the command running; **Ctrl-C** closes its private loopback session. Browse
+classes, callables and API handlers; **Show diagram** loads the renderer on demand,
+without `mmdc`, a rescan or an agent. The session is saved data, not a live watch.
+See [source views](docs/discovery.md), [explorer privacy](docs/explorer.md) and
+[interpretation](docs/agent-workflow.md). The browser accepts the new producer-owned
+document, not raw legacy JSON; old saved catalogs remain usable through `explore`.
+
+### Partial and large saved inputs
+
+Fresh interpretation runs automatically admit verified incomplete source; there
+is no `--allow-incomplete` flag. They annotate available facts in bounded local
+batches, never recover missing source or change `complete: false`. Plan against
+an existing saved extraction first (`PROJECT` is a placeholder):
+
+```sh
+ideomancer interpret .ideomancer/extractions/PROJECT --out .ideomancer/interpretations/PROJECT --plan
+ideomancer interpret .ideomancer/extractions/PROJECT --out .ideomancer/interpretations/PROJECT --max-batches 2
+```
+
+Prepare the output parent outside input/source before execution. `--plan` validates/
+plans without agent executable resolution, provider calls or output writes.
+Execution defaults to at most 32 new attempts (range 1–256); the timeout is **per
+batch**, so one invocation may incur multiple calls. Successful batches are reused;
+pending work resumes without `--retry`. Failed/running/indeterminate work requires
+remote-outcome reconciliation and explicit `--retry`; execution stops at first failure.
+
+The viewer separates source completeness, processed available targets and actual
+annotation counts. Mixed partial checkpoints retain baseline labels for unprocessed
+targets; remaining work returns nonzero. All available targets can be processed
+successfully while source remains partial. New V2 runs coexist with unchanged
+outer view-model v1 and old V1 run/single-manifest readers; no in-place migration.
+See [batch limits/recovery](docs/interpretation-batching.md).
+
+Current UI row/diagram/source laziness and semantic batching are **not lazy parsing**.
+[Incremental and on-demand producer extraction](docs/lazy-extraction.md) is a
+**future, not implemented proposal**; default exploration remains saved-data-only.
+
+### Breaking CLI migration
+
+The old public verbs are **removed, not aliases**. Only current commands appear
+in runnable examples in these guides.
+
+| Removed verb | Current action |
+| --- | --- |
+| `discover` | `extract SOURCE` (default container `.ideomancer/extractions`). |
+| `inspect` | `extract SOURCE` saves static facts and baseline view. |
+| `analyze` | Separate `extract`, then optional saved-input `interpret`. |
+| `catalog` | `explore SAVEDDIR --list`. |
+| `diagram` | `explore SAVEDDIR --kind class/api` or `--entry ID --view services/network`. |
+| `present` | `explore` the new composed document; no old presentation alias. |
+| `explorer` | `explore INPUT` or `explore INPUT --export`. |
+
+`init`, `validate`, `emit`, `render` and hidden `plan` remain orthogonal utilities;
+legacy `accept`, `status` and `skill` remain separate, not aliases or a new-draft
+approval pipeline. Rust `ideomancer_core::engine::v1` names and wire contracts are
+unchanged independent APIs. See the [pipeline contract](docs/pipeline-contract.md).
 
 ## Native Python: Practical Opt-in
 
 Use the experimental embedded Ruff backend without a Python executable:
 
 ```sh
-ideomancer discover /path/to/app --python-backend native
-ideomancer inspect /path/to/app --out /existing/parent/run --python-backend native
-ideomancer analyze /path/to/app --extract-only --python-backend native --focus app.serve --no-render
+ideomancer extract /path/to/app --python-backend native
+ideomancer explore .ideomancer/extractions/APP --list --kind class
+ideomancer explore .ideomancer/extractions/APP --kind class --no-render
 ```
 
 Use a binary built from this checkout (normally `./target/debug/ideomancer`);
@@ -696,8 +755,9 @@ See [adapter ownership and migration](docs/adapters.md) for retired profile beha
 The library facade exposes no agent/model configuration, framework profile,
 OpenAPI option, arbitrary command forwarding, or repository execution hooks.
 Trusted extraction tools and optional SVG rendering still execute as documented;
-source-only class rendering needs neither. The legacy executable retains its
-existing, separately authorized agent workflow commands.
+saved-source class projection needs neither an extractor nor renderer with
+`--no-render`. New CLI interpretation is separate from the versioned library seam;
+legacy workflow utilities remain separately authorized compatibility operations.
 
 See the [engine API contract](docs/engine-api.md) and
 [serialization schema](docs/engine-api.schema.json). This library API is currently
@@ -734,350 +794,124 @@ included in the reviewed source closure together with [Ruff's upstream license](
 and vendored notices. Binary distribution still needs an actual target/feature-specific
 dependency and notice review; these scoped collections are not a legal audit.
 
-## Explore In Waves
+## API / Interfaces
 
-### 1. Discover Locally
-
-```sh
-ideomancer discover /path/to/app
+```text
+extract SOURCE [--out BASE] [--lang python|javascript-typescript]
+        [--python-backend helper|native] [--python PROGRAM] [--json]
+interpret SAVED_INPUT [--out RUN] [--agent PROGRAM] [--model MODEL]
+        [--timeout-seconds 1..600] [--max-batches 1..256] [--plan] [--retry]
+explore INPUT [--no-open] [--port UINT] [--source-root PATH | --no-source]
+explore INPUT --export
+explore SAVEDDIR --list [--kind api|workflow|class] [--query TEXT] [--path PREFIX]
+explore SAVEDDIR --kind class|api [--no-render]
+explore SAVEDDIR --entry ID --view services|network [--no-render]
+        [--context-hops 0..5] [--context-facts 1..2000] [--openapi FILE]
 ```
 
-Python AST inspection imports or executes no application code and contacts no
-agent. It saves the current catalog/evidence snapshot under `.ideomancer/catalogs/APP`
-relative to the invocation directory and shows the first 20 candidates. Use the
-reported catalog directory as `SAVEDDIR` below. Default source scope selects
-`.py` files under `src` when present, otherwise the root, and excludes names including `scripts`,
-`shadow`, `tests`, and `migrations`.
+Extraction's `--out BASE` is a container, default `.ideomancer/extractions` relative
+to invocation cwd. Interpretation's `--out RUN` is an **exact run path**, default
+`.ideomancer/interpretations/current`; its parent must exist outside input/source.
+Flags override `IDEOMANCER_PYTHON`/`IDEOMANCER_AGENT`/`IDEOMANCER_MODEL` where
+applicable. Defaults are `python3.12`, `djinn` and `openai/gpt-6.1-sol`.
+`--language` aliases `--lang`; `js`, `javascript`, `ts`, `typescript` select JS/TS.
+No target configuration is executed to infer a language.
 
-For JavaScript/TypeScript, explicitly select the native Tree-sitter backend:
+Saved catalog listing defaults to 20 items, limit 1–100, offset zero. Text query is
+literal/case-insensitive; source-path prefix is case-sensitive/root-relative, not
+an HTTP path or traversal. Filters do not change extraction scope. Static API/class
+pages default to 12/max 30; unfiltered class requests without explicit paging
+draw all saved catalog classes. Entry selection cannot combine with filters/paging.
+Use actual IDs, exact symbols or unique dot-suffixes. No-view workflow selection
+is rejected, not rescanned or dispatched to an agent.
 
-```sh
-ideomancer discover /path/to/app --lang js
-```
+## Data Flow
 
-`--language` aliases `--lang`; `js`, `javascript`, `ts`, and `typescript` select
-the same backend. Discovery needs no Node runtime or TypeScript compiler. Hidden
-obsolete `--node` / `--typescript` flags and `IDEOMANCER_NODE` /
-`IDEOMANCER_TYPESCRIPT` settings cause actionable errors for JS/TS discovery;
-remove the flags and unset the variables rather than expecting silent fallback.
-There is no target `node_modules`, tsconfig/plugin/script loading, module execution,
-or type checker/project resolver. Tree-sitter **0.25.10**, JavaScript grammar
-**0.25.0**, and TypeScript/TSX grammar **0.23.2** are exactly pinned, compiled native
-C with Rust bindings. The language ABI bridge is directly pinned to **0.1.5** to
-preserve Rust 1.89-compatible downstream resolutions, not just the local lockfile.
-See [JS/TS analysis](docs/javascript-typescript-analysis.md)
-for fixed scope, trust boundaries, evidence metadata, and limits.
+1. **Extract:** capture selected source and save static facts/candidates, receipts,
+   a baseline `views/view-model/model.json` and separate new receipt. Unchanged
+   `views/explorer/bundle.json`/receipt remain independent v1 structural artifacts.
+   Source scope prefers `src` if present, otherwise root; scripts/tests/migrations,
+   environments/caches/generated outputs are excluded. No include/exclude flags.
+2. **Optionally interpret:** verify frozen saved catalog, uninterpreted new portable
+   document or legacy workflow evidence, including verified incomplete input on
+   fresh V2 runs. Send bounded local packets through a trusted `agent-execution.v1`
+   executable. Validate full baseline SHA and batch-local delivered IDs/citations;
+   save per-response `ideomancer.interpretation.v1` drafts and the aggregate
+   `ideomancer.interpretation-batches.v1` checkpoint with composed `RUN/view-model.json`
+   after some success. No live extraction or application execution occurs.
+   The initial layer cannot add runtime classes, graph membership or relationships.
+3. **Explore:** verify saved data and open/export a producer-owned
+   `ideomancer.view-model.v1` document. Producer labels, endpoint groups, lexical
+   tree, member/handler/call links and relationship classification are explicit;
+   the UI does not guess missing meaning. Lexical containment, source evidence
+   and interpretation basis remain separate. Optional draft badge/uncertainties
+   do not turn naming into architecture inference.
 
-### 2. Browse A Subset
+`explore --export` emits an `ideomancer.view-export.v1` JSON report with
+`catalogDirectory`, `bundle`, `receipt`, `viewModel`, `viewReceipt`, snapshot,
+completeness, reuse and warnings. The browser/session reads the whole view document
+(32 MiB max, unchanged embedded legacy bundle 16 MiB), with strict properties and
+references. Raw legacy browser JSON is rejected; use the saved-catalog adapter.
+There is no runtime API-context endpoint: producer groups are in the document.
+API group titles use validated enclosing-class/function identities, not UI guesses.
 
-```sh
-ideomancer catalog SAVEDDIR --kind workflow --query submit --limit 20
-ideomancer catalog SAVEDDIR --kind api --path src/app --offset 20
-ideomancer catalog SAVEDDIR --kind class --json
-```
+Static `--kind class|api` and `--entry --view services|network` project saved facts
+only, optionally rendering through trusted `mmdc`. Context defaults 3 hops/600 facts
+bound local proof, not agent work. Full class UML and focused pages are independent;
+group titles describe source organization, not runtime architecture. API paths are
+fragments; local OpenAPI/Swagger enrichment is declaration matching, not activation
+or security proof. See [source view details](docs/discovery.md).
 
-Browsing never rescans source or calls an agent. `--kind api|workflow|class`,
-literal case-insensitive text `--query`, root-relative prefix `--path`, and
-`--limit 1..100` / `--offset` select a page. Human-readable Markdown is the
-default; `--json` exposes page metadata. Inspect warnings and saved evidence
-diagnostics: an incomplete scan can still save a catalog but exits 1. A partial
-or empty page is not proof that all workflows have been discovered.
+## Edge Cases
 
-### 3. Draw A Source Chunk
+- Incomplete selected-source scans can publish diagnostic catalogs/views and exit 1;
+  inspect saved diagnostics/warnings. Fresh V2 interpretation admits verified partial
+  input automatically and preserves its source completeness/diagnostics.
+  Coverage is not confidence, whole-program completeness or absence proof.
+- Interpretation success remains **draft**, including empty overlays. Invalid,
+  failed, indeterminate or interrupted work is not automatically retried. Reconcile
+  remote completion/cost before explicit `--retry`. Pending batches resume without
+  `--retry`; matching successful batches reuse. Plans/runs retain finite row,
+  attempt and storage bounds from the [batching contract](docs/interpretation-batching.md);
+  changed invocation identity needs a new exact output path. No automatic calls,
+  repairs, deadline increases or exactly-once provider guarantees.
+- Hashes/receipts establish consistency, not authenticity against someone who can
+  rewrite and rehash both. Keep generated artifacts private/ignored and never edit
+  fingerprinted files to bypass verification. Source identifiers, paths, bounded
+  routes/prefixes and normalized expression shapes remain proprietary information;
+  redaction is not a secret detector. Review the exact packet/provider/credentials.
+- Optional source viewing is read-only/on-demand, under the same capability and
+  Host/Origin guards and whole-file byte hashes; `--no-source` disables it. Portable
+  documents need explicit matching source root. Raw source is sent to the private
+  local tab on request, never persisted in view documents; transient display and
+  `no-store` do not promise zero browser/OS retention. No watch or automatic rescan.
+- Show diagram is lazy, safe-subset rendering with sanitization and exact-ID
+  navigation. Old generated HTML uses a separate inert-image/CSP-hashed offline
+  controller. Do not confuse those lifecycles or treat a trusted renderer as a
+  sandbox. See [explorer](docs/explorer.md) and [viewer boundaries](viewer/README.md).
 
-```sh
-ideomancer diagram SAVEDDIR --kind class --no-render
-ideomancer diagram SAVEDDIR --kind class --query Order --limit 12 --no-render
-ideomancer diagram SAVEDDIR --kind api --path src/app --limit 12
-```
-
-Start with grouped UML at `SAVEDDIR/views/class/index.html`. With no entry, query,
-path, or explicit limit/offset, `--kind class` draws **all saved catalog classes**
-as actual Mermaid `classDiagram` groups. Every selected class has exactly one home
-group, with at most 12 home classes per diagram. Packing considers up to 24 boundary
-and 8 context nodes; titles use source folder and stable class ranges, not inferred
-runtime architecture. Class boxes show up to 12 methods / 8 fields; full observed
-members and modeled relationships remain in secondary details and JSON metadata.
-All catalog classes does **not** mean all repository classes: scope and exclusions
-(including scripts) are unchanged.
-
-Focus with `--entry CLASS_ID`, `--query`, `--path`, or explicit paging. Even
-`--limit 12` or `--offset 0` selects `views/class-focus` (default 12 entries,
-maximum 30). Focus is independent: it neither generates a full class bundle nor
-an inventory. Without a full bundle, it offers a plain-text command to generate
-one, not a dead backlink. Catalog browsing/paging is unchanged. See
-[class UML interfaces](docs/discovery.md#class-uml).
-
-Hollow-triangle generalizations point to declared bases; dashed dependencies label
-source observations: **stores argument**, **uses factory binding**, or **creates**.
-They do not imply DI, composition, or provider identity. Static-4/5 JS/TS evidence
-can resolve guarded direct same-file local-class inheritance; static-5 also resolves
-explicit relative ESM/CommonJS named-class imports for aliased `extends` and `new`,
-including method-local creation. Targets are actual top-level named class declarations,
-not filename guesses. A factory-parameter
-base stays a scoped unresolved boundary, never a filename-matched provider.
-Type annotations are not implementations; JSDoc is not interpreted. Anonymous
-classes may use filename aliases explicitly labeled as not declared class names.
-
-Storage-only arguments appear as fields and constructor parameters rather than
-invented dependency boxes, unless a class/nonprimitive named declared type or
-explicit receiver/creation/factory-binding use supports a dependency candidate.
-This projection makes no data/service identity claim. Direct constructor `this.field`
-assignments include conditional and literal-RHS observations, not values or definite
-initialization. Static/instance slots remain separate. Represented callable signatures
-show rest/optional/default-presence flags, generics and canonical declared types;
-literal types/default values remain redacted. See [class semantics](docs/javascript-typescript-analysis.md#grouped-class-uml).
-
-These native Mermaid class and API-to-handler flowchart views use only
-the saved snapshot: no extraction Node/compiler/Python, rescan, agent, model, or
-authentication, and no target-source reads. SVG rendering separately uses trusted
-`mmdc` and its toolchain. API pages and focused class pages default to 12 entries,
-at most 30, with `--query`, `--path`, and `--offset` for more chunks.
-`--no-render` needs no `mmdc`; otherwise it adds SVG. A fresh source-only page is
-explicitly labelled and links to Mermaid source and details, without a missing-image
-viewer. An unchanged validated rendered bundle may still be reused by `--no-render`;
-it does not invoke the renderer or discard existing images. Open the reported `viewer`
-alongside its legend. Source views are static candidates, not architecture proposals,
-and have no acceptance state. API paths remain fragments, not actual full URLs.
-Python native endpoint network/services views can derive cited router-prefix context from
-bounded source conventions; outer mounts and runtime activation remain UNKNOWN.
-JS/TS API enrichment matches literal method/path fragments only: no FastAPI prefix
-or converter projection, SDK inference, or proven JS network edges.
-
-For one callable's local service or network candidates:
+## Example usage
 
 ```sh
-ideomancer diagram SAVEDDIR --entry WORKFLOW_ID --view services --no-render
-ideomancer diagram SAVEDDIR --kind workflow --entry run_batch --view network --no-render
+ideomancer extract examples/python-worker
+ideomancer explore .ideomancer/extractions/python-worker --list --kind workflow
+ideomancer explore .ideomancer/extractions/python-worker --entry run_batch --view services --no-render
+ideomancer extract examples/javascript-worker --lang js
+ideomancer explore .ideomancer/extractions/javascript-worker --kind class --no-render
+ideomancer explore .ideomancer/extractions/javascript-worker
 ```
 
-Explicit `--view services|network` uses saved source calls for one function, async
-function, method, CLI command, or job candidate. It needs no HTTP endpoint,
-OpenAPI document, Python interpreter, rescan, application execution, model, or agent.
-`--no-render` avoids `mmdc`; rendering SVG is the only step that needs it.
-Use `--kind workflow --entry SYMBOL` when an API entry duplicates the symbol;
-IDs remain exact. Classes and kind/ID mismatches are rejected for explicit views.
-`--extract-only` is invalid with `--view` (use `--no-render` instead).
-
-Callable views never inspect conventional root OpenAPI/Swagger documents, so
-malformed or multiple documents cannot break them. Explicit `--openapi` is API-only
-and is rejected for a workflow entry before contract-file access. Even a workflow
-item with role `http_handler` stays in callable mode; select its API ID for enrichment.
-The callable legend uses `ideomancer.callable-view.v1`, report code
-`STATIC_CALLABLE_CANDIDATES`, `contract: null`, and `not-applicable` statuses for
-`contractMatch` and `routerContext`, with no fabricated HTTP inbound node.
-CLI/job metadata remains cited within the shared fact/byte budgets and bounded
-breadth-first expansion (20 callables, 40 calls, 20 network groups).
-
-JS/TS module navigation accepts direct ESM named imports/aliases to stable named
-functions or local export aliases, and top-level CommonJS `const` destructured
-requires to named functions in a single plain `module.exports` object. A
-factory-export importer can call an imported helper, but the factory is not a
-module target. Type-only bindings are not runtime targets. Module links use
-`js_module_call_candidate` and `resolutionPolicy: selected-relative-functions-1`;
-same-file links remain `js_local_call_candidate`.
-
-Resolution uses selected saved files only: exact explicit `.js`/`.jsx`/`.ts`/`.tsx`
-extensions or one unambiguous extension expansion. No index/package/config alias,
-extension remap, interop, default/namespace target, or re-export resolution occurs.
-Dependency summaries suppress cycles; missing/invalid summaries disable module
-promotion. Atomic proof and receipt-bound negative assertions must fit the focus
-budgets; unresolved or omitted links are not absence proofs. No target code,
-module, or configuration loading is involved. Current extraction is
-`javascript-typescript-tree-sitter-1` within unchanged `ideomancer.evidence.v2`;
-legacy static-1 through static-6 remain accepted for generic browsing, not silently
-upgraded to new fact capabilities. Rediscovery changes identity and invalidates old
-snapshot-bound claims. Static-2 and newer support
-module links, and
-static-1 remains same-file only. Older static-1/2/3 class
-snapshots still show members and declared-base boundaries without new relation facts;
-static-4/5/6 promote class relations; static-5/6 resolve named-class modules.
-Static-5/6 helper summaries use `selected-relative-classes-1`; older static-2/3/4 use
-`selected-relative-functions-1`. The function-call resolver remains separate and
-function-only. CommonJS class export/import initialization order is checked against
-export capture and the independent reference start; ESM uses hoisted live-binding
-candidates with conservative cycle suppression. Reached class proof retains guards,
-summaries and source/target closures, and records its dependency on the whole verified
-selected snapshot. Saved views require
-no extractor. See the [MVP acceptance matrix and deferred capabilities](docs/javascript-typescript-analysis.md#bounded-mvp-acceptance-matrix).
-
-Try the standard-library-only [Python worker example](examples/python-worker/README.md):
+For optional naming, prepare an existing output parent outside input/source and
+explicitly authorize a trusted configured agent:
 
 ```sh
-ideomancer discover examples/python-worker
-ideomancer diagram .ideomancer/catalogs/python-worker --kind workflow --entry run_batch --view services --no-render
-ideomancer diagram .ideomancer/catalogs/python-worker --kind workflow --entry run_batch --view network --no-render
+ideomancer interpret .ideomancer/extractions/python-worker --out .ideomancer/interpretations/worker --agent /absolute/path/to/updated/djinn
+ideomancer explore .ideomancer/interpretations/worker/view-model.json --no-source
 ```
 
-For public JS/TS worker and module-helper fixtures, see
-[JavaScript worker](examples/javascript-worker/README.md). No extraction runtime setup is needed:
-
-```sh
-ideomancer discover examples/javascript-worker --lang js
-ideomancer diagram .ideomancer/catalogs/javascript-worker --kind workflow --entry prepareBatch --view services --no-render
-```
-
-The module example pairs `batch.ts` with `normalize.ts` (exporting `normalize`,
-which calls a same-file helper), and factory importer `routes.js` with
-`cjs-helper.js` (exporting `helper`, which also calls a same-file helper).
-
-### Generic JS source views
-
-JS services views use saved syntax-backed callable and module candidates. Generic
-factory facts describe exported functions, parameters, direct returns, and class
-identity, not provider discovery, request injection, or query semantics. Framework
-interpretation belongs to consumer adapters under the
-[adapter contract](docs/adapter-contract.md); the class extension does not replace
-retired operation/query views. The legacy `--js-profile` option is removed and
-returns an actionable error rather than selecting a profile or silently falling back.
-
-Optional class relations, constructor fields (`js_constructor_field`), and callable
-signatures (`js_callable_signature`) share a 4 MiB / 12000-fact class budget;
-none requires source execution.
-
-Default JS services views also use friendlier labels and group repeated resolved
-candidate calls into direct owner-to-target edges with source-site counts. Each
-unresolved call has one implementation-unresolved node, rather than a guessed target.
-This presentation change does not alter Python or network semantics.
-
-For one API endpoint, optional contract enrichment remains unchanged:
-
-```sh
-ideomancer diagram SAVEDDIR --entry API_ID --view network --no-render
-ideomancer diagram SAVEDDIR --entry API_ID --view services --openapi /path/to/export.yaml --focus-hops 3 --focus-facts 600
-```
-
-These API views require one API entry and use saved evidence, never an agent or Python
-rescan. `--focus-hops 0..5` and `--focus-facts 1..2000` bound static expansion.
-Optional local OpenAPI 3.0/3.1 or Swagger 2 JSON/YAML exports must be at most 4 MiB;
-no fetching occurs and external references are rejected. A single conventional
-root `openapi.{json,yaml,yml}` or `swagger.{json,yaml,yml}` is auto-detected; none
-means source-only, while multiple files require `--openapi FILE`. Contract method,
-path, security, request/response, and server declarations are displayed, not runtime
-security or activation proofs. Associations are explicitly candidates, not call order.
-Network views show only provenance-backed known HTTP/SDK operations; unknowns stay
-explicit in the legend, not guessed network edges. Service graphs show at most
-40 calls and 20 callables, with omissions and resolution limits recorded.
-
-Endpoint legends expose `routerContext`. Only complete, budgeted source proof can
-narrow contract candidates by a composed prefix/fragment suffix; contradictory
-supported context reports `context-mismatch`, not a generic fallback. Unsupported
-context uses existing fragment rules; insufficient proof budget stays unknown.
-Eligible supported FastAPI context also compares `{name:converter}` as `{name}`
-for built-in `str`, `path`, `int`, `float`, and `uuid` declarations only. Literal
-and projected operation candidates are combined, preserving ambiguity; source
-route fragments and composed paths are never rewritten. Unknown/custom or malformed
-placeholders reject the entire candidate projection, not literal matching.
-Observed or suspected `register_url_convertor` calls anywhere in saved evidence
-block projection, including supported alias/re-export chains, because redacted
-registration keys cannot rule out built-in overrides. Complete guard proof must
-fit the existing endpoint caps. This is neither runtime routing/parameter-type
-proof nor a full-path claim; hidden runtime converter changes remain UNKNOWN.
-See [router context and limits](docs/discovery.md#endpoint-views).
-
-For an app named `sample-app`, current viewers are
-`.ideomancer/catalogs/sample-app/views/{api,class,class-focus,network,services}/index.html`.
-Start at `.ideomancer/catalogs/sample-app/views/index.html` for links to all generated
-views, source files, legends, and available SVGs. Diagram commands keep it updated.
-Callable and API selections share the current `views/services` and `views/network`
-paths; the index labels them “Service and call candidates” and “Network call candidates”.
-This navigation index remains **script-free**; individual API/class/network/services
-and workflow diagram pages share an offline pan/zoom viewer. Diagrams start at
-readable 100% with scrolling, not a tiny fit-to-window default. Use `+`, `-`, Fit,
-Reset 100%, or Fullscreen when available; left-drag pans, ordinary wheel and touch
-use native scrolling, and Ctrl/Meta+wheel zooms at the cursor. Focus the viewport
-for `+`/`-`, arrow-key pan, `F` to fit, and `0` to reset. Zoom spans 0.1%–800%;
-viewport resizing preserves zoom. No custom touch pinch is promised.
-
-SVG stays an inert `<img>`, never inline SVG, an object, or canvas. Only the
-trusted embedded static controller runs, authorized by its exact SHA-256 CSP hash;
-there are no unsafe-inline scripts, eval, CDNs, fetches, or viewer network calls.
-Styles are inline; source/model/spec content never enters JavaScript. Legends and
-source details stay outside the viewport and remain usable without SVG or JavaScript.
-With JavaScript disabled, an available SVG retains original-size native scrolling;
-controls stay disabled without JavaScript or a valid image. See
-[viewer interfaces and fallbacks](docs/discovery.md#offline-diagram-viewer).
-
-Each purpose has one current view; changed selections replace it. Full class UML
-and class focus are independent current bundles, not archives or hash/version
-folders. Class HTML presents multiple UML images first, each with independent
-pan/zoom from one shared CSP-authorized static controller; a class index/details
-and JSON link follow. Reports use `diagrams[]` with absolute Mermaid/SVG paths,
-not a fictitious singular diagram: top-level `mermaid` and `svg` are null.
-Coverage distinguishes home/catalog/selected classes and groups. Modeled relations
-equal shown + omitted + represented-as-fields; projected fields report visible/hidden
-subsets (for example nine retained fields, eight visible, one hidden by the cap).
-All observations remain in metadata; member/relationship caps never omit home classes.
-Reduced boundary clutter may change groups without changing the 12-home / 24-boundary /
-8-context limits. The legend uses `modelVersion: class-uml-semantics-2`; source and
-presentation v2 receipts are unchanged.
-
-Class receipts use `source-views.v2-class-uml`; their canonical `manifestHash`
-binds identity, explicit flat artifact hashes, titles, renderer, and diagram order.
-This detects un-rehashed changes, not authentication. All groups stage and publish
-atomically once, preserving the previous bundle on failure. Limits are 128 groups,
-8 MiB combined metadata, 8 MiB per SVG / 64 MiB total SVG, and 180 seconds aggregate
-render time. `--no-render` works entirely from saved evidence and never calls `mmdc`.
-Valid v1 class bundles can upgrade; v2 without `manifestHash` is rejected.
-`class-overview` is recognized safely as legacy only, not a new command flag or
-primary view. Changed rediscovery removes stale views; older-binary downgrade is
-unsupported. Do not run/import an app to generate its contract;
-provide an export explicitly if available. Fully cited factory-call provenance can
-retain up to four direct PEP 604 named return alternatives (`A | B`). A known SDK
-operation is a dashed **declared SDK return branch candidate**, not classification
-of the whole union as SDK: runtime selection, URL, verb, request occurrence, and
-runtime security remain UNKNOWN. Local wrappers remain UNKNOWN; `__getattr__` is
-not interpreted. This is source-backed provenance, not confirmation that any
-network request occurred.
-
-### 4. Select One Workflow
-
-Configure an explicitly selected, updated native Djinn executable and supported
-global model/auth before authorizing provider access:
-
-```sh
-export IDEOMANCER_AGENT=/absolute/path/to/updated/djinn
-ideomancer diagram SAVEDDIR --entry WORKFLOW_ID --no-render
-ideomancer diagram SAVEDDIR --kind workflow --entry API_ID --no-render
-```
-
-Replace the IDs with exact catalog IDs. `--entry` also accepts an exact symbol or
-unique dot-suffix; `--kind` narrows ambiguous symbol lookup. Exact IDs remain exact,
-allowing `--kind workflow --entry API_ID` to focus an endpoint's handler. Classes
-cannot anchor workflows. Do not combine `--entry` with filters or paging.
-
-For Python, without `--view`, this selected workflow retains the existing focused `analyze` agent path,
-including the `--kind workflow --entry API_ID` override shown above.
-A live extraction must match the catalog snapshot before model dispatch; stale
-selection fails without a silent refocus or agent call. Rediscover to replace the
-current catalog, review the new selection, and explicitly request it. Until then,
-static views describe the saved snapshot. No command automatically analyzes every workflow.
-JS/TS workflow analysis without `--view`, including `--extract-only`, is rejected
-before Python or model dispatch. Use `--view services|network`; JS/TS agent analysis
-is not supported in this MVP. The existing Python agent path is unchanged.
-The default model remains `openai/gpt-6.1-sol`; flags override `IDEOMANCER_*` settings.
-`--extract-only` prepares a selected workflow locally; `--no-render` alone does not
-disable its agent. Review the resulting DRAFT proposal separately from static views.
-
-See [discovery and diagram chunks](docs/discovery.md) for selection, privacy,
-snapshot integrity, output fields, and cache behavior. The hidden manual `plan`
-experiment is outside this core exploration workflow.
-
-Catalogs and views still contain sensitive source structure. Extractor
-`python-static-8-generic-facts` deliberately retains direct route-path literals
-(empty or slash-prefixed, at most 2048 characters), recognized HTTP methods, and
-router/include prefixes as route-context
-identifier metadata. This is an explicit privacy boundary, not a secret filter;
-payload, credential, configuration, description, and legacy-service literals remain redacted. Dynamic route
-paths/methods stay unknown with diagnostics. Selected workflow packets can include
-this metadata. Keep artifacts private and ignored, and review evidence before
-authorizing an agent/provider.
-
-The extractor renders call targets before arguments can exhaust the expression
-budget, with no auxiliary call facts, broader literal retention, or increased caps.
-Saved `python-static-6-router-context` evidence can still support literal router
-associations, but converter eligibility is unknown: rediscover before requesting
-converter-aware matching. The CLI and offline viewer UI are unchanged.
+See [interpretation/recovery](docs/agent-workflow.md) and public
+[Python](examples/python-worker/README.md) / [JS/TS](examples/javascript-worker/README.md)
+fixtures. These examples assert no new validation; main owns integration gates.
 
 ## Install
 
@@ -1089,246 +923,27 @@ toolchain/platform validation remains a release gate:
 RUSTUP_AUTO_INSTALL=0 cargo install --path . --locked --jobs 2
 ```
 
-Rendered `diagram` views, default `analyze`, and standalone `render` need external
-Mermaid CLI (`mmdc`). Use `diagram ... --no-render` or `analyze --no-render` for
-Mermaid/legend/HTML output without generating SVG:
+Static SVG views and standalone `render` need trusted external Mermaid CLI
+(`mmdc`). Use `explore SAVEDDIR --kind class --no-render` for static Mermaid,
+legend and HTML without generating SVG. Optional renderer setup is separate:
 
 ```sh
 npm install -g @mermaid-js/mermaid-cli
 ```
 
-Python inspection currently supports Unix (Linux/macOS) and requires a trusted
-Python >=3.12 interpreter (default `python3.12`); other operating systems fail
+Source extraction currently supports Unix (Linux/macOS). Default Python extraction
+requires trusted Python >=3.12 (`python3.12`); native is an explicit experimental
+opt-in without Python. Other operating systems fail
 explicitly rather than use an unsafe filesystem fallback.
 JS/TS inspection also requires Unix, but uses compiled-in Tree-sitter and requires
 neither Node nor Python. Parse/traversal limits are cooperative, not a hard memory
-sandbox. Python still uses its trusted Python >=3.12 AST helper; Python's
-production native fact-backend migration remains pending despite the private Ruff
-generic fact candidate, and Rust source analysis is not implemented.
+sandbox. Default replacement/exact CPython compatibility remains pending, and Rust
+source analysis is not implemented.
 Optional SVG rendering still needs external `mmdc` and its Node/Chromium toolchain.
-`discover`, `catalog`, and explicit source views are local. A workflow selected without `--view` or
-explicit `analyze` opts into sending evidence through Djinn or a protocol-compatible
-adapter unless `--extract-only` is supplied. `inspect` never contacts an agent or
-provider; explicit `interpret` also opts into provider access. The standalone
-manifest pipeline needs neither Python nor an agent.
-
-## Advanced Analysis
-
-Use `analyze --focus` as the direct advanced fallback when you already know the
-callable, or omit focus for a broad responsibility-level proposal. Prefer the
-catalog-first workflow above to choose and understand a bounded subset.
-
-With trusted, updated Djinn and `mmdc` executables on `PATH` and supported global
-model/auth configuration (including supported stored OAuth):
-
-```sh
-ideomancer analyze /path/app
-```
-
-No manual interpretation step is needed. The command automatically extracts,
-invokes the agent, validates its proposal, and saves `draft.architecture.json`
-plus a current presentation under `RUN/presentation/`:
-`diagram.mmd`, `diagram.svg`, `legend.json`, and `index.html`. Open the reported
-`draftViewer` first to review the **DRAFT** diagram alongside full labels,
-rationales, citations, and uncertainties before acceptance.
-
-To present an existing saved proposal without Python, source extraction, an agent,
-model, or authentication access:
-
-```sh
-ideomancer present RUN --no-render
-ideomancer present RUN --mmdc mmdc
-```
-
-`present RUN [--no-render] [--mmdc PROGRAM]` supports `proposal_ready` and `accepted`
-runs, not extraction-only (`extracted`) runs. It verifies the saved proposal and
-citation evidence, never calls acceptance, and never updates workflow state.
-The viewer remains DRAFT even for accepted runs: it projects the saved proposal,
-not the current accepted graph. `analyze` automatically selects the current
-presentation version. See [presentation details](docs/agent-workflow.md#readable-presentations)
-for cache integrity and recovery.
-
-For one operation's workflow rather than a broad application-composition map:
-
-```sh
-ideomancer analyze /path/app --focus OrderService.submit
-ideomancer analyze /path/app --focus OrderService.submit --focus-hops 2 --focus-facts 400 --extract-only
-ideomancer skill --focus
-```
-
-`--focus SYMBOL` accepts an exact fully qualified callable symbol, a unique
-dot-suffix such as `OrderService.submit`, or a callable fact ID from `evidence.json`.
-Only function/async-function declarations (including methods) are anchors, not
-classes, `path:line` queries, or HTTP method/path queries. `--focus-hops` accepts
-0 through 5 (default 3); `--focus-facts` accepts 1 through 2000 (default 600),
-including all selected context. Both limit flags require `--focus`; invalid
-ranges or missing focus are usage errors (exit 2). Missing, ambiguous, or
-non-callable anchors fail locally before an agent call (exit 1), including with
-`--extract-only`; the inventory can still be saved with `packetError`.
-
-Focused expansion follows bounded static candidates, not runtime dispatch, caller
-discovery, complete inheritance/MRO, or framework DI. It uses the same agent,
-model, timeout, rendering, retry, and explicit acceptance controls as the overview.
-Supported inherited `super().__init__` forwarding and nested lexical `self`
-handlers use signature facts to resolve static constructor-forwarding candidates,
-not general MRO or DI. Depth 0 retains the anchor's body facts and context without expanding callees.
-Review unresolved receivers, missing bodies, and depth/fact/byte boundaries rather
-than treating the graph as execution order, branch coverage, or rollback proof.
-`AugAssign`, `NamedExpr`, `del`, complete control-flow analysis, and registry
-resolution are unsupported. Same-line ambiguous receiver writes stay unresolved,
-not a fallback to the original local method.
-See [focused scope](docs/python-analysis.md#focused-workflow-scope) for resolution
-and packet details.
-
-Output defaults to `.ideomancer/analyses` relative to the **invocation working
-directory**, not the target app. Parents and a readable application-named current run
-subdirectory are created automatically. `--out BASE` changes that container, not
-the exact run directory. Keep it private and ignored in the invoking repository.
-Choose a different `--out BASE` explicitly to use a separate container.
-
-The JSON report includes `runDirectory`, `status`, `snapshotId`, `proposalSha256`,
-`requiresAcceptance`, `complete`, `draftManifest`, `draftMermaid`, `draftSvg`,
-`draftLegend`, `draftViewer`, `presentationVersion`, `evidencePacket`,
-`coverageReport`, `coverage`, `packetError`, `focus`, and `error`.
-`draftManifest` and visual paths point into `presentation/`.
-`presentationVersion` is `readable-v2`, an internal receipt version, not a folder name.
-The upgrade from `readable-v1` regenerates a verified older bundle in the same
-`presentation/` folder without model calls or proposal/acceptance changes.
-`focus` is `{"symbol":"OrderService.submit","hops":3,"maxFacts":600}` for
-that focused configuration, or null for an overview.
-The packet/coverage paths point to local `evidence-packet.json` and
-`evidence-coverage.json`; `coverage` includes counts and warnings, not confidence.
-Unavailable fields are null; `complete` describes source
-extraction, not architectural correctness. A normal draft has
-`status: "proposal_ready"` and `requiresAcceptance: true`. The flag is true only
-for `proposal_ready` with a proposal fingerprint; it is false for `extracted`,
-`failed`, `indeterminate`, and `accepted`. Use its exact run path
-and proposal fingerprint when you choose to accept:
-
-```sh
-ideomancer accept RUN --proposal-sha256 HASH
-```
-
-First acceptance checks source freshness and promotes the exact reviewed proposal
-to `architecture.json` and `diagram.mmd`, without another agent call. It does not
-rename the draft SVG into an accepted diagram. Draft artifacts remain a DRAFT
-proposal view even after acceptance.
-
-Configure tools once in your shell, with per-invocation CLI flags taking precedence:
-
-```sh
-export IDEOMANCER_AGENT=/absolute/path/to/updated/djinn
-export IDEOMANCER_PYTHON=python3.12
-export IDEOMANCER_MMDC=mmdc
-# Optional: export IDEOMANCER_MODEL=your-provider-model
-ideomancer analyze /path/app --no-render
-ideomancer analyze /path/app --extract-only
-```
-
-The corresponding flags are `--agent`, `--python`, `--mmdc`, and `--model`.
-The default analysis model is `openai/gpt-6.1-sol`; `IDEOMANCER_MODEL` overrides
-that default, and an explicit `--model` takes precedence over both.
-Ideomancer has no file-based configuration or automatic discovery of a preferred
-chat CLI; non-Djinn agents need a protocol-compatible wrapper. Djinn `execute`
-reuses supported global model/auth configuration without starting a UI, browser,
-login, session, tools, or workspace-config/instruction discovery. Only OpenAI
-(including OAuth/Codex), Copilot, and unprefixed OpenAI models are supported, not
-every interactive provider. See [Djinn setup](docs/agent-workflow.md#djinn-setup)
-for precedence, refresh writes, and deadline details.
-If the configured model is unsupported, select a compatible `--model` or
-`IDEOMANCER_MODEL`; adding an API key is not a model-compatibility workaround.
-Global OpenCode model-ID aliases are honored once after selection from merged
-JSON/JSONC maps, preserving provider dispatch without importing provider options,
-endpoints, or secrets. No dynamic model discovery or automatic fallback occurs.
-Model failures retain route/selected-model context and sanitized identifiers/static
-reasons from bounded HTTP-error JSON, never freeform provider bodies.
-
-`--extract-only` invokes neither agent nor renderer. `--no-render` still invokes
-the agent when needed and saves the draft manifest, Mermaid source, legend, and
-HTML, but does not generate an SVG (a matching current-version SVG is retained). With
-`--no-render`, `draftSvg` is null even if a recorded SVG exists. The HTML's diagram
-points to the SVG once rendered; its full text/legend is readable without it.
-Unchanged runs reuse a validated proposal and any recorded SVG without another
-agent/render call. The run key includes the full evidence fingerprint, including
-diagnostics and completeness, not just `snapshotId`: repairing an incomplete scan
-replaces the current run even if its snapshot ID stays the same. Source, evidence,
-interpreter, extractor version, packet policy, bundled skill, agent, or
-requested-model key changes replace a validated completed run and reset acceptance. Renderer configuration is
-not part of that key: changing `--mmdc` does not rerender a cached SVG. Fresh agent
-output can vary; repeatability comes from reusing the saved proposal/artifacts.
-After acceptance, a cached repeat reports `requiresAcceptance: false`, while the
-draft remains visibly DRAFT.
-
-Focus settings, the focused skill, and focused packet policy participate only for
-focused runs. Different anchors or limits replace the single current analysis target,
-including earlier views and accepted outputs. For `sample-app`, its viewer is
-`.ideomancer/analyses/sample-app/presentation/index.html`. Internal hashes and
-versions remain in receipts, not directory names. Failed, running, or indeterminate
-work cannot be discarded by changing configuration: reconcile it and explicitly
-retry the saved run first. There is no automatic migration of legacy hash storage;
-inspect and explicitly clear old legacy artifacts before using the current layout.
-Successful replacement retains no old hash folders or snapshot history.
-
-Incomplete extraction, including source parse failures, saves an `extracted`
-report with `complete: false` and blocks the agent. If extraction is complete but
-no useful packet fits, the full inventory is preserved with `packetError`:
-without focus, `--extract-only` succeeds, while normal analysis reports an error and exits 1
-before an agent call. Agent or renderer failures
-normally return the run's JSON report with `error` and exit 1; failures before a
-report can be formed go to stderr. A render failure preserves the proposal and
-draft sources: fix/install `mmdc` and use `present RUN`, or rerun the same analysis
-without `--retry`. `present` recovers without a source scan or agent retry.
-Use `--retry` only after reconciling failed or indeterminate/interrupted agent
-work and deliberately authorizing another possible provider call.
-Both `analyze` and `interpret` default to a 300-second controller wall timeout;
-`--timeout-seconds` accepts 1 through 600. The caller's timeout now reaches updated
-Djinn through request `timeoutMs`, with a small margin before the controller's
-local hard kill: normally 299000 ms at 300 seconds, or 599000 ms at 600 seconds.
-Djinn shares that budget between auth/model resolution and the model call; its
-standalone 120-second default no longer caps these requests. Local termination
-does not guarantee remote cancellation. No deadline increase or model retry is
-automatic, and a timeout report has `requiresAcceptance: false`.
-
-After reconciling a failed or indeterminate attempt, an explicit longer-budget
-retry can be authorized with:
-
-```sh
-ideomancer analyze /path/app --retry --timeout-seconds 600
-```
-
-This new call may incur cost; more time does not guarantee success or reduce the
-evidence/context size. Changing the timeout alone does not bypass a saved proposal
-or retry uncertain work. Update both Ideomancer and the configured Djinn binary:
-legacy Djinn builds reject `timeoutMs` as an unknown request field, with no fallback.
-See [deadline details](docs/agent-workflow.md#djinn-setup) for budget precedence.
-
-For an existing authentication-failed run, rebuild/update the configured Djinn
-binary, ensure `PATH` or `IDEOMANCER_AGENT` points to it, and rerun the same
-`analyze` command with `--retry`. Valid supported stored auth needs no extra API
-key; OAuth also needs a configured Codex-compatible model. Updating source alone
-does not update an already configured agent binary.
-If `PATH` still selects a stale installed Djinn, explicitly select the updated
-executable with `--agent` or `IDEOMANCER_AGENT`; there is no automatic executable
-or provider fallback, and no global preference change is required.
-
-On Unix, output-container creation checks every path component through anchored
-directory descriptors without following symlinks. Relative paths start from the
-canonical invocation cwd; only root-level macOS `/var` and `/tmp` system aliases
-are specially supported. Manual initial inspection is staged in a sibling
-`.ideomancer-init-*` directory and atomically renamed without replacing an existing
-run. Managed current-run replacement stages a new run before exchanging directories.
-A crash can leave staging behind, but it does not occupy the final run path
-and is never automatically deleted on recovery. Later draft/acceptance updates
-are not an all-files atomic transaction.
-
-Draft SVG rendering has a 60-second deadline and an 8 MiB SVG limit. Unix cleanup
-sends TERM to the renderer's owned process group, allows up to one second for
-graceful shutdown, then escalates to KILL and reaps the renderer. This is not a
-sandbox against malicious executables or detached helpers; trust `mmdc` and its
-browser/network policy.
-
-See [agent workflow](docs/agent-workflow.md) for setup, protocol, recovery, and
-freshness semantics, and [Python analysis](docs/python-analysis.md) for scope and limits.
+Extraction and saved exploration stay local. Only explicit `interpret` opts into
+provider transfer through the trusted configured adapter. The standalone manifest
+pipeline needs neither Python nor an agent. Browser viewing separately requires
+trusted Node 24+ and the checkout's existing viewer dependencies.
 
 ## Pipeline
 
@@ -1384,100 +999,16 @@ defaults to Mermaid on stdout; `--out PATH` overwrites an existing output file.
 It invokes `mmdc` from `PATH` unless `--mmdc PATH` overrides it. Temporary
 Mermaid input is managed with RAII and cleaned up on success or failure.
 
-## Lower-Level Inspection And Recovery
+## Legacy Workflow Utilities
 
-Use `inspect` and `interpret` separately for advanced analysis when
-debugging, recovering a run, or reviewing evidence before authorizing a provider.
-
-Create the output parent yourself; `inspect` creates the run directory, not its
-parents. Keep private runs in ignored `.ideomancer/` (check ignore rules when
-working in another repository).
-
-```sh
-mkdir -p .ideomancer
-ideomancer inspect /path/to/example-project --out .ideomancer/example-run --python python3.12
-ideomancer status .ideomancer/example-run
-ideomancer skill
-```
-
-Review `evidence.json`, diagnostics, the prepared `evidence-packet.json` and
-`evidence-coverage.json`, and the static module/import projection
-`modules.json` / `modules.mmd` before approving provider access and credentials.
-Initial inspection (including `analyze --extract-only`) saves the packet and
-coverage with hashes before any agent call, when packet preparation succeeds.
-No raw source is included in the agent packet by default, but paths, symbols, and
-extracted expression shapes remain sensitive proprietary evidence. Incomplete scans block
-interpretation. Dynamic-discovery diagnostics alone do not make a scan incomplete.
-Full evidence remains local; the extractor includes parameter-shadowing
-and unsupported-assignment invalidation facts alongside assignment syntax, not
-runtime type or dependency-injection proof. The `parameter`,
-`signature`, `binding_invalidation`, `api_route`, and `entrypoint` kinds are support-only in
-global bounded selection, never standalone anchors; direct router-context metadata
-is likewise support-only. These are fact additions, not public packet-type changes or
-mutations of the analyzed application. Larger no-focus inputs use
-`architecture-packet.v2-relations`: a deterministic, relation-aware subset at the
-unchanged 192 KiB compact-JSON limit, with bounded lexical context and explicit
-coverage. Small inputs remain unchanged and also get a coverage report.
-Interpretation uses the hash-verified stored packet, not a regenerated selection;
-proposal references must occur in the actual sent packet, not just the inventory.
-Scan completeness does not mean all graph relationships are resolved, the packet
-is exhaustive, or it fits a model's token/context limit.
-
-Legacy state and stored proposals remain readable through `status`, but current
-`interpret` refuses a missing/old packet policy before dispatch and requires a new
-run. First acceptance of an old-extractor proposal also requires a newly generated
-and reviewed run because freshness cannot be checked under old extraction semantics.
-Already accepted runs retain their original artifact-reuse behavior.
-
-With a trusted, updated Djinn executable on `PATH` and supported global model/auth
-configured:
-
-```sh
-ideomancer interpret .ideomancer/example-run --agent djinn
-```
-
-For a run created by `analyze --focus ... --extract-only`, `interpret RUN`
-automatically uses its persisted focused packet and combined guidance. There is
-no `--focus` flag on `interpret`; `skill --focus` prints the exact global plus
-focused instructions, while `skill` prints only the global instructions.
-
-This headless `execute` path can reuse supported stored OAuth without interactive
-login. Active external OpenCode OAuth can be reused, but only Djinn-owned expired
-OAuth auto-refreshes. Expired external auth requires `djinn auth login` or refresh
-via its owning harness; Djinn never rotates or copies it. Native Rust headless and
-interactive refresh/login writers share a lock. Before refresh dispatch, the
-private Djinn store records `_djinn_openai_refresh_inflight_sha256`, a SHA-256
-refresh-token hash that blocks unsafe replay after cancellation/provider error.
-It is cleared after durable credential commit or a separate explicit login;
-reauthenticate/reconcile, do not blindly delete markers/locks. Even failed calls
-can modify the native auth store and leave an owner-only lockfile, not app/session
-state. See [Djinn setup](docs/agent-workflow.md#djinn-setup) for stored Copilot
-precedence, JSON/JSONC model merging in the selected XDG config root, and incremental
-SSE completion without waiting for remote EOF.
-
-This returns JSON state with `status: "proposal_ready"` and `proposalSha256`.
-Review `proposal.json`, including evidence references, rationales, and uncertainties;
-then substitute its exact reported hash below. Acceptance is a separate human decision.
-
-```sh
-ideomancer accept .ideomancer/example-run --proposal-sha256 HASH
-ideomancer render .ideomancer/example-run/architecture.json --out .ideomancer/example-run/diagram.svg
-```
-
-Acceptance writes `architecture.json` and `diagram.mmd`; this optional separate
-render produces an accepted view through the manifest pipeline. Repeating
-inspection with unchanged inputs reuses the run without rewriting artifacts;
-changed source/configuration requires a new manual run path. Managed `analyze`
-instead replaces its valid completed current run and resets acceptance. A cached proposal for the same
-agent/model makes no new model call.
-Failed or uncertain calls require explicit `--retry` after reconciliation, not an
-automatic retry. This is not an exactly-once provider guarantee.
-Immutable `attempt-NNNN.request.json` files and result receipts preserve attempt
-history; `request.json` is only a convenience copy, never adapter execution input.
-Interrupted acceptance can reuse identical outputs; conflicting files are refused.
-
-See [agent workflow](docs/agent-workflow.md) for setup, protocol, timeout, and
-freshness semantics, and [Python analysis](docs/python-analysis.md) for scope and limits.
+`status RUN` verifies legacy workflow state/artifact fingerprints without a live
+scan. `accept RUN --proposal-sha256 HASH` retains its separate exact-proposal
+acceptance/freshness rules; it does not accept new naming manifests. `skill` and
+`skill --focus` print legacy architecture instructions, not the current naming
+request instructions. Preserve old artifacts and reconcile uncertain attempts;
+do not edit receipts or silently discard remote work. To use saved legacy evidence
+in the new workflow, pass its directory as `interpret SAVED_INPUT` and select a
+separate exact `--out`. This adapts evidence, not old proposal authority.
 
 ## Graph Model
 
@@ -1597,7 +1128,7 @@ cargo test --locked --test analyze -- --ignored
 
 Optional ignored bridge tests use the actual Ideomancer and prebuilt Djinn binaries
 against a loopback fake provider, with synthetic credentials and no external calls.
-They cover the lower-level workflow, `analyze --no-render`, stored OAuth/Codex SSE,
+Historically they covered the lower-level combined workflow, stored OAuth/Codex SSE,
 and focused analysis, including draft generation without automatic acceptance.
 The focused fixture checks that request input equals the saved packet and
 instructions equal the exact `skill --focus` output, and that cached reuse makes
@@ -1643,22 +1174,22 @@ and the old graph DSL are not supported or automatically migrated. Rewrite
 those inputs as explicit nodes and edges using the current examples. This is
 not GUI or event-bus feature parity with the old implementation.
 
-An interactive exploration service, watch mode, an event bus, and auto-layout
-controls remain deferred. Generated HTML provides local image pan/zoom, not live
-analysis or an interactive exploration service.
+A hosted exploration service, watch mode, an event bus and general auto-layout
+controls remain deferred. The local Svelte session is interactive saved-data
+navigation, not live analysis; generated offline HTML separately provides image pan/zoom.
 
 ## Direction
 
 The core is understanding existing applications in chunks: local discovery,
 filtered catalogs, source-grounded API/class/callable diagrams, and explicitly selected
-agent-interpreted workflows. This is not automatic reproduction of a curated
+optional draft naming/descriptive interpretation of frozen saved data. This is not automatic reproduction of a curated
 architecture diagram or proof of runtime behavior. Framework-aware resolution
 remains bounded: Python framework scope is FastAPI-only, while the JS/TS slice
 supports offline syntax-based navigation with selected relative named-function
 calls and named-class UML relations. Consumer adapters can add explicitly attributed,
 validated class relationships; retired operation/query profiles are not replaced
 by those claims. General module resolution, runtime/DI, JS network proof,
-and JS/TS agent analysis remain deferred; Rust analysis remains future work.
+and broader semantic architecture inference remain deferred; Rust analysis remains future work.
 Private application studies belong in ignored `.ideomancer/` directories rather
 than distributable examples.
 
@@ -1674,14 +1205,17 @@ than distributable examples.
 - [JavaScript worker](examples/javascript-worker/README.md): public worker and module-helper fixtures.
 - `src/javascript.rs`, `src/javascript_native.rs`, `src/javascript_native/optional.rs`, `src/js_focus.rs`, `src/js_modules.rs`:
    trusted syntax extraction, atomic lexical/module proofs, and selected-source resolution.
-- [Agent workflow](docs/agent-workflow.md): current bundles, acceptance, and recovery.
+- [Agent workflow](docs/agent-workflow.md): frozen-input naming, exact-packet validation and recovery.
+- [Pipeline contract](docs/pipeline-contract.md), `src/view_model/`, `src/interpretation/`:
+  producer-owned view documents and bounded draft overlays; unchanged Rust v1 API is separate.
 - [Python worker](examples/python-worker/README.md), `examples/python-worker/worker.py`:
   non-web source-only example with no third-party dependencies.
 - `tests/callable_views.rs`: offline callable selection, contract isolation, and bounds.
 - `src/cli.rs`, `src/discovery.rs`, `src/router_context.rs`, `src/openapi.rs`, `src/render/endpoint.rs`:
   CLI and local source/contract projections.
 - `tests/converter_matching.rs`: offline CLI converter matching and guard regressions.
-- `src/analyze.rs`, `src/presentation.rs`, `src/workflow.rs`: current analysis lifecycle.
+- `src/analyze.rs`, `src/presentation.rs`, `src/workflow.rs`: shared storage/execution
+  and separate legacy analysis/acceptance lifecycle.
 - `src/render/viewer.{rs,js,css}`, `tests/viewer_browser.cjs`: shared offline viewer and browser checks.
 
 ## License

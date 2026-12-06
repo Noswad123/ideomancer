@@ -1,16 +1,22 @@
 import { timingSafeEqual } from 'node:crypto';
+import { createSourceReader } from './source-server.js';
 
 export const SESSION_ROUTE = '/__ideomancer/bundle';
-export const MAX_BUNDLE_BYTES = 16 * 1024 * 1024;
+export const MAX_BUNDLE_BYTES = 32 * 1024 * 1024;
 
 // Capture a private copy: callers cannot mutate the active session after startup.
-export function createSessionMiddleware(bundleBytes, token) {
+export function createSessionMiddleware(bundleBytes, token, { sourceRoot } = {}) {
   if (!Buffer.isBuffer(bundleBytes) || bundleBytes.length > MAX_BUNDLE_BYTES) {
-    throw new Error('Session bundle must be a Buffer of at most 16 MiB.');
+    throw new Error('Session view document must be a Buffer of at most 32 MiB.');
   }
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw new Error('Invalid session token.');
   const bytes = Buffer.from(bundleBytes);
   const authorization = Buffer.from(`Bearer ${token}`, 'ascii');
+  let document;
+  try { document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { /* Opaque bytes have no source capability. */ }
+  const bundle = document?.schemaVersion === 'ideomancer.view-model.v1' && document.producerVersion === 'view-model-1'
+    ? document.bundle : undefined;
+  const readSource = createSourceReader({ root: sourceRoot, bundle });
 
   function middleware(req, res, next) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -35,6 +41,9 @@ export function createSessionMiddleware(bundleBytes, token) {
 
     // Vite's editor endpoint executes a local program, outside its fs.allow policy.
     // Decode before URL dot-segment normalization, including encoded separators.
+    const sourceMatch = /^\/__ideomancer\/source\?file=(0|[1-9][0-9]*)&line=(0|[1-9][0-9]*)&endLine=(0|[1-9][0-9]*)$/.exec(req.url || '');
+    if (sourceMatch && sourceMatch[0] !== req.url) return reject(404);
+    const privateRoute = req.url === SESSION_ROUTE || sourceMatch !== null;
     let path = req.url?.split(/[?#]/, 1)[0];
     if (!path?.startsWith('/')) return reject(404);
     try {
@@ -42,6 +51,8 @@ export function createSessionMiddleware(bundleBytes, token) {
         const slashes = path.replace(/\\/g, '/').replace(/\/{2,}/g, '/');
         if (slashes.toLowerCase().startsWith('/__open-in-editor')
           || new URL(`http://127.0.0.1${slashes}`).pathname.toLowerCase().startsWith('/__open-in-editor')) return reject(404);
+        if (!privateRoute && (slashes.toLowerCase().includes('/__ideomancer')
+          || new URL(`http://127.0.0.1${slashes}`).pathname.toLowerCase().startsWith('/__ideomancer'))) return reject(404);
         if (!path.includes('%')) break;
         if (i === 8) return reject(404);
         path = decodeURIComponent(path);
@@ -49,7 +60,7 @@ export function createSessionMiddleware(bundleBytes, token) {
     } catch { return reject(404); }
 
     // Never normalize a query, encoded path or traversal into the private route.
-    if (req.url !== SESSION_ROUTE) {
+    if (!privateRoute) {
       if (req.url?.startsWith('/__ideomancer') || !req.url?.startsWith('/')) return reject(404);
       return next();
     }
@@ -61,6 +72,19 @@ export function createSessionMiddleware(bundleBytes, token) {
     if (typeof value !== 'string' || value.length !== authorization.length
       || Buffer.byteLength(value, 'utf8') !== authorization.length
       || !timingSafeEqual(Buffer.from(value, 'utf8'), authorization)) return reject(401);
+    if (sourceMatch) {
+      const respond = ({ status, body }) => {
+        if (res.destroyed) return;
+        const json = JSON.stringify(body);
+        res.statusCode = status;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Length', Buffer.byteLength(json));
+        res.end(json);
+      };
+      void readSource({ file: Number(sourceMatch[1]), line: Number(sourceMatch[2]), endLine: Number(sourceMatch[3]) })
+        .then(respond, () => respond({ status: 503, body: { error: 'source_unavailable' } }));
+      return;
+    }
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Content-Length', bytes.length);
@@ -70,8 +94,8 @@ export function createSessionMiddleware(bundleBytes, token) {
   return middleware;
 }
 
-export function createSessionPlugin(bundleBytes, token) {
-  const middleware = createSessionMiddleware(bundleBytes, token);
+export function createSessionPlugin(bundleBytes, token, options) {
+  const middleware = createSessionMiddleware(bundleBytes, token, options);
 
   function configure(server) {
     if (server.httpServer) {

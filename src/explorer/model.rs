@@ -7,12 +7,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 const MAX_ITEMS: usize = 100_000;
+#[cfg(test)]
+thread_local! {
+    pub(crate) static STRUCTURAL_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 const LIMIT: &str =
     "explorer bundle exceeds the aggregate 16 MiB JSON limit; nothing was truncated";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Bundle {
+pub(crate) struct Bundle {
     pub schema_version: &'static str,
     pub exporter_version: &'static str,
     pub project_name: String,
@@ -31,14 +35,14 @@ pub(super) struct Bundle {
 }
 
 #[derive(Debug, Serialize)]
-pub(super) struct File {
+pub(crate) struct File {
     pub path: String,
     pub sha256: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Source {
+pub(crate) struct Source {
     pub fact_id: String,
     pub path: String,
     pub line: usize,
@@ -58,7 +62,7 @@ impl From<&Fact> for Source {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Entity {
+pub(crate) struct Entity {
     pub id: String,
     pub kind: &'static str,
     pub name: String,
@@ -74,7 +78,7 @@ pub(super) struct Entity {
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-pub(super) struct Member {
+pub(crate) struct Member {
     pub name: String,
     pub kind: &'static str,
     pub signature: String,
@@ -83,7 +87,7 @@ pub(super) struct Member {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Call {
+pub(crate) struct Call {
     pub id: String,
     pub owner_id: Option<String>,
     pub expression: String,
@@ -92,7 +96,7 @@ pub(super) struct Call {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Relationship {
+pub(crate) struct Relationship {
     pub id: String,
     pub source_id: String,
     pub target_id: Option<String>,
@@ -103,7 +107,7 @@ pub(super) struct Relationship {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Diagram {
+pub(crate) struct Diagram {
     pub id: String,
     pub title: String,
     pub kind: &'static str,
@@ -112,14 +116,14 @@ pub(super) struct Diagram {
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-pub(super) struct Diagnostic {
+pub(crate) struct Diagnostic {
     pub code: String,
     pub path: String,
     pub message: String,
 }
 
 #[derive(Debug, Default, Serialize)]
-pub(super) struct Coverage {
+pub(crate) struct Coverage {
     pub classes: usize,
     pub callables: usize,
     pub apis: usize,
@@ -559,7 +563,9 @@ impl<'a> Intervals<'a> {
     }
 }
 
-pub(super) fn build(catalog: &Catalog, evidence: &Evidence) -> Result<Bundle, String> {
+pub(crate) fn build(catalog: &Catalog, evidence: &Evidence) -> Result<Bundle, String> {
+    #[cfg(test)]
+    STRUCTURAL_BUILDS.with(|count| count.set(count.get() + 1));
     let language = evidence.validate_language()?;
     if catalog.schema_version != crate::catalog::VERSION
         || catalog.snapshot_id != evidence.snapshot_id

@@ -158,7 +158,7 @@ impl Fixture {
     fn discover(&self) -> Value {
         success(
             self.command()
-                .arg("discover")
+                .arg("extract")
                 .arg(&self.root)
                 .env("IDEOMANCER_PYTHON", &self.python)
                 .arg("--out")
@@ -181,8 +181,9 @@ impl Fixture {
     }
 
     fn diagram(&self, saved: &Value, entry: &str, view: &str, facts: usize) -> Output {
-        self.command()
-            .arg("diagram")
+        let mut command = self.command();
+        command
+            .arg("explore")
             .arg(saved["catalogDirectory"].as_str().unwrap())
             .args([
                 "--entry",
@@ -190,13 +191,12 @@ impl Fixture {
                 "--view",
                 view,
                 "--no-render",
-                "--focus-hops",
+                "--context-hops",
                 "4",
-                "--focus-facts",
+                "--context-facts",
             ])
-            .arg(facts.to_string())
-            .output()
-            .unwrap()
+            .arg(facts.to_string());
+        command.output().unwrap()
     }
 
     fn safe(&self, saved: &Value) {
@@ -400,6 +400,11 @@ fn insufficient_fact_budget_cannot_emit_an_unsupported_sdk_edge() {
     let entry = f.entry(&saved, ".endpoint");
     for view in ["network", "services"] {
         let output = f.diagram(&saved, &entry, view, 1);
+        assert_ne!(
+            output.status.code(),
+            Some(2),
+            "one-fact proof coverage requires a supported budget selector: {output:?}"
+        );
         if output.status.success() {
             let report = success(output);
             let data = legend(&report);
@@ -459,7 +464,7 @@ fn saved_source_only_views_are_deterministic_and_keep_only_current_outputs() {
     let views = Path::new(saved["catalogDirectory"].as_str().unwrap()).join("views");
     assert_eq!(
         fs::read_dir(views).unwrap().count(),
-        3,
+        5,
         "historical view directories retained"
     );
     f.safe(&saved);

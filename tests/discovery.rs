@@ -207,7 +207,7 @@ impl Fixture {
     fn discover(&self) -> Command {
         let mut command = self.command();
         command
-            .arg("discover")
+            .arg("extract")
             .arg(&self.root)
             .arg("--out")
             .arg(&self.base);
@@ -216,13 +216,16 @@ impl Fixture {
 
     fn catalog(&self, catalog: &Path) -> Command {
         let mut command = self.command();
-        command.arg("catalog").arg(catalog).arg("--json");
+        command
+            .arg("explore")
+            .arg(catalog)
+            .args(["--list", "--json"]);
         command
     }
 
     fn diagram(&self, catalog: &Path) -> Command {
         let mut command = self.command();
-        command.arg("diagram").arg(catalog);
+        command.arg("explore").arg(catalog);
         command
     }
 
@@ -465,7 +468,7 @@ fn native_saved_class_api_network_and_services_views_need_no_python_or_rescan() 
 }
 
 #[test]
-fn native_saved_workflow_extract_only_inherits_backend_and_rejects_stale_source() {
+fn native_saved_workflow_selection_never_extracts_or_rescans() {
     let f = Fixture::with_python("/missing/discovery-python".into());
     let saved = success(
         f.discover()
@@ -476,27 +479,15 @@ fn native_saved_workflow_extract_only_inherits_backend_and_rejects_stale_source(
     let catalog = directory(&saved, "catalogDirectory");
     let selected = item(&saved, "workflow", ".endpoint");
     let id = selected["id"].as_str().unwrap();
-    let report = success(
-        f.diagram(&catalog)
-            .args(["--entry", id, "--extract-only"])
-            .output()
-            .unwrap(),
-    );
-    assert_eq!(report["status"], "extracted");
-    assert_eq!(report["snapshotId"], saved["snapshotId"]);
-    assert_eq!(report["focus"]["symbol"], selected["factId"]);
-    let run = directory(&report, "runDirectory");
-    let packet = read_json(&run.join("evidence-packet.json"));
-    assert_eq!(packet["snapshotId"], saved["snapshotId"]);
-    assert_eq!(packet["focus"]["anchor"]["id"], selected["factId"]);
     let before = artifacts(&catalog);
+    rejected(
+        f.diagram(&catalog).args(["--entry", id]).output().unwrap(),
+        "explore never rescans or analyzes workflow entries",
+    );
     fs::write(f.root.join("new.py"), "def changed():\n    pass\n").unwrap();
     rejected(
-        f.diagram(&catalog)
-            .args(["--entry", id, "--extract-only"])
-            .output()
-            .unwrap(),
-        "stale",
+        f.diagram(&catalog).args(["--entry", id]).output().unwrap(),
+        "explore never rescans or analyzes workflow entries",
     );
     assert_eq!(artifacts(&catalog), before);
     assert!(!f.calls.exists() && !f.renders.exists());
@@ -523,7 +514,8 @@ fn native_and_helper_rescans_replace_snapshot_without_stale_view_aliases() {
     let helper = f.saved();
     assert_eq!(helper["catalogDirectory"], native["catalogDirectory"]);
     assert_ne!(helper["snapshotId"], native["snapshotId"]);
-    assert!(!catalog.join("views").exists());
+    assert!(catalog.join("views/view-model/model.json").is_file());
+    assert!(!catalog.join("views/class").exists());
     success(
         f.diagram(&catalog)
             .args(["--kind", "class", "--no-render"])
@@ -537,7 +529,8 @@ fn native_and_helper_rescans_replace_snapshot_without_stale_view_aliases() {
             .unwrap(),
     );
     assert_eq!(again["snapshotId"], native["snapshotId"]);
-    assert!(!catalog.join("views").exists());
+    assert!(catalog.join("views/view-model/model.json").is_file());
+    assert!(!catalog.join("views/class").exists());
     assert!(!f.calls.exists() && !f.renders.exists());
     f.safe();
 }
@@ -688,25 +681,24 @@ fn discovery_defaults_human_output_and_new_snapshots_replace_current_catalog() {
     let Some(f) = Fixture::new() else { return };
     let default = success(
         f.command()
-            .arg("discover")
+            .arg("extract")
             .arg(&f.root)
             .arg("--json")
             .output()
             .unwrap(),
     );
     let catalog = directory(&default, "catalogDirectory");
-    assert!(catalog.starts_with(f.cwd.join(".ideomancer/catalogs")));
+    assert!(catalog.starts_with(f.cwd.join(".ideomancer/extractions")));
     assert_eq!(default["page"]["limit"], 20);
     assert_eq!(default["page"]["nextOffset"], 20);
     let old = artifacts(&catalog);
-    for (command, target) in [("discover", &f.root), ("catalog", &catalog)] {
-        let human = f
-            .command()
-            .arg(command)
-            .arg(target)
-            .args(["--limit", "1"])
-            .output()
-            .unwrap();
+    for (command, target) in [("extract", &f.root), ("explore", &catalog)] {
+        let mut invocation = f.command();
+        invocation.arg(command).arg(target).args(["--limit", "1"]);
+        if command == "explore" {
+            invocation.arg("--list");
+        }
+        let human = invocation.output().unwrap();
         assert!(human.status.success());
         let text = String::from_utf8(human.stdout).unwrap().to_lowercase();
         assert!(text.contains("candidate") && text.contains("catalog"));
@@ -725,7 +717,7 @@ fn discovery_defaults_human_output_and_new_snapshots_replace_current_catalog() {
     fs::write(f.root.join("new.py"), "def newly_added():\n    pass\n").unwrap();
     let changed = success(
         f.command()
-            .arg("discover")
+            .arg("extract")
             .arg(&f.root)
             .arg("--json")
             .output()
@@ -788,6 +780,8 @@ fn api_and_class_views_render_saved_source_without_agent_or_rescan() {
             f.diagram(&catalog)
                 .env("IDEOMANCER_PYTHON", f.cwd.join("missing python"))
                 .args(["--kind", kind, "--limit", "1", "--offset", "1"])
+                .arg("--mmdc")
+                .arg(&f.renderer)
                 .output()
                 .unwrap(),
         );
@@ -999,182 +993,83 @@ fn no_render_rejects_unrecorded_svg_files_and_symlinks_without_writes() {
 }
 
 #[test]
-fn workflow_entry_dispatches_one_focused_agent_and_caches_repeat() {
+fn workflow_entry_requires_an_explicit_static_view_without_agent_dispatch() {
     let Some(f) = Fixture::new() else { return };
     let saved = f.saved();
     let catalog = directory(&saved, "catalogDirectory");
     let selected = item(&saved, "workflow", ".endpoint");
     let id = selected["id"].as_str().unwrap();
-    let report = success(
-        f.diagram(&catalog)
-            .args(["--entry", id, "--no-render"])
-            .output()
-            .unwrap(),
-    );
-    assert_eq!(report["status"], "proposal_ready");
-    assert_eq!(report["snapshotId"], saved["snapshotId"]);
-    assert_eq!(report["focus"]["symbol"], selected["factId"]);
-    assert_eq!(report["entrySymbol"], selected["symbol"]);
-    assert_eq!(report["entryId"], selected["id"]);
-    assert_eq!(report["focus"]["hops"], 3);
-    assert_eq!(report["focus"]["maxFacts"], 600);
-    let run = directory(&report, "runDirectory");
-    let calls = f.calls();
-    assert_eq!(calls.len(), 1, "workflow must never auto-batch candidates");
-    assert_eq!(calls[0]["model"], "offline-discovery-model");
-    let packet = &calls[0]["input"];
-    assert_eq!(packet["focus"]["anchor"]["id"], selected["factId"]);
-    assert_eq!(packet, &read_json(&run.join("evidence-packet.json")));
-    let facts = packet["facts"].as_array().unwrap();
-    assert!(
-        facts.len()
-            < read_json(&catalog.join("evidence.json"))["facts"]
-                .as_array()
-                .unwrap()
-                .len()
-    );
-    assert!(!facts.iter().any(|fact| fact["path"] == "unrelated.py"));
-    assert!(!calls[0].to_string().contains(SECRET));
-    let routes: Vec<_> = facts
-        .iter()
-        .filter(|fact| fact["kind"] == "api_route")
-        .collect();
-    assert_eq!(
-        routes.len(),
-        2,
-        "selected GET and POST metadata must be retained"
-    );
-    let mut methods = BTreeSet::new();
-    for route in routes {
-        assert_eq!(route["symbol"], selected["symbol"]);
-        assert_eq!(route["path"], selected["path"]);
-        assert!(packet["focus"]["visitedSymbols"]
-            .as_array()
-            .unwrap()
-            .contains(&route["symbol"]));
-        assert!(
-            facts.iter().any(|owner| {
-                matches!(owner["kind"].as_str(), Some("function" | "async_function"))
-                    && owner["symbol"] == route["symbol"]
-                    && owner["path"] == route["path"]
-                    && owner["id"] == selected["factId"]
-                    && route["endLine"].as_u64().unwrap() < owner["line"].as_u64().unwrap()
-            }),
-            "route metadata must belong to the selected reachable callable"
-        );
-        let metadata: Value = serde_json::from_str(route["value"].as_str().unwrap()).unwrap();
-        assert_eq!(metadata["path"], "/items/{item_id}");
-        assert_eq!(metadata["pathIsFragment"], true);
-        for method in metadata["methods"].as_array().unwrap() {
-            methods.insert(method.as_str().unwrap().to_owned());
-        }
-    }
-    assert_eq!(
-        methods,
-        BTreeSet::from(["GET".to_owned(), "POST".to_owned()])
-    );
-    assert!(
-        !calls[0].to_string().contains("/nested"),
-        "unrelated route fragment reached agent"
-    );
-    let before = artifacts(&run);
-    assert_eq!(
-        success(
+    // Agent packet/proposal/cache contracts now belong to interpret workflow tests.
+    let before = artifacts(&catalog);
+    for _ in 0..2 {
+        rejected(
             f.diagram(&catalog)
                 .args(["--entry", id, "--no-render"])
                 .output()
-                .unwrap()
-        ),
-        report
-    );
-    assert_eq!(f.calls().len(), 1);
-    assert_eq!(artifacts(&run), before);
+                .unwrap(),
+            "explore never rescans or analyzes workflow entries",
+        );
+        assert_eq!(artifacts(&catalog), before);
+    }
+    assert!(f.calls().is_empty());
     assert!(!f.renders.exists());
     f.safe();
 }
 
 #[test]
-fn api_can_focus_workflow_and_extract_only_keeps_dispatch_local() {
+fn explore_rejects_agent_and_extraction_flags_before_dispatch() {
     let Some(f) = Fixture::new() else { return };
     let saved = f.saved();
     let catalog = directory(&saved, "catalogDirectory");
     let selected = item(&saved, "api", "._dynamic");
     let id = selected["id"].as_str().unwrap();
-    let report = success(
-        f.diagram(&catalog)
-            .args([
-                "--kind",
-                "workflow",
-                "--entry",
-                id,
-                "--focus-hops",
-                "0",
-                "--focus-facts",
-                "20",
-                "--extract-only",
-            ])
+    let before = artifacts(&catalog);
+    for flags in [
+        vec!["--extract-only"],
+        vec!["--agent", "missing-agent"],
+        vec!["--model", "offline-model"],
+        vec!["--retry"],
+    ] {
+        let output = f
+            .diagram(&catalog)
+            .args(["--entry", id, "--view", "services", "--no-render"])
+            .args(&flags)
             .output()
-            .unwrap(),
-    );
-    assert_eq!(report["status"], "extracted");
-    assert_eq!(report["focus"]["symbol"], selected["factId"]);
-    assert_eq!(report["entrySymbol"], selected["symbol"]);
-    assert_eq!(report["entryId"], selected["id"]);
-    assert_eq!(report["focus"]["hops"], 0);
-    assert_eq!(report["focus"]["maxFacts"], 20);
-    let run = directory(&report, "runDirectory");
-    let packet = read_json(&run.join("evidence-packet.json"));
-    assert_eq!(packet["focus"]["anchor"]["id"], selected["factId"]);
-    assert!(packet["facts"].as_array().unwrap().len() <= 20);
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        rejected(output, &format!("unexpected argument '{}'", flags[0]));
+        assert_eq!(artifacts(&catalog), before);
+    }
     assert!(f.calls().is_empty() && !f.renders.exists());
-    let ready = success(
-        f.diagram(&catalog)
-            .args(["--kind", "workflow", "--entry", id, "--no-render"])
-            .output()
-            .unwrap(),
-    );
-    assert_eq!(ready["status"], "proposal_ready");
-    assert_eq!(ready["focus"]["symbol"], selected["factId"]);
-    assert_eq!(ready["entrySymbol"], selected["symbol"]);
-    assert_eq!(ready["entryId"], selected["id"]);
-    assert_eq!(f.calls().len(), 1);
-    assert_eq!(
-        f.calls()[0]["input"]["focus"]["anchor"]["id"],
-        selected["factId"]
-    );
     f.safe();
 }
 
 #[test]
-fn stale_snapshot_is_rejected_before_agent_even_after_cached_workflow() {
+fn changed_source_never_turns_explore_workflow_selection_into_extraction() {
     let Some(f) = Fixture::new() else { return };
     let saved = f.saved();
     let catalog = directory(&saved, "catalogDirectory");
     let selected = item(&saved, "workflow", ".endpoint");
     let id = selected["id"].as_str().unwrap();
-    success(
+    rejected(
         f.diagram(&catalog)
             .args(["--entry", id, "--no-render"])
             .output()
             .unwrap(),
+        "explore never rescans or analyzes workflow entries",
     );
-    assert_eq!(f.calls().len(), 1);
     fs::write(f.root.join("new.py"), "def changed():\n    return 99\n").unwrap();
     let before = artifacts(&catalog);
-    for flags in [
-        vec!["--no-render"],
-        vec!["--no-render", "--retry"],
-        vec!["--extract-only"],
-    ] {
+    for flags in [vec!["--no-render"], vec![]] {
         rejected(
             f.diagram(&catalog)
                 .args(["--entry", id])
                 .args(flags)
                 .output()
                 .unwrap(),
-            "stale",
+            "explore never rescans or analyzes workflow entries",
         );
-        assert_eq!(f.calls().len(), 1, "stale catalog dispatched agent");
+        assert!(f.calls().is_empty(), "changed source dispatched agent");
     }
     let uncached = item(&saved, "workflow", ".helper");
     rejected(
@@ -1182,9 +1077,9 @@ fn stale_snapshot_is_rejected_before_agent_even_after_cached_workflow() {
             .args(["--entry", uncached["id"].as_str().unwrap(), "--no-render"])
             .output()
             .unwrap(),
-        "stale",
+        "explore never rescans or analyzes workflow entries",
     );
-    assert_eq!(f.calls().len(), 1, "uncached stale entry dispatched agent");
+    assert!(f.calls().is_empty(), "uncached entry dispatched agent");
     assert_eq!(artifacts(&catalog), before);
     success(
         f.diagram(&catalog)
@@ -1214,26 +1109,12 @@ fn unknown_ambiguous_and_incompatible_entries_fail_without_agent() {
             .unwrap(),
         "ambiguous",
     );
-    let narrowed = success(
+    rejected(
         f.diagram(&catalog)
-            .args([
-                "--kind",
-                "workflow",
-                "--entry",
-                "endpoint",
-                "--extract-only",
-            ])
+            .args(["--kind", "workflow", "--entry", "endpoint", "--no-render"])
             .output()
             .unwrap(),
-    );
-    assert_eq!(narrowed["status"], "extracted");
-    assert_eq!(
-        narrowed["focus"]["symbol"],
-        item(&saved, "workflow", ".endpoint")["factId"]
-    );
-    assert_eq!(
-        narrowed["entrySymbol"],
-        item(&saved, "workflow", ".endpoint")["symbol"]
+        "explore never rescans or analyzes workflow entries",
     );
     let narrowed = success(
         f.diagram(&catalog)
@@ -1274,7 +1155,7 @@ fn unknown_ambiguous_and_incompatible_entries_fail_without_agent() {
 }
 
 #[test]
-fn repeated_workflow_declarations_select_exact_facts_in_current_run() {
+fn repeated_workflow_declarations_keep_exact_identities_without_extracting() {
     let Some(f) = Fixture::new() else { return };
     fs::write(
         f.root.join("repeated.py"),
@@ -1294,43 +1175,21 @@ fn repeated_workflow_declarations_select_exact_facts_in_current_run() {
     assert_eq!(entries.len(), 2);
     assert_ne!(entries[0]["id"], entries[1]["id"]);
     assert_ne!(entries[0]["factId"], entries[1]["factId"]);
-    let mut runs = BTreeSet::new();
+    let before = artifacts(&catalog);
     for selected in entries {
-        let report = success(
+        rejected(
             f.diagram(&catalog)
-                .args([
-                    "--entry",
-                    selected["id"].as_str().unwrap(),
-                    "--extract-only",
-                ])
+                .args(["--entry", selected["id"].as_str().unwrap(), "--no-render"])
                 .output()
                 .unwrap(),
+            "explore never rescans or analyzes workflow entries",
         );
-        assert_eq!(report["status"], "extracted");
-        assert_eq!(report["entryId"], selected["id"]);
-        assert_eq!(report["entrySymbol"], selected["symbol"]);
-        assert_eq!(report["focus"]["symbol"], selected["factId"]);
-        let run = directory(&report, "runDirectory");
-        let packet = read_json(&run.join("evidence-packet.json"));
-        for (anchor_field, item_field) in [
-            ("id", "factId"),
-            ("symbol", "symbol"),
-            ("path", "path"),
-            ("line", "line"),
-            ("endLine", "endLine"),
-        ] {
-            assert_eq!(
-                packet["focus"]["anchor"][anchor_field],
-                selected[item_field]
-            );
-        }
-        runs.insert(run);
+        assert_eq!(artifacts(&catalog), before);
     }
-    assert_eq!(runs.len(), 1);
     for symbol in ["repeated", "repeated.repeated"] {
         for narrowed in [false, true] {
             let mut command = f.diagram(&catalog);
-            command.args(["--entry", symbol, "--extract-only"]);
+            command.args(["--entry", symbol, "--no-render"]);
             if narrowed {
                 command.args(["--kind", "workflow"]);
             }
@@ -1400,6 +1259,8 @@ fn source_view_preserves_notes_added_during_a_blocked_render() {
     let mut child = f
         .diagram(&catalog)
         .args(["--kind", "api"])
+        .arg("--mmdc")
+        .arg(&f.renderer)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
@@ -1514,6 +1375,8 @@ fn views_index_links_only_current_artifacts_and_reuses_identical_bytes() {
     success(
         f.diagram(&catalog)
             .args(["--kind", "class"])
+            .arg("--mmdc")
+            .arg(&f.renderer)
             .output()
             .unwrap(),
     );
@@ -1539,7 +1402,7 @@ fn views_index_escapes_application_names_and_rejects_symlinks() {
     fs::rename(&f.root, &root).unwrap();
     let saved = success(
         f.command()
-            .arg("discover")
+            .arg("extract")
             .arg(&root)
             .arg("--out")
             .arg(&f.base)
@@ -1610,13 +1473,14 @@ fn new_catalog_discards_views_and_each_kind_keeps_only_its_current_page() {
     );
     assert_eq!(directory(&second, "viewDirectory"), view);
     assert_ne!(first["page"], second["page"]);
-    assert_eq!(fs::read_dir(catalog.join("views")).unwrap().count(), 2);
+    assert_eq!(fs::read_dir(catalog.join("views")).unwrap().count(), 4);
     assert!(catalog.join("views/index.html").is_file());
     fs::write(f.root.join("new.py"), "def newly_added():\n    pass\n").unwrap();
     let changed = f.saved();
     assert_eq!(directory(&changed, "catalogDirectory"), catalog);
     assert_ne!(changed["snapshotId"], saved["snapshotId"]);
-    assert!(!catalog.join("views").exists());
+    assert!(catalog.join("views/view-model/model.json").is_file());
+    assert!(!catalog.join("views/api").exists());
     assert_eq!(fs::read_dir(&f.base).unwrap().count(), 1);
     assert!(f.calls().is_empty());
 }
@@ -1625,17 +1489,16 @@ fn new_catalog_discards_views_and_each_kind_keeps_only_its_current_page() {
 fn tampered_catalog_evidence_and_receipt_are_rejected_and_ranges_are_usage_errors() {
     let temp = tempdir().unwrap();
     for (subcommand, flags) in [
-        ("discover", vec!["--limit", "0"]),
-        ("discover", vec!["--limit", "101"]),
-        ("discover", vec!["--offset", "-1"]),
-        ("catalog", vec!["--limit", "0"]),
-        ("catalog", vec!["--limit", "101"]),
-        ("catalog", vec!["--offset", "-1"]),
-        ("diagram", vec!["--kind", "api", "--limit", "0"]),
-        ("diagram", vec!["--kind", "class", "--limit", "31"]),
-        ("diagram", vec!["--kind", "api", "--offset", "-1"]),
+        ("extract", vec!["--limit", "0"]),
+        ("extract", vec!["--limit", "101"]),
+        ("extract", vec!["--offset", "-1"]),
+        ("explore", vec!["--list", "--limit", "0"]),
+        ("explore", vec!["--list", "--limit", "101"]),
+        ("explore", vec!["--list", "--offset", "-1"]),
+        ("explore", vec!["--kind", "api", "--limit", "0"]),
+        ("explore", vec!["--kind", "api", "--offset", "-1"]),
         (
-            "diagram",
+            "explore",
             vec![
                 "--kind",
                 "workflow",
@@ -1646,7 +1509,7 @@ fn tampered_catalog_evidence_and_receipt_are_rejected_and_ranges_are_usage_error
             ],
         ),
         (
-            "diagram",
+            "explore",
             vec![
                 "--kind",
                 "workflow",
@@ -1671,6 +1534,15 @@ fn tampered_catalog_evidence_and_receipt_are_rejected_and_ranges_are_usage_error
         );
     }
     assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
+    let output = cli()
+        .current_dir(temp.path())
+        .arg("explore")
+        .arg(temp.path())
+        .args(["--kind", "class", "--limit", "31"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    rejected(output, "explore static views require --limit 1..30");
     let Some(f) = Fixture::new() else { return };
     let saved = f.saved();
     let catalog = directory(&saved, "catalogDirectory");

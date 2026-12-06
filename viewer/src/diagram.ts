@@ -74,7 +74,7 @@ export function validateDiagram(code: string): void {
   const quoted = `"${safe}{0,2000}"`;
   const classBox = new RegExp(`^class (${id})(?:\\[${quoted}\\])?( \\{)?$`);
   const flowBox = new RegExp(`^(${id})\\[${quoted}\\]$`);
-  const edge = new RegExp(`^(${id}) (?:<\\|--|\\.\\.>) (${id})(?: : ${safe}{1,1000})?$`);
+  const edge = new RegExp(`^(${id}) (?:<\\|--|\\.\\.>|-->) (${id})(?: : ${safe}{1,1000})?$`);
   const flowEdge = new RegExp(`^(${id}) --> (${id})$`);
   const note = new RegExp(`^note for (${id}) ${quoted}$`);
   const member = new RegExp(`^[+~#\\-]?${safe}{1,2000}$`);

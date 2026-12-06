@@ -171,7 +171,7 @@ impl Fixture {
     fn discover(&self) -> Command {
         let mut command = self.command();
         command
-            .arg("discover")
+            .arg("extract")
             .arg(&self.root)
             .args(["--lang", "javascript-typescript", "--json", "--limit", "30"])
             .arg("--out")
@@ -187,14 +187,12 @@ impl Fixture {
 
     fn diagram(&self, saved: &Value, selected: &Value, view: &str) -> Command {
         let mut command = self.command();
-        command.arg("diagram").arg(catalog(saved)).args([
+        command.arg("explore").arg(catalog(saved)).args([
             "--entry",
             selected["id"].as_str().unwrap(),
             "--view",
             view,
             "--no-render",
-            "--focus-facts",
-            "200",
         ]);
         command
     }
@@ -330,13 +328,19 @@ fn discovery_is_stable_redacted_complete_and_explicitly_language_tagged() {
     assert_eq!(artifacts(catalog(&saved)), before);
     let browse = success(
         f.command()
-            .arg("catalog")
+            .arg("explore")
+            .arg("--list")
             .arg(catalog(&saved))
             .args(["--json", "--limit", "30"])
             .output()
             .unwrap(),
     );
-    assert_eq!(browse, saved);
+    assert_eq!(browse["page"], saved["page"]);
+    assert_eq!(browse["snapshotId"], saved["snapshotId"]);
+    for field in ["viewModel", "viewReceipt"] {
+        assert!(Path::new(saved[field].as_str().unwrap()).is_file());
+        assert!(browse.get(field).is_none());
+    }
     f.safe(&saved);
 }
 
@@ -425,7 +429,7 @@ fn native_api_and_class_views_keep_factory_candidates_and_unknown_injected_recei
     for kind in ["api", "class"] {
         let report = success(
             f.command()
-                .arg("diagram")
+                .arg("explore")
                 .arg(catalog(&saved))
                 // Exercise the focused UML projection; the unfiltered class
                 // command now produces the complete multi-UML bundle instead.
@@ -484,7 +488,7 @@ fn javascript_no_view_and_kind_mismatches_fail_before_python_or_agent() {
     let before = artifacts(catalog(&saved));
     for extract_only in [false, true] {
         let mut cmd = f.command();
-        cmd.arg("diagram").arg(catalog(&saved)).args([
+        cmd.arg("explore").arg(catalog(&saved)).args([
             "--entry",
             selected["id"].as_str().unwrap(),
             "--no-render",
@@ -492,7 +496,14 @@ fn javascript_no_view_and_kind_mismatches_fail_before_python_or_agent() {
         if extract_only {
             cmd.arg("--extract-only");
         }
-        rejected(cmd.output().unwrap(), "JavaScript");
+        rejected(
+            cmd.output().unwrap(),
+            if extract_only {
+                "unexpected argument '--extract-only'"
+            } else {
+                "explore never rescans or analyzes workflow entries"
+            },
+        );
     }
     for kind in ["api", "class"] {
         rejected(
@@ -504,7 +515,7 @@ fn javascript_no_view_and_kind_mismatches_fail_before_python_or_agent() {
         );
         rejected(
             f.command()
-                .arg("diagram")
+                .arg("explore")
                 .arg(catalog(&saved))
                 .args([
                     "--entry",
@@ -515,7 +526,7 @@ fn javascript_no_view_and_kind_mismatches_fail_before_python_or_agent() {
                 ])
                 .output()
                 .unwrap(),
-            "kind",
+            "explore never rescans or analyzes workflow entries",
         );
     }
     rejected(
@@ -564,10 +575,16 @@ fn repeat_views_preserve_mtime_and_new_selection_replaces_only_current_slot() {
         .collect();
     assert_eq!(
         slots,
-        ["services", "network", "index.html"]
-            .into_iter()
-            .map(Into::into)
-            .collect()
+        [
+            "services",
+            "network",
+            "explorer",
+            "view-model",
+            "index.html"
+        ]
+        .into_iter()
+        .map(Into::into)
+        .collect()
     );
     // A changed source replaces this application's current catalog, not a history slot.
     fs::create_dir(&f.root).unwrap();
@@ -580,7 +597,8 @@ fn repeat_views_preserve_mtime_and_new_selection_replaces_only_current_slot() {
     assert_ne!(fresh["snapshotId"], saved["snapshotId"]);
     assert_eq!(fresh["catalogDirectory"], saved["catalogDirectory"]);
     assert!(
-        !catalog(&fresh).join("views").exists(),
+        !catalog(&fresh).join("views/services").exists()
+            && !catalog(&fresh).join("views/network").exists(),
         "stale source views survived a new snapshot"
     );
     assert_eq!(
@@ -611,7 +629,7 @@ fn retired_profile_values_fail_before_catalog_or_tool_access() {
         let output = Command::new(env!("CARGO_BIN_EXE_ideomancer"))
             .current_dir(temp.path())
             .args([
-                "diagram",
+                "explore",
                 "missing-catalog",
                 "--kind",
                 "api",
@@ -627,7 +645,7 @@ fn retired_profile_values_fail_before_catalog_or_tool_access() {
             .env("IDEOMANCER_AGENT", "/usr/bin/false")
             .output()
             .unwrap();
-        rejected(output, "removed");
+        rejected(output, "unexpected argument '--js-profile'");
     }
     assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
 }
@@ -637,7 +655,7 @@ fn retired_tools_including_symlinks_are_rejected_before_root_or_storage_access()
     let temp = tempdir().unwrap();
     fs::write(temp.path().join("app.js"), "export function run() {}").unwrap();
     let missing = Command::new(env!("CARGO_BIN_EXE_ideomancer"))
-        .arg("discover")
+        .arg("extract")
         .arg(temp.path())
         .args(["--lang", "js", "--json"])
         .env_remove("IDEOMANCER_TYPESCRIPT")
@@ -666,7 +684,7 @@ fn retired_tools_including_symlinks_are_rejected_before_root_or_storage_access()
         for selected in [&target, &link] {
             let mut command = f.command();
             command
-                .arg("discover")
+                .arg("extract")
                 .arg(f.cwd.join("missing-source"))
                 .args(["--lang", "js", "--json"])
                 .arg(flag)
@@ -680,7 +698,7 @@ fn retired_tools_including_symlinks_are_rejected_before_root_or_storage_access()
     for setting in ["IDEOMANCER_NODE", "IDEOMANCER_TYPESCRIPT"] {
         let output = f
             .command()
-            .arg("discover")
+            .arg("extract")
             .arg(f.cwd.join("missing-source"))
             .args(["--lang", "js", "--json"])
             .env(setting, &f.forbidden)
@@ -980,7 +998,7 @@ fn malformed_sources_are_incomplete_without_fake_bodies_and_language_aliases_pre
     ] {
         let report = incomplete(
             f.command()
-                .arg("discover")
+                .arg("extract")
                 .arg(&f.root)
                 .args(["--language", alias, "--json", "--limit", "30"])
                 .arg("--out")
@@ -994,7 +1012,7 @@ fn malformed_sources_are_incomplete_without_fake_bodies_and_language_aliases_pre
     // Language selection is explicit and invalid values never reach a runtime.
     rejected(
         f.command()
-            .arg("discover")
+            .arg("extract")
             .arg(&f.root)
             .args(["--lang", "not-a-language", "--json"])
             .output()
@@ -1279,7 +1297,7 @@ fn accessors_are_explicit_non_callable_boundaries_in_saved_catalogs() {
                     let selected = item(&saved, "class", ".Getters");
                     let report = success(
                         f.command()
-                            .arg("diagram")
+                            .arg("explore")
                             .arg(catalog(&saved))
                             .args([
                                 "--entry",

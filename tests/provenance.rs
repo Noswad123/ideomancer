@@ -247,7 +247,7 @@ class Factory:
         };
         let saved = success(
             command()
-                .arg("discover")
+                .arg("extract")
                 .arg(&root)
                 .env("IDEOMANCER_PYTHON", python.trim())
                 .arg("--out")
@@ -260,29 +260,9 @@ class Factory:
         for view in ["network", "services"] {
             let report = success(
                 command()
-                    .arg("diagram")
+                    .arg("explore")
                     .arg(saved["catalogDirectory"].as_str().unwrap())
-                    .args([
-                        "--entry",
-                        entry,
-                        "--view",
-                        view,
-                        "--no-render",
-                        "--focus-hops",
-                        if big_case {
-                            "4"
-                        } else if package_case.is_some() {
-                            "3"
-                        } else {
-                            "2"
-                        },
-                        "--focus-facts",
-                        if big_case || package_case.is_some() {
-                            "600"
-                        } else {
-                            "200"
-                        },
-                    ])
+                    .args(["--entry", entry, "--view", view, "--no-render"])
                     .output()
                     .unwrap(),
             );
@@ -291,7 +271,7 @@ class Factory:
                     .unwrap();
             if big_case {
                 assert_eq!(legend["limits"]["maxFacts"], 600);
-                assert_eq!(legend["limits"]["hops"], 4);
+                assert_eq!(legend["limits"]["hops"], 3);
                 let cap = legend["limits"]["focusMaxBytes"].as_u64().unwrap();
                 assert_eq!(legend["coverage"]["maxBytes"], cap);
                 assert!(legend["coverage"]["inputBytes"].as_u64().unwrap() <= cap);

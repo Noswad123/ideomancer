@@ -2,227 +2,314 @@
 
 ## Overview
 
-A Svelte 5 app for the unchanged `ideomancer.explorer.v1` / `explorer-1` JSON export.
-The normal launcher opens a saved catalog without manual export, file selection or
-separate UI startup. Navigation and source details work without Mermaid. **Show diagram** loads a modified,
-attributed renderer-component fork of Mermaid Live Editor, not the whole editor.
-See [NOTICE.md](NOTICE.md) and [LICENSE.upstream](LICENSE.upstream).
+The normal workflow is **`extract SOURCE` → optional `interpret SAVED_INPUT` →
+`explore INPUT`**. Run `ideomancer explore INPUT` with an existing current binary:
+the Rust CLI starts the trusted Node launcher with `--no-build` and its own
+executable. It never builds/rescans the target application or calls an agent.
+The npm checkout launcher remains an advanced build-by-default entry point.
 
-## Example usage
+The Svelte 5 client now reads **`ideomancer.view-model.v1` / `view-model-1`**:
+an unchanged embedded `ideomancer.explorer.v1` structural bundle plus explicit
+producer presentation and optional draft interpretation. Raw legacy JSON is no
+longer a browser input. Open an existing saved catalog through `explore` to use
+the producer adapter, without source re-extraction. See the
+[pipeline contract](../docs/pipeline-contract.md) and [explorer guide](../docs/explorer.md).
 
-From the checkout root, with Node **24+**, install dependencies once, then launch:
-
-```sh
-npm --prefix viewer ci --ignore-scripts --registry=https://registry.npmjs.org
-npm --prefix viewer run explore -- .ideomancer/catalogs/PROJECT
-```
-
-Replace `PROJECT` with an existing saved catalog, not application source. Subsequent
-sessions need only `run explore`. Dependencies are exact-pinned to the public registry;
-there are no prepare/postinstall hooks. **`npm ci` replaces `viewer/node_modules`**:
-check for user-owned data before setup; agents must not reinstall existing dependencies
-for docs validation or kill an existing development server.
+Show diagram lazily loads an attributed, modified renderer-component fork of
+Mermaid Live Editor, not its whole editor/cloud services. Retain [NOTICE.md](NOTICE.md),
+[LICENSE.upstream](LICENSE.upstream) and applicable dependency notices.
 
 ## API / Interfaces
 
-`run explore -- CATALOG [--no-open] [--no-build] [--port UINT]` builds this trusted
-checkout with `RUSTUP_AUTO_INSTALL=0 cargo build --locked --offline --jobs 2`, then
-runs its saved-only `explorer` CLI. It uses the existing Rust toolchain/dependencies
-without installation, source rescan, application execution, helper, agent or `mmdc`.
-It accepts validated incomplete exit-1 data and opens the default browser via
-macOS `open` or Linux `xdg-open`. It owns a new loopback server on an ephemeral port
-and blocks in the foreground; Ctrl-C closes it gracefully.
-
-- `--no-open` prints the session URL without opening it.
-- `--no-build` selects prebuilt `target/debug/ideomancer` or an explicitly trusted
-  `IDEOMANCER_EXPLORER_BIN` override. The default build ignores that override.
-- `--port UINT` selects 0–65535; 0 (default) lets the OS choose a free port.
-
-### Advanced: standalone JSON import
-
-The existing CLI export and file picker/drop remain available. After generating
-`CATALOG/views/explorer/bundle.json` with `ideomancer explorer CATALOG`, run
-`npm --prefix viewer run dev` and open its printed loopback URL. Choose **Open
-snapshot** (the explorer JSON picker) or drop one bundle. Manual imports and drafts
-stay in memory and are forgotten on reload. Incomplete CLI export exits 1; do not
-use `&&` to gate frontend startup if you want to inspect it.
-
-For a production build/preview, from `viewer/` after setting the owned disk-backed
-environment under [Validation Ownership](#validation-ownership):
-
-```sh
-npm run build
-npm run preview
+```text
+ideomancer explore INPUT [--no-open] [--port UINT] [--source-root PATH | --no-source]
+ideomancer explore INPUT --export
+npm --prefix viewer run explore -- INPUT [--no-build] [--no-open] [--port UINT]
+        [--source-root PATH | --no-source]
 ```
 
-Use the printed URL; these advanced modes do not automatically open a browser.
+Node 24+ and existing trusted viewer dependencies are required. The default Rust
+path uses the current executable; the advanced npm path builds only this checkout
+offline/locked with two jobs, `RUSTUP_AUTO_INSTALL=0` and repository `target/`.
+It validates Cargo's declared binary artifact; no toolchain/dependency installation
+or target manifest/plugin/script execution is attempted. Its `--no-build` uses
+prebuilt `target/debug/ideomancer` or explicit trusted `IDEOMANCER_EXPLORER_BIN`.
+The default npm build ignores that override.
+
+The launcher captures a verified saved catalog or portable view-model file, starts
+an owned Vite loopback server, opens macOS/Linux browser and blocks until Ctrl-C.
+`--no-open` prints the URL; port 0 (default) is OS-selected, range 0–65535.
+Incomplete validated exit-1 export data can open with Partial snapshot/Issues;
+arbitrary failures cannot. Existing servers are never reused/stopped.
+
+`--export` prints `ideomancer.view-export.v1` with catalog/bundle/receipt paths,
+`viewModel`, `viewReceipt`, snapshot/completeness/reuse/warnings. Catalog export
+writes sibling `views/view-model/model.json` and receipt while retaining the
+unchanged `views/explorer/bundle.json` and receipt. Portable-file export validates
+the file and reports null catalog/legacy/receipt paths. It does not launch a UI.
+The [legacy bundle schema](../docs/explorer.schema.json) describes the embedded
+bundle only, not the outer document/report/receipt.
+
+### Session and source interfaces
+
+Exact authenticated `GET /__ideomancer/bundle` returns the **whole view document**,
+including groups and optional interpretation. No `/__ideomancer/api-context`
+runtime endpoint or first-category metadata fetch is used anymore. Groups are
+produced from saved evidence and work with `--no-source`.
+
+Explicit source actions use only canonical
+`GET /__ideomancer/source?file=INDEX&line=LINE&endLine=ENDLINE`, in that order,
+canonical decimals and no extras. Index selects the captured embedded bundle's
+file allowlist; ranges are positive/ordered up to 10,000,000. Successful
+`ideomancer.source-context.v1` JSON has snapshot/path/hash, requested range,
+`startLine`, `totalLines`, `lines`, `truncated`. The client validates against the
+exact managed bundle. These are read-only source-context semantics, not raw source
+in a persisted view document. All private requests use the same token/Host/Origin
+guards. Source defaults to a catalog's verified source root; portable files need
+explicit `--source-root`. `--no-source` disables reads, not saved-data navigation.
+Absolute roots remain private; missing/unsafe roots disable source only.
 
 ## Data Flow
 
-The launcher verifies/captures one immutable saved export in server memory; the
-client fetches it from a fixed same-origin private API. It is not a live watch or
-source scanner. Rerun the launcher to change catalogs or capture updated saved data.
+1. Rust verifies saved data and produces all meaning-bearing presentation:
+   entity/member labels, search text, handler/call-owner bridges, member callable/
+   property links, groups/membership, lexical tree/caveats, edge classification,
+   arrows and class adjacency. Receiver groups reflect source syntax/lexical scope,
+   not runtime ownership. API group titles use the producer's validated enclosing
+   class/function chain, with receiver/file provenance secondary.
+2. Node captures the immutable document after report/receipt/hash checks. The
+   browser validates it and registers supplied presentation against exact bundle
+   objects. Missing contracts fail; the UI does not humanize missing labels, guess
+   lexical parents, resolve handlers/property types, classify relationships or
+   invent router groups. Lexical containment, source relationship basis and
+   interpreted naming are separate, not runtime proofs.
+3. The browser owns interaction: Classes/API categories, source tree, scope,
+   filtering/intersection with supplied membership, pagination, history, bounded
+   graph traversal/layout and rendering. Functions/methods remain in the tree;
+   module links open exact file scope. Member/Handler links use producer IDs.
+4. The **Interpretation details** button opens a separate in-app page containing
+   issues, saved coverage, draft warnings/uncertainties, provenance, batch statuses
+   and entity/group annotation audits (including rationale and evidence IDs).
+   Lists are independently paginated at 30 rows; nested references are disclosed
+   on demand and paginated too. Nothing is silently truncated. Raw provider error
+   bodies are never displayed. Back restores the explorer's selection, filters,
+   pagination and disclosure state, and returns focus to the button. Opening the
+   page closes source/diagrams under the same navigation rules as other selections;
+   Back can restore a generated diagram, not edited draft text or source context.
+   Snapshots without interpretation still expose Issues and an explicit empty state.
+   No agent/source requests or browser-storage writes accompany this navigation.
+5. Optional interpretation can rename/describe
+   existing entities/groups only; it adds no classes, graph membership, relationships
+   or runtime architecture inference. Diagram text edits are separate unverified
+   in-memory drafts, not persisted interpretation edits.
 
-Browse Classes, Callables, API handlers or Modules. Human-label and exact-symbol
-search, natural alphabetic ordering and source-path filters affect the inventory,
-with 30 rows per page. API primary labels preserve method and exact declared route,
-including converters; the humanized handler and proven owner class or filename
-are secondary. Static mount/prefix caveats stay in details, not diagram titles.
-These are presentation changes: raw data, canonical catalogs, v1 schema and IDs
-are unchanged; existing bundles need no re-export just for labels. Names do not establish
-business-service roles. Read the selected source, members, relationships and call
-observations before revealing a diagram. Source paths are plain text, not links.
-The project heading/counts, **Partial snapshot** pill and collapsed **Issues** drawer
-preserve incomplete/native-quota information without dominating navigation. Full
-symbols, hashes and proof identities remain under **Source & technical details**.
-Static observations never establish runtime wiring.
+The explorer uses the full window width with small outer gutters. Entity categories,
+filters and results sit on the left; the source tree sits on the right of the main
+detail view. Independent Hide/Show controls stay on their respective edges. Hiding
+a sidebar releases its width without changing selection, filters, tree expansion,
+pagination, source context or the current diagram. Sidebar visibility stays in
+memory across navigation (including Interpretation details/Back) and resets when
+opening another snapshot; it is not saved to browser storage. On narrow windows
+the panels stack above/below the detail view and remain independently hideable.
 
-For classes, the first attached diagram is the default home group; the group
-chooser exposes additional attachments. For callable/API selections, diagrams
-show the selected root and at most 40 observed call-site boundaries. API calls
-are mapped via shared source fact identity to callable entities. These diagrams
-do not resolve targets, establish execution order, or claim a runtime call graph.
-Module details have no synthesized diagram.
+The first class is selected, otherwise the first API; with neither, Folder overview
+opens. Nothing renders automatically. API groups intersect the complete filtered
+list before 10-group/30-route paging; collapsed groups retain their supplied
+title and matching endpoint count. Provenance, path, scope, description and routes
+appear inside the expanded body. The Collapse all / Expand all toggle applies to
+all matching groups across pages, preserving groups excluded by active filters.
+Collapse removes child DOM and Back restores state.
+Source fragments distinguish `""` (empty), `"/"` (slash), and null (unknown,
+dynamic or unsupported). Prefixes/outer mounts are not deployed URLs. Names and
+receiver spellings do not establish business roles or runtime objects.
 
-Only **Show diagram** imports the renderer. Selection changes, group changes,
-draft edits and Close invalidate old rendering. Drafts are explicitly unverified,
-limited to the safe grammar and cannot alter the imported facts or source bindings.
-Use **Reset to generated source** to discard edits.
+Class mode shows direct members only. Inheritance/Relationships show supported
+direct supplied neighbors, not transitive runtime ownership. Folder mode shows
+containers/counts or exact-file declarations, not architecture. Known-base members
+remain grouped by declaring class, without MRO flattening/override merging.
+Property-related observations are exact supplied links, not resolved property types.
+Observed-call groups retain source sites (30-row paging), not execution order;
+callable/API diagrams show at most 40 observed call boundaries.
 
-Revealed diagrams have **Zoom +**, **Zoom -**, a scale readout and **Fit diagram**.
-Zoom ranges from 25% to 800% relative to Fit. Drag inside the viewport to pan
-(including touch); outside it the page scrolls normally. Keyboard users can
-activate the buttons with Enter/Space, or focus the viewport and use arrow keys
-to pan, + / - to zoom and Home to fit. Selection, code changes and closing the
-diagram discard its camera state. The camera changes only the owned SVG viewBox,
-not diagram source, facts or Mermaid interaction bindings. Wheel/pinch zoom is
-not implemented.
+Selections invalidate/close diagrams; Show diagram lazy-loads Mermaid. Generated
+known-class navigation uses exact ID bindings and accessible class-button fallbacks,
+never label lookup. Edited source loses bindings when different from generated
+source; Reset restores them. Back retains at most 60 in-memory locations and reveal
+state, not source, draft text or camera. Reload/new document clears it.
+
+The camera changes only owned SVG viewBox: 25%–800% relative to Fit, drag/touch pan,
+buttons or focused arrows/+/-/Home keys. No wheel/pinch zoom. Selection/code/Close
+resets it. Source/model data cannot install Mermaid callbacks or links.
+
+### Saved interpretation coverage
+
+The unchanged outer view-model v1 accepts version-dispatched
+`ideomancer.interpretation-batches.v1` and older single manifests. Batch metadata
+separates source `sourceComplete`, available-target processing `coverage.complete`
+(entity/group and batch totals/statuses), and actual annotation counts. Successful
+empty overlays count as processed, not annotated. A fully processed inventory may
+still have partial source; unsuccessful targets retain baseline presentation.
+Pending/running/failed/indeterminate/blocked counts are saved checkpoint data, not
+live jobs. Older single manifests report batch coverage unavailable, not inferred.
+
+Only the explicit CLI resumes work: pending batches need no `--retry`; failed or
+uncertain work needs remote-outcome reconciliation and explicit `--retry`. The UI
+does not dispatch agents, parse source or infer missing meaning. See
+[current batching](../docs/interpretation-batching.md).
+
+Lazy rows/diagrams and explicit source-context reads are **not lazy extraction**.
+[File-incremental and on-demand producer extraction](../docs/lazy-extraction.md)
+is a **future, not implemented proposal** for explicit scoped jobs and new immutable
+revisions. Default exploration stays saved-only; browsing must not authorize parsing
+or semantic inference. Missing/in-progress proof is not evidence of absence.
 
 ## Edge Cases
 
 ### Reader And Renderer Boundaries
 
-- Maximum import: 16 MiB, fatal UTF-8 decoding, pre-parse string-aware nesting cap
-  of 64, exact object fields/enums and integer bounds, bounded arrays/strings,
-  duplicate identity/reference rejection, file/entity/call-owner/diagram reference
-  checks and exact coverage counts. Maps are used for untrusted identities.
-- Per-kind arrays and all members combined have a 100,000-item cap. There are at
-  most 128 class diagrams with 44 class references each. Plain display text can
-  use the aggregate byte budget; IDs, paths and root metadata remain narrowly bounded.
-  Source ranges must be positive ordered integers and reference declared files.
-- Imported diagram source is inert text, bounded by the 16 MiB reader limit and
-  checked for valid text, not parsed as Mermaid during import. Its header, syntax
-  and render budgets cannot block entity navigation. Unsupported or oversized
-  diagrams remain available as data while all source details remain navigable.
-- On Reveal and draft rendering, Mermaid is restricted to a local class/flowchart subset: declarations, bounded
-  members, directions, notes, plain class dependencies/generalizations, and plain
-  flowchart edges. No frontmatter, init/config directives, styles, links, callbacks,
-  raw HTML, external assets or alternate diagram types. This is intentionally not
-  an unrestricted Mermaid editor. Unsupported diagram source is refused before
-  the lazy renderer import, with a clear error, rather than rejecting the bundle.
-  Render caps: 128,000 code units, 2,000 lines, 100 declared nodes, 200 edges.
-  These are work bounds, not hard CPU/memory guarantees.
-- Application-owned strict Mermaid configuration disables automatic rendering and
-  HTML labels. Global rendering is serialized across component lifetimes; owned
-  staging is removed in finally, including error paths. A request validity check
-  precedes visible SVG placement. No `bindFunctions` calls are retained.
-- DOMPurify `3.4.17` is direct-pinned from the upstream lockfile. SVG styles,
-  scripts, foreign objects, images, links, animation and hrefs are removed; URL
-  references must target IDs inside the SVG. Viewer-owned CSS supplies presentation.
-  This intentionally trades exact upstream theme fidelity for a narrower boundary.
+- Outer document maximum **32 MiB**, unchanged embedded legacy bundle **16 MiB**.
+  Fatal UTF-8, string-aware preparse depth 64, exact properties/enums, safe integer/
+  path/range validation, unique IDs, exhaustive presentation, valid references,
+  exact coverage and one million aggregate container entries are enforced. Overflow
+  fails rather than dropping inventory. Browser text rejects unpaired surrogates;
+  JSON Schema alone does not express all cross-record or serialized-byte checks.
+- Raw legacy explorer bundles are rejected; use `explore SAVEDDIR --export` and
+  import its `viewModel`. Manual file-picker/drop imports stay memory-only and have
+  no managed source authority. Embedded bundle per-kind arrays/total members remain
+  capped at 100,000; class diagram inventory at 128, with 44 references each.
+- Class neighbor views retain selected class within 64 known classes, boxes at
+  8 fields/12 methods and labels at 120 code points. Unknowns are unbound boundaries.
+  Exact-file views refuse >64 classes, folder views >100 containers; known-base
+  walks warn/stop at 64 ancestors/256 edges. Tree paging is 60 visible rows; paths
+  beyond 32 segments and excess folders beyond 65,536 collapse/flatten with warnings,
+  retaining exact files. These are bounds, not permission to infer missing meaning.
+- Imported diagram source is inert text. Unsupported grammar does not block
+  navigation. Reveal validates before lazy import: local class/flowchart subset,
+  max 128,000 code units, 2,000 lines, 100 nodes, 200 edges. No frontmatter/init,
+  author config, raw HTML, styles, links, callbacks, external assets or arbitrary
+  diagram types. These work limits are not hard CPU/RSS guarantees.
+- Application-owned strict Mermaid disables automatic rendering/HTML labels.
+  Global rendering is serialized across component lifetimes; owned staging is
+  removed in finally and request validity checked before SVG placement. No
+  `bindFunctions` callbacks are retained. DOMPurify 3.4.17 is direct-pinned; placed
+  SVG loses styles/scripts, foreign objects, images, links, animations and hrefs;
+  URL references must target internal SVG IDs. Viewer-owned CSS supplies styling.
+  This trades upstream theme fidelity for a narrower renderer boundary.
 
-The JSON format is an observation container, not an authenticity mechanism. File
-hashes are syntax-validated, not verified against local source files. The browser
-does not have or read those files. Validation does not prove source completeness.
-JSON duplicate object keys follow `JSON.parse` last-key semantics; duplicate entity,
-call, relationship, diagram and file identities are rejected after parsing.
+Source facts/receipts detect consistency, not authenticity against a writer who
+can rehash. Browser import does not establish live freshness. Full diagnostic
+messages stay outside the bundle; redacted notices/codes/paths and incomplete
+status remain. Metadata still reveals identifiers, paths, routes and call shapes.
+
+### Source read boundaries
+
+Only explicit source buttons request bytes; disclosure/selection alone does not.
+Each request verifies the entire file hash. Hash verified means matching at read
+time, not continuing freshness. Context paging/Retry rereads/rechecks. Changed
+files require restored bytes or new extraction/saved input, not a viewer restart
+on unchanged data. There is no live watch, background refresh or source fallback.
+
+- Files max 1 MiB, response max 128 KiB/100 lines, four reads in flight (429 when
+  busy). Windows extend up to eight lines before/after within the cap; truncation
+  is explicit. Client timeout is 15 seconds.
+- Fatal UTF-8 only; Python non-UTF-8 cookies in first two lines reject source view
+  even when bytes decode. CRLF/CR/LF work; JS/TS additionally splits U+2028/U+2029,
+  Python keeps them within a line. Invalid/changed/missing/oversized/unsupported
+  files return no fallback bytes.
+- Allowlisted paths/hashes, no symlinks, root/parent/file identity checks before/
+  after reading. Portable Node is **not an `openat` sandbox**: parent renames can
+  race checks, so mandatory raw-byte hashing is the disclosure guard. This is not
+  a hostile same-account process sandbox or authenticity guarantee.
+- Closing/replacing source, entity/scope/category changes, Back and new documents
+  discard it and cancel pending work. Late responses cannot repopulate the panel;
+  Back never restores it. No browser source cache/storage is used.
 
 ### Session security, CSP And Hosting
 
-The printed startup URL is a **secret local capability**; do not share it or logs
-containing it. The client reads its random token from the URL fragment, clears the
-address-bar fragment and fetches only `/__ideomancer/bundle` with
-`Authorization: Bearer TOKEN`. Only the ephemeral capability stays in tab
-`history.state` for page reload—not a JSON snapshot or bulk data. No localStorage
-or sessionStorage is used. Explicit manual file choice clears the managed history
-capability. Reload refetches while the launcher runs; the capability expires when
-the process stops, though an already-loaded tab may still display data.
+The printed URL is a **secret capability**. The client removes its token fragment
+and sends Bearer auth only to same-origin document/source endpoints. Only the
+ephemeral token stays in tab `history.state` for reload, never bulk JSON/source;
+no localStorage/sessionStorage. Manual import clears managed authority, even for
+identical content. Authority binds token/origin/exact managed bundle object.
+Stopping the process ends capability access; loaded data can remain visible.
 
-Host/Origin checks and disabled CORS constrain the private endpoint; no query/path
-can select source files. Vite serves assets from the viewer root, **not the catalog
-as a static folder**. This is not an authentication sandbox against same-account
-processes. There are no automatic uploads, remote rendering, analytics, CDN or
-remote fonts.
+Host/Origin checks, disabled CORS and canonical private routes apply. Vite serves
+only the viewer root, never catalog/source directories, and editor-launch routes
+are blocked. No uploads, remote rendering, analytics, CDN or remote fonts. Dev/
+preview bind 127.0.0.1; dev HMR is disabled. Do not expose private snapshots on a
+shared host or extend the filesystem allowlist to the source root.
 
-The production HTML has a restrictive meta CSP: self scripts, `connect-src 'self'`
-for the private API (not `connect-src 'none'`), no
-objects, base URLs or forms, and self-only images/fonts. Inline styles are permitted
-because Mermaid performs DOM style writes during its staging/layout pass. No
-`unsafe-eval` is permitted. Exercise this policy through the production browser
-gate after changes; passing selected browser cases is not an exhaustive CSP audit.
+**Privacy:** raw source is sent to the local browser on request and may contain
+secrets. It is transient read/display data, not written to bundles, exports, server
+artifacts or browser storage. `no-store` is not zero retention in browser/OS memory,
+caches or swap. Keep tabs, outputs and capability URLs private.
 
-Preview adds `frame-ancestors 'none'` as a response header and `X-Frame-Options:
-DENY`. A deployment must preserve these headers; meta CSP cannot enforce frame
-ancestors. Serve on loopback or a trusted static host, never expose private bundles
-through a shared server. Dev and preview bind 127.0.0.1. Dev HMR is disabled to avoid
-requiring websocket connections. Vite's filesystem allow-list is the viewer root.
-Use the production build for renderer security/browser verification; the managed
-Vite launcher/session also needs its own integration coverage.
-Builds emit `NOTICE.md`, `LICENSE.upstream` and collected `THIRD_PARTY_LICENSES.txt`
-alongside application assets. Missing upstream root license files are explicitly
-warned about, with package metadata and source URLs retained for distribution review.
+Production meta CSP uses self scripts/connect/images/fonts, no objects/base/forms,
+no unsafe-eval; inline styles permit Mermaid's staging/layout DOM writes. Preview
+adds `frame-ancestors 'none'` and `X-Frame-Options: DENY` response headers, which
+deployments must retain (meta CSP cannot enforce frame ancestors). Security
+validation belongs to the production app plus managed-session integration, not
+merely dev rendering. Build output includes `NOTICE.md`, `LICENSE.upstream` and
+collected `THIRD_PARTY_LICENSES.txt`; missing upstream root licenses are warned
+about with metadata/source URLs retained for distribution review.
+
+## Example usage
+
+With an existing current binary, Node 24+ and viewer dependencies:
+
+```sh
+ideomancer extract /path/to/app
+ideomancer explore .ideomancer/extractions/APP
+ideomancer explore .ideomancer/extractions/APP --source-root /absolute/path/to/matching-checkout
+ideomancer explore .ideomancer/extractions/APP --no-source
+```
+
+Use the actual reported saved path. One-time dependency setup downloads packages,
+not snapshots, and **replaces `viewer/node_modules`**; check for user work first:
+
+```sh
+npm --prefix viewer ci --ignore-scripts --registry=https://registry.npmjs.org
+```
+
+Advanced checkout build/launch: `npm --prefix viewer run explore -- INPUT`.
+For manual import, use `ideomancer explore SAVEDDIR --export`, then
+`npm --prefix viewer run dev` and choose/drop the reported view-model file, not raw
+legacy `bundle.json`. Valid incomplete export intentionally exits 1; do not gate
+manual startup with `&&`. Manual data disappears on reload and cannot read source.
+Production build/preview is `npm --prefix viewer run build` then
+`npm --prefix viewer run preview`; follow validation storage guidance first.
 
 ## Validation Ownership
 
-Main owns server/core/browser/end-to-end integration validation, which remains
-pending until reported. These usage instructions are not a final PASS receipt.
-Use existing dependencies; do not remove user-owned `node_modules`, terminate an
-existing server or run `npm ci` merely to validate documentation.
+Main owns core/server/browser/end-to-end validation. These usage instructions are
+not a new PASS receipt. Documentation work runs no tests/builds/installations or
+cleanup. Do not reinstall user dependencies, terminate existing servers or
+provision browsers merely to validate docs.
 
-Unit tests use Vitest with at most two workers; browser tests use the built app
-under preview, independently synthetic inline bundles and Playwright. The optional
-actual Rust-exported synthetic bundle case uses `VIEWER_RUST_BUNDLE`.
-
-Test temporary files and output must use an owned unique disk-backed directory
-under `${XDG_CACHE_HOME:-$HOME/.cache}/agent-test-runs`, not `/tmp`. Establish a
-cleanup trap for that exact directory, check space first, then export:
-
-```sh
-export TMPDIR="$OWNED_RUN/tmp"
-export VIEWER_CACHE_DIR="$OWNED_RUN/vite-cache"
-export VIEWER_DIST_DIR="$OWNED_RUN/dist"
-export VIEWER_TEST_OUTPUT="$OWNED_RUN/browser-results"
-export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
-export VIEWER_CHROMIUM_PATH="/absolute/path/to/existing/chromium"
-npm run check
-npm test
-npm run build
-npm run test:browser
-```
-
-The owner must create the verified directories before these commands. Vitest
-requires explicit `TMPDIR` and `VIEWER_CACHE_DIR`. Playwright configuration requires
-explicit `TMPDIR` and output location; it writes no traces,
-screenshots or videos by default and never provisions browsers. Its automatic
-preview subprocess inherits these variables. Do not use `npx` with implicit installs
-or `playwright install`. Chromium cache revision 1248 differs from Playwright
-1.65.1's expected revision 1255. Browser validation worked with the
-explicit executable path; this is not a general supported-pairing guarantee.
-
-Browser cases cover lazy loading, actual SVG, selection teardown, navigation,
-search/pagination, API call projection, draft/reset, invalid imports, plaintext
-labels, desktop/mobile overflow, no snapshot persistence and external requests.
-Added boundary cases require style/init directives and over-budget edge lists to
-remain inert on import, preserve navigation, and fail Reveal without loading the
-renderer or issuing external requests.
-Unit cases cover schema/reference/count/encoding/depth failures, hostile diagram
-syntax and bounded label encoding/projection. Browser rendering cannot establish a
-hard resource guarantee or exhaustive SVG/security compatibility.
+For separately authorized validation, use existing dependencies and verified
+disk-backed unique owned directories under
+`${XDG_CACHE_HOME:-$HOME/.cache}/agent-test-runs`, not `/tmp`. Check space and
+establish cleanup before running. Configure `TMPDIR`, `VIEWER_CACHE_DIR`,
+`VIEWER_DIST_DIR`, `VIEWER_TEST_OUTPUT`, `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` and
+an explicit existing `VIEWER_CHROMIUM_PATH`. Vitest uses at most two workers;
+Playwright/preview inherit these locations. No default traces/screenshots/videos
+or browser provisioning is intended. Never use implicit `npx` installs or
+`playwright install`. Use the project [development workflow](../docs/development-workflow.md)
+for authorized gates and cleanup ownership; browser checks do not prove hard
+resource guarantees, exhaustive security or arbitrary browser/version compatibility.
 
 ## Related files
 
-- [Explorer guide](../docs/explorer.md) and [v1 bundle schema](../docs/explorer.schema.json).
-- `explore.js`, `session-server.js`: trusted launcher and private snapshot endpoint.
-- `src/session.ts`, `src/model.ts`: capability client and shared bundle validation.
-- `src/App.svelte`, `src/presentation.ts`, `src/diagram.ts`: navigation, labels and lazy diagrams.
-- `vite.config.js`, `index.html`: viewer-root hosting and CSP.
+- [Explorer guide](../docs/explorer.md), [pipeline contract](../docs/pipeline-contract.md).
+- `explore.js`, `session-server.js`, `source-server.js`: launcher, whole-document
+  session route and guarded source reads.
+- `src/view-model.ts`, `src/view-registry.ts`, `src/model.ts`: outer document,
+  supplied presentation access and unchanged embedded bundle validation.
+- `src/session.ts`, `src/source-context.ts`, `src/SourcePanel.svelte`: capability,
+  range validation and cancellable source display.
+- `src/App.svelte`, `src/navigation.ts`, `src/endpoint-groups.ts`,
+  `src/presentation.ts`, `src/observations.ts`: interaction with producer records.
+- `src/class-view.ts`, `src/diagram.ts`, `src/node-navigation.ts`,
+  `src/upstream/DiagramCanvas.svelte`: mechanical bounded traversal and safe rendering.
+- `../src/view_model/`, `../src/interpretation/`: authoritative producer/protocol.
+- `vite.config.js`, `index.html`, [NOTICE.md](NOTICE.md): hosting/CSP and attribution.
