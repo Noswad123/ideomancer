@@ -1,7 +1,7 @@
 import { MAX_BYTES as BUNDLE_BYTES, scanDepth, validateBundle } from './model';
-import type { Bundle } from './model';
-import { documents, entityPresentations, memberPresentations, relationshipPresentations, classContexts, entityOrders } from './view-registry';
-export { getView, entityView, memberView, relationshipView, classContext } from './view-registry';
+import type { Bundle, Relationship, Source } from './model';
+import { documents, entityPresentations, memberPresentations, relationshipPresentations, classContexts, entityOrders, relationshipInventories } from './view-registry';
+export { getView, entityView, memberView, relationshipView, classContext, allRelationships } from './view-registry';
 
 export const MAX_BYTES = 32 * 1024 * 1024;
 export interface EntityPresentation {
@@ -48,11 +48,28 @@ export interface InterpretationBatchesManifest {
   coverage: InterpretationCoverage; batches: InterpretationBatch[];
 }
 export type Interpretation = InterpretationManifest | InterpretationBatchesManifest;
-export interface ViewDocument {
-  schemaVersion: 'ideomancer.view-model.v1'; producerVersion: 'view-model-1';
+export interface RelationshipObservation extends Relationship {
+  kind: 'parameter_type' | 'return_type' | 'attribute_type' | 'base_type' | 'type_argument' | 'stores_parameter' | 'class_callee';
+  expression: string; targetSymbol: string; memberName: string | null;
+  unresolvedReason: null | 'missing_extraction' | 'target_not_declared' | 'external_or_unscanned_module' | 'ambiguous_saved_binding' | 'unsupported_reference';
+}
+export type EffectiveRelationship = Relationship | RelationshipObservation;
+export function isRelationshipObservation(relation: EffectiveRelationship): relation is RelationshipObservation {
+  return Object.hasOwn(relation, 'expression');
+}
+interface ViewDocumentCommon {
   input: { snapshotId: string; extractorVersion: string; catalogSha256: string; evidenceSha256: string; bundleSha256: string };
   bundle: Bundle; presentation: Presentation;
   interpretation: null | { manifest: Interpretation; requestSha256: string; packetSha256: string; status: 'draft' };
+}
+export type ViewDocument = ViewDocumentCommon & (
+  { schemaVersion: 'ideomancer.view-model.v1'; producerVersion: 'view-model-1' } |
+  { schemaVersion: 'ideomancer.view-model.v2'; producerVersion: 'view-model-2'; relationshipObservations: RelationshipObservation[] } |
+  { schemaVersion: 'ideomancer.view-model.v3'; producerVersion: 'view-model-3'; relationshipObservations: RelationshipObservation[] }
+);
+
+function inventory(document: ViewDocument): EffectiveRelationship[] {
+  return [...document.bundle.relationships, ...(document.schemaVersion !== 'ideomancer.view-model.v1' ? document.relationshipObservations : [])];
 }
 
 function fail(reason: string): never { throw new Error(`Invalid view model: ${reason}.`); }
@@ -233,8 +250,10 @@ function validate(document: ViewDocument): Bundle {
     } else if (value !== null && typeof value !== 'boolean') fail('non-JSON value');
   }
   if (document && (document as { schemaVersion: string }).schemaVersion === 'ideomancer.explorer.v1') fail('Raw explorer bundles are not view models; use explore on the saved catalog to produce a view model');
-  keys(document, 'schemaVersion producerVersion input bundle presentation interpretation');
-  if (document.schemaVersion !== 'ideomancer.view-model.v1' || document.producerVersion !== 'view-model-1') fail('unsupported schema or producer policy');
+  const v2 = document?.schemaVersion === 'ideomancer.view-model.v2';
+  const v3 = document?.schemaVersion === 'ideomancer.view-model.v3';
+  keys(document, `schemaVersion producerVersion input bundle presentation interpretation${v2 || v3 ? ' relationshipObservations' : ''}`);
+  if (v3 ? document.producerVersion !== 'view-model-3' : v2 ? document.producerVersion !== 'view-model-2' : document.schemaVersion !== 'ideomancer.view-model.v1' || document.producerVersion !== 'view-model-1') fail('unsupported schema or producer policy');
   const encoded = canonical(document);
   scanDepth(encoded);
   if (new TextEncoder().encode(encoded).length > MAX_BYTES) fail('document exceeds 32 MiB');
@@ -250,18 +269,48 @@ function validate(document: ViewDocument): Bundle {
   }
   if (document.input.snapshotId !== bundle.snapshotId || document.input.extractorVersion !== bundle.extractorVersion) fail('input metadata mismatch');
   const entities = new Map(bundle.entities.map(e => [e.id, e]));
-  const relationships = new Map(bundle.relationships.map(r => [r.id, r]));
+  const files = new Set(bundle.files.map(f => f.path));
+  if (document.schemaVersion !== 'ideomancer.view-model.v1') {
+    if (rows(document.relationshipObservations).length > 65536) fail('relationship observations exceed 65536');
+    if (bundle.language !== 'python' && document.relationshipObservations.length) fail('Python observations require a Python bundle');
+    for (const relation of document.relationshipObservations) {
+      keys(relation, 'id sourceId targetId kind label sources expression targetSymbol memberName unresolvedReason');
+      if (typeof relation.id !== 'string' || !/^pyref_[a-f0-9]{64}$/.test(relation.id)) fail('invalid observation identity');
+      text(relation.sourceId); if (relation.targetId !== null) text(relation.targetId);
+      oneOf(relation.kind, ['parameter_type', 'return_type', 'attribute_type', 'base_type', 'type_argument', 'stores_parameter', ...(v3 ? ['class_callee'] : [])]);
+      if (relation.kind === 'class_callee' && relation.targetId === null) fail('class-callee observations require a resolved class target');
+      text(relation.label, true); nullableText(relation.memberName);
+      for (const value of [relation.expression, relation.targetSymbol]) {
+        text(value); if (new TextEncoder().encode(value).length > 4096) fail('observation text exceeds 4096 bytes');
+      }
+      if (relation.memberName !== null && new TextEncoder().encode(relation.memberName).length > 4096) fail('observation member name exceeds 4096 bytes');
+      if (relation.targetId === null) oneOf(relation.unresolvedReason!, ['missing_extraction', 'target_not_declared', 'external_or_unscanned_module', 'ambiguous_saved_binding', 'unsupported_reference']);
+      else if (relation.unresolvedReason !== null || relation.targetSymbol !== entities.get(relation.targetId)?.symbol) fail('observation target or reason mismatch');
+      if (!rows(relation.sources).length || relation.sources.length > 32) fail('observation citations must contain 1 to 32 entries');
+      const seen = new Set<string>();
+      for (const source of relation.sources) {
+        keys(source, 'factId path line endLine'); text(source.factId); path(source.path);
+        if (new TextEncoder().encode(source.factId).length > 4096) fail('observation fact ID exceeds 4096 bytes');
+        if (!files.has(source.path) || !Number.isSafeInteger(source.line) || source.line < 1 || source.line > 2147483647 ||
+            !Number.isSafeInteger(source.endLine) || source.endLine < source.line || source.endLine > 2147483647) fail('invalid observation source');
+        if (seen.has(source.factId)) fail('duplicate observation citation');
+        seen.add(source.factId);
+      }
+    }
+  }
+  const actualRelationships = inventory(document);
+  const relationships = new Map(actualRelationships.map(r => [r.id, r]));
+  if (relationships.size !== actualRelationships.length) fail('duplicate relationship identity across inventory');
   const adjacent = new Map<string, Set<string>>();
-  for (const relation of bundle.relationships) {
+  for (const relation of actualRelationships) {
     for (const id of [relation.sourceId, relation.targetId]) {
       if (id === null) continue;
       const list = adjacent.get(id) ?? new Set<string>();
       list.add(relation.id); adjacent.set(id, list);
     }
   }
-  const files = new Set(bundle.files.map(f => f.path));
   const citations = new Map<string, string>();
-  const cite = (source: import('./model').Source | null) => {
+  const cite = (source: Source | null) => {
     if (!source) return;
     const encoded = canonical(source), previous = citations.get(source.factId);
     if (previous !== undefined && previous !== encoded) fail('conflicting source citation');
@@ -269,7 +318,7 @@ function validate(document: ViewDocument): Bundle {
   };
   for (const entity of bundle.entities) { cite(entity.source); entity.members.forEach(m => cite(m.source)); }
   bundle.calls.forEach(c => cite(c.source));
-  for (const relation of bundle.relationships) {
+  for (const relation of actualRelationships) {
     if (entities.get(relation.sourceId)?.kind !== 'class' || relation.targetId !== null && entities.get(relation.targetId)?.kind !== 'class') fail('non-class relationship endpoint');
     relation.sources.forEach(cite);
   }
@@ -413,8 +462,9 @@ function validate(document: ViewDocument): Bundle {
 
 function attach(document: ViewDocument, bundle: Bundle): Bundle {
   if (documents.get(bundle) === document) return bundle;
+  const actualRelationships = inventory(document);
   if (documents.has(bundle) || bundle.entities.some(entity => entityPresentations.has(entity) || entity.members.some(member => memberPresentations.has(member))) ||
-      bundle.relationships.some(relation => relationshipPresentations.has(relation))) fail('structural objects already belong to another view document');
+      actualRelationships.some(relation => relationshipPresentations.has(relation))) fail('structural objects already belong to another view document');
   // Freeze only after the entire contract has passed, never partially register input.
   const stack: object[] = [document];
   while (stack.length) {
@@ -423,12 +473,13 @@ function attach(document: ViewDocument, bundle: Bundle): Bundle {
     Object.freeze(value);
   }
   const entities = new Map(bundle.entities.map(e => [e.id, e]));
-  const relations = new Map(bundle.relationships.map(r => [r.id, r]));
+  const relations = new Map(actualRelationships.map(r => [r.id, r]));
   document.presentation.entities.forEach((row, index) => { entityPresentations.set(entities.get(row.entityId)!, row); entityOrders.set(entities.get(row.entityId)!, index); });
   document.presentation.members.forEach(row => memberPresentations.set(entities.get(row.entityId)!.members[row.memberIndex], row));
   document.presentation.relationships.forEach(row => relationshipPresentations.set(relations.get(row.relationshipId)!, row));
   document.presentation.classes.forEach(row => classContexts.set(entities.get(row.entityId)!, row));
   documents.set(bundle, document);
+  relationshipInventories.set(bundle, Object.freeze(actualRelationships));
   return bundle;
 }
 
@@ -447,6 +498,12 @@ export async function parseViewDocument(bytes: Uint8Array): Promise<Bundle> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(bundle)));
   const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   if (hash !== document.input.bundleSha256) fail('embedded bundle hash mismatch');
+  if (document.schemaVersion !== 'ideomancer.view-model.v1') for (const relation of document.relationshipObservations) {
+    const { id, ...row } = relation;
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(row)));
+    const expected = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    if (id !== `pyref_${expected}`) fail('observation identity hash mismatch');
+  }
   const interpretation = document.interpretation;
   if (interpretation?.manifest.schemaVersion === 'ideomancer.interpretation-batches.v1') {
     // These bind ordered receipt claims, not authenticated provider delivery or the unavailable original baseline.

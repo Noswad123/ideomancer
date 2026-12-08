@@ -642,7 +642,11 @@ fn f3c7_width_8_to_32_grows_cumulative_stats_not_retained_path() {
             assert!(stats.lexer.work > previous.lexer.work);
             assert!(stats.lexer.tokens > previous.lexer.tokens);
             assert!(stats.lexer.allocated > previous.lexer.allocated);
-            assert!(stats.lexer.checkpoints > previous.lexer.checkpoints);
+            // Plain dictionary items no longer trigger eager operator lookahead.
+            // The enclosing speculative with-prefix still owns its checkpoints,
+            // but increasing independent item width must not multiply them.
+            assert!(stats.lexer.checkpoints > 0);
+            assert_eq!(stats.lexer.checkpoints, previous.lexer.checkpoints);
             assert_eq!(stats.parser_depth_peak, previous.parser_depth_peak);
             assert_eq!(
                 stats.construction_entries_peak,

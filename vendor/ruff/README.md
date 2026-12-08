@@ -4,9 +4,9 @@ This Git-distributed subset is derived from Ruff tag `0.12.0`, commit
 `87f0feb21a1af67195bebf94d811770393f9f447`. It is not a registry publication,
 submodule, nested Git repository or independent Cargo workspace.
 
-The schema-21 closure contains 65 selected upstream Rust source files from five unpublished
+The schema-23 closure contains 65 selected upstream Rust source files from five unpublished
 crates, plus two original Ideomancer-authored sources, for 67 selected Rust sources
-in a 107-file vendor snapshot (106 inventory records plus `provenance.json`).
+in a 109-file vendor snapshot (108 inventory records plus `provenance.json`).
 Fixtures, snapshots, examples, benches, test resources and the standalone
 `ruff_python_parser/src/parser/tests.rs` are omitted. Mixed production/test files
 remain intact. Adapted manifests disable library tests, doctests, benchmarks and
@@ -15,6 +15,104 @@ The checked-in AST `src/generated.rs` is a required source input; regeneration i
 not part of a build. No local crate needs a build script or external generated input.
 
 ## Maintenance And Integrity
+
+### Practical Construction And Depth Diagnostics
+
+Schema 23 adds `patches/practical-construction-experiment.patch`, one combined
+canonical zero-context delta for `byte.rs`, `lexer.rs`, `parser/expression.rs`, `parser/mod.rs`,
+`parser/statement.rs` and `token_source.rs` under `crates/ruff_python_parser/src`,
+in that order. Its predecessor is the dirty completed schema-22 snapshot, NOT
+schema 21 at Git HEAD. Independent anchors pin all six predecessor sizes/hashes,
+outputs, artifact and the exact 48,891-byte schema-22 sidecar (SHA-256
+`3794d204bbcdbb4e5449fb5c3199e910af8decbc2575782a90eb5190a0023db7`),
+including its original README record. Reverse 23 FIRST, restoring ALL six paths
+before any older source check or reversal, including overlapping Barry/resource/F2
+`parser/mod.rs`. Reverse 22 next. All twenty-two older artifacts/maps, 65 pristine
+pins, authored `previous_sha256` and historical sidecar anchors remain frozen.
+Only the exact inventory cap rises from 107 to 108; other bounds are unchanged.
+`lexer/byte.rs` is unchanged from schema 22.
+
+The practical-only closed regions fork child construction accounting and join the
+maximum before enclosing adoption: compound-statement fields, whole clauses and
+their fields, flat boolean/comparison operands, subscript items, string/f-string
+parts/elements, whole with/type-parameter items, and comprehension generators and
+target/iterator/filter fields. Dictionary fields are captured before the first
+key. Prospective `AdoptionScope` captures B before building the LHS/primary/head;
+only moved, exclusively owned post-capture guard entries contribute credit k,
+validated by entry serial provenance (including absorbed guards), owner and LIFO
+scope identity. Each new wrapper is paid on the old JOINED LHS before its independent
+child starts at B+k; maxima join before each further adoption. Comprehension heads
+fork only through their paid helper wrapper. Real Pratt/binary/postfix chains
+still grow and remain limited; these are not arbitrary construction resets.
+Public opt-in policy is
+`python-native-practical-controls-2`; strict private controls-5, frozen
+normative JSON, default behavior and quotas (including depth 256) are unchanged. There are no cap raises,
+fallbacks or Python execution in this layer.
+
+Only `CheckpointPolicy::Live` skips a proven no-op initial Pratt helper when
+there is no operator, binding power stops, or `in` is excluded. `Is`/`Not` always
+retain the old helper to avoid changing lookahead-fault timing. The practical
+postfix helper is skipped only when no `(`/`[`/`.` suffix is present. These paths
+perform a zero-debit control poll and finish the captured LHS scope without a
+helper entry that builds no AST; real wrapper charges are not skipped. This is
+not an arbitrary reduction of the 512-byte entry debit. Strict/default helper
+guard timing, depth 256 and existing 32 MiB caps remain unchanged.
+
+Only `CheckpointPolicy::Live` avoids the unused 256-byte potential-diagnostic
+reservation before every token. Strict/default retain that unconditional
+pre-token guard and its exact timing. A closed `NumericDiagnostic` helper covers
+all five numeric heap-error construction sites: Live precharges 256 BEFORE
+constructing fixed literal or fixed `ParseIntError` Debug String/Box payloads,
+never after receiving an allocated message. Successful tokens no longer pay an
+empty diagnostic envelope; actual `push_error` diagnostic-count checking,
+256-byte retention debit and fallible reserve are unchanged. Name, literal,
+buffer, working-allocation accounting and all caps remain unchanged. A hidden
+fixed numeric-diagnostic observation API lets root tests exercise all five sites,
+including defensive conversion branches unreachable through current grammar.
+This bounded guard-placement audit is not allocator/RSS or full resource proof.
+
+The hidden opt-in `DepthFailure` observer reports the first actual depth guard
+observation, parser-input byte coordinates, token kind, call site and ledger
+counts before the rejected debit. These are not original-encoding or AST-origin
+coordinates. Observation alone adds no source plaintext, polling or allocation;
+callback work belongs to the caller. Hidden fixed-size adoption-credit and
+cancellation observations expose bounded synthetic ownership/control probes
+through production guard/scope/TokenSource operations so root tests can exercise
+them despite disabled vendored library test targets. They do not export source
+plaintext or an arbitrary ledger-reset API. Integrity checks do not establish runtime
+compatibility, full resource/RSS proof, hard deadlines, G4 closure or private-target
+acceptance.
+
+### Historical Native Parser Reuse Layer
+
+Schema 22 adds `patches/native-parser-reuse-experiment.patch`, one combined,
+canonical zero-context performance delta for `byte.rs`, `lexer.rs`, `lexer/byte.rs`,
+`parser/expression.rs`, `parser/statement.rs` and `token_source.rs` under
+`crates/ruff_python_parser/src`, in that order. Its inputs are the exact schema-21
+bytes at actual Git HEAD `e5986d33be3886a8e8447c84147f4ee09c1787d2` (`redesign ui`).
+Independent anchors pin all six original sizes/hashes, outputs, patch and the
+47,026-byte schema-21 sidecar. Reverse 22 FIRST and supply restored schema-21
+bytes to every older direct check, mapping and reversal. All twenty-one older
+artifacts/maps, 65 pristine pins and historical authored `previous_sha256` and
+sidecar reconstruction anchors remain frozen. Only the inventory cap rises from
+106 to 107; other integrity bounds and all source counts remain unchanged.
+
+The byte lane avoids unnecessary lookahead and journals retained-token mutations
+for owned rewind, including divergent branches and recovery re-lex. The practical
+opt-in reuses at most two lookahead futures with owned lexer state, bounds live
+checkpoint count/storage, and adds practical-only whole-import-alias construction
+accounting. Snapshot debits follow owned names, string/f-string payloads, boxed
+large-integer spelling, stacks and diagnostics, not the current token range.
+Live lease observations distinguish checkpoint-owned debits from state adopted
+on rewind; adopted state remains covered by cumulative allocation accounting.
+Strict/default imports, checkpoint charging, quota settings and cumulative
+checkpoint policy remain frozen. The separate practical profile uses 64 live
+checkpoints, a 4 MiB snapshot debit cap and 2,000,000 parser-work units;
+actual work/allocation charges remain cumulative. Legacy text lookahead timing is
+preserved. The practical profile is outside the frozen strict G4 contract, not a
+strict compatibility/resource-proof closure. These conservative representation
+debits are not allocator/RSS measurements. Integrity checks are not runtime
+verification, hard timeout guarantees or evidence of private-target parity.
 
 ### Nested-Star Expression Compatibility Layer
 

@@ -113,6 +113,7 @@ src/analysis/python_parity/ruff_visitor_batch.rs
 src/analysis/python_ruff.rs
 src/analysis/python_ruff/byte_argument_tests.rs
 src/analysis/python_ruff/byte_class_field_tests.rs
+src/analysis/python_ruff/byte_construction_tests.rs
 src/analysis/python_ruff/byte_codec_tests.rs
 src/analysis/python_ruff/byte_utf8_initialization_tests.rs
 src/analysis/python_ruff/byte_decorator_tests.rs
@@ -124,6 +125,7 @@ src/analysis/python_ruff/byte_lexer_acceptance.rs
 src/analysis/python_ruff/byte_lexer_tests.rs
 src/analysis/python_ruff/byte_match_case_tests.rs
 src/analysis/python_ruff/byte_parser_tests.rs
+src/analysis/python_ruff/byte_practical_tests.rs
 src/analysis/python_ruff/byte_parameter_tests.rs
 src/analysis/python_ruff/byte_plain_name_call_tests.rs
 src/analysis/python_ruff/byte_sequence_tests.rs
@@ -174,6 +176,8 @@ src/explorer.rs
 src/explorer/model.rs
 src/view_model.rs
 src/view_model/presentation.rs
+src/view_model/python_references.rs
+src/view_model/python_references/class_callees.rs
 src/view_model/validation.rs
 src/view_model/storage.rs
 src/view_model/tests.rs
@@ -333,6 +337,8 @@ vendor/ruff/patches/pattern-production-compatibility-experiment.patch
 vendor/ruff/patches/statement-production-compatibility-experiment.patch
 vendor/ruff/patches/grouping-precedence-compatibility-experiment.patch
 vendor/ruff/patches/nested-star-expression-compatibility-experiment.patch
+vendor/ruff/patches/native-parser-reuse-experiment.patch
+vendor/ruff/patches/practical-construction-experiment.patch
 vendor/ruff/patches/byte-lexer-experiment.patch
 vendor/ruff/patches/byte-parser-experiment.patch
 vendor/ruff/provenance.json

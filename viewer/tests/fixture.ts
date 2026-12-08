@@ -1,7 +1,7 @@
 import type { Bundle, Entity, Source } from '../src/model';
 import { createHash } from 'node:crypto';
 import { installView } from '../src/view-model';
-import type { ViewDocument, NavigationPresentation } from '../src/view-model';
+import type { ViewDocument, NavigationPresentation, RelationshipObservation } from '../src/view-model';
 
 // Independently synthetic source observations; no target application fixtures.
 export function fixture(): Bundle {
@@ -146,3 +146,67 @@ export function viewFixture(input: Bundle): ViewDocument {
 }
 
 export function presented(bundle: Bundle): Bundle { return installView(viewFixture(bundle)); }
+
+/** Explicit synthetic v2 producer, independent of extraction and private evidence. */
+export function relationshipViewFixture(): Extract<ViewDocument, { schemaVersion: 'ideomancer.view-model.v2' }> {
+  const raw = fixture();
+  raw.entities = raw.entities.slice(0, 3);
+  raw.entities.forEach(entity => { entity.diagramIds = []; entity.members = []; });
+  raw.entities[0].members = [{ name: 'dependency', kind: 'field', signature: 'dependency: ImportedAlias',
+    source: { factId: 'synthetic-property', path: 'sample.py', line: 4, endLine: 4 } }];
+  raw.entities[1].source.path = 'peer.py'; raw.entities[1].symbol = 'peer.Beta';
+  raw.entities[2].name = 'Missing'; raw.entities[2].symbol = 'unrelated.Missing';
+  raw.files.push({ path: 'peer.py', sha256: 'b'.repeat(64) });
+  raw.calls = []; raw.relationships = []; raw.diagrams = []; raw.diagnostics = [];
+  raw.coverage = { classes: 3, callables: 0, apis: 0, modules: 0, calls: 0, relationships: 0, diagrams: 0 };
+  const old = viewFixture(raw);
+  const make = (row: Omit<RelationshipObservation, 'id'>): RelationshipObservation => ({
+    id: `pyref_${createHash('sha256').update(canonicalJSON(row)).digest('hex')}`, ...row
+  });
+  const observations = [
+    make({ sourceId: 'class0', targetId: 'class1', kind: 'parameter_type', label: 'Imported parameter annotation',
+      expression: 'ImportedAlias', targetSymbol: 'peer.Beta', memberName: null, unresolvedReason: null,
+      sources: [{ factId: 'synthetic-parameter', path: 'sample.py', line: 3, endLine: 3 }] }),
+    make({ sourceId: 'class0', targetId: null, kind: 'attribute_type', label: 'Missing attribute annotation',
+      expression: 'MissingAlias', targetSymbol: 'absent.Missing', memberName: 'unknown', unresolvedReason: 'missing_extraction',
+      sources: [{ factId: 'synthetic-missing', path: 'sample.py', line: 5, endLine: 5 }] }),
+    make({ sourceId: 'class0', targetId: 'class1', kind: 'stores_parameter', label: 'Stores supplied parameter',
+      expression: 'self.dependency = dependency', targetSymbol: 'peer.Beta', memberName: 'dependency', unresolvedReason: null,
+      sources: [raw.entities[0].members[0].source!] })
+  ];
+  const document: Extract<ViewDocument, { schemaVersion: 'ideomancer.view-model.v2' }> = {
+    ...old, schemaVersion: 'ideomancer.view-model.v2', producerVersion: 'view-model-2', relationshipObservations: observations
+  };
+  document.presentation.relationships = observations.map(row => ({ relationshipId: row.id, category: 'relationship',
+    arrow: row.kind === 'stores_parameter' ? 'association' : 'dependency', label: row.label,
+    boundaryLabel: row.targetId === null ? 'absent.Missing: missing extraction' : null }));
+  for (const context of document.presentation.classes) context.relationshipIds = observations
+    .filter(row => row.sourceId === context.entityId || row.targetId === context.entityId).map(row => row.id);
+  document.presentation.members[0].relationshipIds = [observations[2].id];
+  return document;
+}
+
+/** Explicit v3 producer: a saved class-callee reference is not an instance-type claim. */
+export function classCalleeViewFixture(): Extract<ViewDocument, { schemaVersion: 'ideomancer.view-model.v3' }> {
+  const previous = relationshipViewFixture();
+  const member = { name: 'created', kind: 'field' as const, signature: 'created: UNKNOWN',
+    source: { factId: 'synthetic-class-call', path: 'sample.py', line: 6, endLine: 6 } };
+  previous.bundle.entities[0].members.push(member);
+  const preimage: Omit<RelationshipObservation, 'id'> = {
+    sourceId: 'class0', targetId: 'class1', kind: 'class_callee', label: 'static class-callee reference',
+    expression: 'ImportedAlias()', targetSymbol: 'peer.Beta', memberName: 'created', unresolvedReason: null,
+    sources: [member.source]
+  };
+  const observation = { id: `pyref_${createHash('sha256').update(canonicalJSON(preimage)).digest('hex')}`, ...preimage };
+  const document: Extract<ViewDocument, { schemaVersion: 'ideomancer.view-model.v3' }> = {
+    ...previous, schemaVersion: 'ideomancer.view-model.v3', producerVersion: 'view-model-3',
+    relationshipObservations: [...previous.relationshipObservations, observation]
+  };
+  document.input.bundleSha256 = createHash('sha256').update(canonicalJSON(document.bundle)).digest('hex');
+  document.presentation.members.push({ entityId: 'class0', memberIndex: 1, label: member.signature,
+    callableId: null, relationshipIds: [observation.id] });
+  document.presentation.relationships.push({ relationshipId: observation.id, category: 'relationship', arrow: 'dependency',
+    label: 'static class-callee reference', boundaryLabel: null });
+  for (const row of document.presentation.classes) if (['class0', 'class1'].includes(row.entityId)) row.relationshipIds.push(observation.id);
+  return document;
+}

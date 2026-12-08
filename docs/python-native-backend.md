@@ -21,7 +21,7 @@ default-replacement gates are unchanged and are not claimed passed.
 ## API / Interfaces
 
 - `extract SOURCE --python-backend native [--out BASE]` saves static evidence,
-  catalog and baseline `views/view-model/model.json`, with no agent or renderer.
+  catalog and baseline `views/view-model-v3/model.json`, with no agent or renderer.
   The default output container is `.ideomancer/extractions` relative to invocation
   cwd; use the reported application-named `catalogDirectory` afterward.
 - `explore SAVEDDIR --list`, `--kind class|api`, or `--entry ID --view services|network`
@@ -52,6 +52,11 @@ Native evidence uses `ideomancer.evidence.v2`, extractor
 
 `pythonVersion` is omitted; the CPython reference is not a fabricated runtime version.
 
+The current outer view contract is `ideomancer.view-model.v3` / `view-model-3`;
+the embedded `ideomancer.explorer.v1` / `explorer-1` stays frozen. V1/v2 portable
+readers, canonical producers and managed slots remain preserved. This presentation
+version does not change the native extractor or evidence identity.
+
 ## Data Flow
 
 1. Capture selected Python source using the existing Unix no-follow scanner and
@@ -64,9 +69,102 @@ Native evidence uses `ideomancer.evidence.v2`, extractor
    evidence, not a backend-inherited live rescan. Legacy workflow first acceptance
    remains a separate utility and checks native runs with native, never the helper.
 5. Saved catalog browsing, local views, and source-only diagrams need neither Python
-   nor a rescan. Optional SVG rendering and agent/provider access are separate tools.
+    nor a rescan. Optional SVG rendering and agent/provider access are separate tools.
+
+V3 layers a saved class-callee pass over frozen v2 relationship derivation. Supported
+simple/dotted call heads must resolve to real known local/imported class targets
+under unique direct method/class ownership. The ten-field `class_callee` observation
+uses label **static class-callee reference** and a dependency arrow, not an inferred
+instance type. Optional `memberName` records a strictly proven direct `self.field`
+assignment shape, not a type upgrade: `UNKNOWN` is unchanged. Missing/ambiguous,
+header/default/decorator, unsupported nested, opaque/clipped/dynamic proof abstains;
+the raw calls remain. No new extractor, re-extraction, runtime or AI is required
+when existing saved facts suffice. See the [full v3 proof rules, synthetic example,
+check plan and limits](pipeline-contract.md#static-class-callee-references-v3).
+
+The two derivation passes each allow 8,000,000 visits (16,000,000 total); saved
+input retains 32 MiB / 200,000 combined records, combined output 65,536 rows /
+32 citations per row / 32 MiB, and the outer document 32 MiB. Overflow is fatal.
+Interpretation protocols/envelopes are unchanged. Old v1/v2 runs retain their
+baseline only on an unchanged input tree; publishing the new derived sibling slot
+changes its full-tree fingerprint and never rebases an old draft.
 
 ## Edge Cases
+
+### Practical parser reuse and resource policy
+
+New public native extractions use `NativeLimits::practical()` and explicitly select
+`python-native-practical-controls-2` (vendor schema 23). The IDE0001 native-omission
+fix corrects practical construction ownership and finalization scratch accounting,
+not the configured caps. The frozen private CPython-target
+`python-native-target-312-v1-private-controls-5` / default profile remains separate;
+its normative JSON and defaults are unchanged, and G4 remains OPEN and DEFERRED.
+
+- Byte parsing avoids unnecessary operator lookahead. A bounded two-token future
+  cache includes intervening trivia and owned lexical state, so repeated lookahead
+  and subsequent consumption do not tokenize the same cached tokens again.
+- Full parser checkpoints retain version markers into a flat append/remove journal
+  instead of copying the entire preceding token list. Rewinds restore recovery
+  removals and outstanding divergent branches, not just a saved token count.
+- Practical checkpoint admission limits **simultaneously owned snapshots** to 64
+  and conservative snapshot representation charges to 4 MiB. Cumulative checkpoint
+  count remains observable but no longer rejects an ordinary file after 1,024
+  sequential operations. Snapshot estimates inspect owned values, stacks and
+  diagnostics rather than multiplying the current token's spelling length.
+- Actual lexer work, token generation, cumulative allocation and parser work remain
+  bounded. Practical parser work has an explicit 2,000,000-unit ceiling; the strict
+  default remains 200,000. Existing input, depth, diagnostics, semantic and aggregate
+  backstops remain. These are policy units, not measured CPU time or RSS.
+- Practical parsing separates whole import aliases, compound AST fields/clauses,
+  flat BoolOp/Compare operands, comma-separated subscript slices, string parts and
+  whole f-string elements, type parameters, with-items and comprehension fields as
+  owned max-child fork/join regions. Paid parents and the enclosing path remain
+  charged. Comma-separated slices are siblings; repeated postfix operations are not.
+- A prospective adoption scope (`AdoptionScope`) captures baseline B before parsing
+  the primary/LHS. Only exclusive guard entries created after that capture can pay
+  parent credits. It max-joins the old LHS plus the new wrapper against the independent
+  child, retaining prior maxima. Dictionary key/value first children and comprehension
+  heads keep separately paid wrappers; there is no arbitrary depth reset. Genuine
+  binary/postfix nesting still grows and fails at the caps.
+- A practical continuation helper proven to stop on its initial Pratt iteration,
+  or to see a non-postfix token, builds no wrapper. It returns the existing LHS after
+  a zero-debit control poll and max-join, without a 512-byte helper-entry debit.
+  Real operator/postfix entries still pay the full 512-byte charge. `Is`/`Not` keep
+  their compound-lookahead path; strict/default parsing is unchanged.
+- Practical finalization uses `FactSink::finalize_compact`: fallible bounded index
+  sorting plus a keep vector replaces HashSet scratch. Canonical fact/warning order
+  and first-observed-ID deduplication, including conflicting records, are preserved.
+  Cumulative work/control polling and the same 32 MiB sink-working cap still apply;
+  failures retain typed causes, and temporary charges release only after the vectors
+  drop. Strict/default/helper paths keep the old finalizer.
+- Cache hits still poll cancellation. Recovery re-lex, full checkpoints/rewind and
+  finish invalidate speculative futures. Rewind never refunds actual work or the
+  cumulative allocation ledger, and cannot clear terminal resource/cancel failures.
+
+Practical lexing no longer reserves diagnostic-payload storage for every successful
+token. Actual diagnostics retain their count, allocation and fallible buffer guards.
+The five heap-backed numeric diagnostic paths reserve their bounded payload envelope
+before constructing messages; strict/default keeps its historical pre-token charge.
+This avoids unused reservations, not refunds of allocations that actually occurred.
+
+Depth remains 256; input quotas and all existing 32 MiB working quotas are unchanged.
+This is bounded lexer/token-history reuse and construction ownership, not a cap
+raise, whole-parser packrat cache or worker-process sandbox. Owned snapshots still
+copy lexical diagnostic/state data; infallible allocations, wider AST coverage,
+recursion/destruction and polling proofs remain open. A bounded root stack probe
+does not prove universal stack safety or measured RSS bounds. See the
+[resource audit](python-native-resource-audit.md).
+
+Saved extractions and interpreted views are immutable inputs, not live scans.
+Parser improvements require a **new extraction** to recover formerly omitted
+classes; existing interpretation does not recover missing source facts. Use a new
+output location when preserving the old extraction/interpretation for comparison.
+Older artifacts remain validated under their saved identity; they are not rewritten,
+auto-upgraded or rescanned. Strict/default policy identities remain unchanged apart
+from the expected pipeline fingerprint change caused by updated vendor provenance.
+Evidence-consistency checks establish agreement among captured inputs, identities
+and saved facts, not runtime verification or completeness of application behavior.
+Interpretation cannot invent facts omitted by the original extraction.
 
 - `complete` means the scan completed and every selected file yielded accepted
   facts, not exact CPython compatibility or complete application understanding.
@@ -108,6 +206,10 @@ let report = v1::discover(&DiscoverRequest {
 ## Related files
 - [Python analysis](python-analysis.md), [engine API](engine-api.md), [discovery](discovery.md), [agent workflow](agent-workflow.md).
 - `src/analysis/python_ruff/public_native.rs`: evidence bridge and snapshot identity.
+- `src/analysis/python_ruff/facts.rs`, `src/analysis/python_facts.rs`: practical
+  limits selection and compact finalization.
+- `vendor/ruff/crates/ruff_python_parser/src/byte.rs`, `parser/expression.rs`,
+  `parser/statement.rs` beneath that crate's `src/`: construction scopes and parsing.
 - `src/analysis.rs`, `src/engine.rs`, `src/cli.rs`: metadata, API, and CLI selection.
 - `src/discovery.rs`, `src/view_model/`, `src/interpretation.rs`: saved backend,
   baseline producer and frozen-input interpretation; `src/workflow.rs`: legacy freshness.

@@ -297,7 +297,15 @@ impl<'src, 'check> Parser<'src, 'check> {
                 if token == TokenKind::Type {
                     // Type is considered a soft keyword, so we will treat it as an identifier if
                     // it's followed by an unexpected token.
-                    let (first, second) = self.peek2()?;
+                    let (first, second) = if self.tokens.is_legacy() {
+                        self.peek2()?
+                    } else {
+                        let first = self.peek()?;
+                        let second = if first == TokenKind::Name || first.is_soft_keyword() {
+                            self.peek2()?.1
+                        } else { TokenKind::EndOfFile };
+                        (first, second)
+                    };
 
                     if (first == TokenKind::Name || first.is_soft_keyword())
                         && matches!(second, TokenKind::Lsqb | TokenKind::Equal)
@@ -578,10 +586,23 @@ impl<'src, 'check> Parser<'src, 'check> {
         // import ,
         // import x, y,
 
-        let names = self
-            .parse_comma_separated_list_into_vec(RecoveryContextKind::ImportNames, |p| {
+        let names = if !self.tokens.reuse_lookahead() {
+            self.parse_comma_separated_list_into_vec(RecoveryContextKind::ImportNames, |p| {
                 p.parse_alias(ImportStyle::Import)
+            })?
+        } else {
+            let mut aliases = self.tokens.begin_import_aliases()?;
+            let mut names = Vec::new();
+            self.parse_comma_separated_list(RecoveryContextKind::ImportNames, |p| {
+                if let Some(scope) = &mut aliases { p.tokens.next_import_alias(scope)?; }
+                let alias = p.parse_alias(ImportStyle::Import)?;
+                p.reserve(&mut names, 1)?;
+                names.push(alias);
+                Ok(())
             })?;
+            if let Some(scope) = &mut aliases { self.tokens.finish_import_aliases(scope)?; }
+            names
+        };
 
         if names.is_empty() {
             // test_err import_stmt_empty
@@ -659,9 +680,11 @@ impl<'src, 'check> Parser<'src, 'check> {
         // from a import b,
         // from a import b as c,
         // from a import b, c,
+        let mut aliases = self.tokens.begin_import_aliases()?;
         self.parse_comma_separated_list(
             RecoveryContextKind::ImportFromAsNames(parenthesized),
             |parser| {
+                if let Some(scope) = &mut aliases { parser.tokens.next_import_alias(scope)?; }
                 // test_err from_import_dotted_names
                 // from x import a.
                 // from x import a.b
@@ -673,6 +696,7 @@ impl<'src, 'check> Parser<'src, 'check> {
                 Ok(())
             },
         )?;
+        if let Some(scope) = &mut aliases { self.tokens.finish_import_aliases(scope)?; }
 
         if names.is_empty() {
             // test_err from_import_empty_names
@@ -1423,6 +1447,8 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/compound_stmts.html#the-if-statement>
     fn parse_if_statement(&mut self) -> PResult<ast::StmtIf> {
         let _guard = self.enter_parse()?;
+        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::CompoundFields)?;
+        self.tokens.next_practical_child(&mut fields)?;
         let start = self.node_start();
         self.bump(TokenKind::If)?;
 
@@ -1445,6 +1471,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         // test_err if_stmt_empty_body
         // if True:
         // 1 + 1
+        self.tokens.next_practical_child(&mut fields)?;
         let body = self.parse_body(Clause::If)?;
 
         // test_err if_stmt_misspelled_elif
@@ -1454,15 +1481,21 @@ impl<'src, 'check> Parser<'src, 'check> {
         //     pass
         // else:
         //     pass
+        self.tokens.next_practical_child(&mut fields)?;
+        let mut clauses = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::ClauseItems)?;
         let mut elif_else_clauses = self.parse_clauses(Clause::ElIf, |p| {
+            p.tokens.next_practical_child(&mut clauses)?;
             p.parse_elif_or_else_clause(ElifOrElse::Elif)
         })?;
+        self.tokens.finish_practical_construction(&mut clauses)?;
 
         if self.at(TokenKind::Else) {
+            self.tokens.next_practical_child(&mut fields)?;
             self.reserve(&mut elif_else_clauses, 1)?;
             elif_else_clauses.push(self.parse_elif_or_else_clause(ElifOrElse::Else)?);
         }
 
+        self.tokens.finish_practical_construction(&mut fields)?;
         Ok(ast::StmtIf {
             test: Box::new(test.expr),
             body,
@@ -1479,6 +1512,8 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// If the parser isn't positioned at an `elif` or `else` token.
     fn parse_elif_or_else_clause(&mut self, kind: ElifOrElse) -> PResult<ast::ElifElseClause> {
         let _guard = self.enter_parse()?;
+        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::ElifFields)?;
+        self.tokens.next_practical_child(&mut fields)?;
         let start = self.node_start();
         self.bump(kind.as_token_kind())?;
 
@@ -1507,7 +1542,9 @@ impl<'src, 'check> Parser<'src, 'check> {
         //     pass
         self.expect(TokenKind::Colon)?;
 
+        self.tokens.next_practical_child(&mut fields)?;
         let body = self.parse_body(kind.as_clause())?;
+        self.tokens.finish_practical_construction(&mut fields)?;
 
         Ok(ast::ElifElseClause {
             test,
@@ -1526,6 +1563,8 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/compound_stmts.html#the-try-statement>
     fn parse_try_statement(&mut self) -> PResult<ast::StmtTry> {
         let _guard = self.enter_parse()?;
+        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::CompoundFields)?;
+        self.tokens.next_practical_child(&mut fields)?;
         let try_start = self.node_start();
         self.bump(TokenKind::Try)?;
         self.expect(TokenKind::Colon)?;
@@ -1560,7 +1599,10 @@ impl<'src, 'check> Parser<'src, 'check> {
         // except* ExceptionGroup:
         //     pass
         let mut mixed_except_ranges = Vec::new();
+        self.tokens.next_practical_child(&mut fields)?;
+        let mut clauses = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::ClauseItems)?;
         let handlers = self.parse_clauses(Clause::Except, |p| {
+            p.tokens.next_practical_child(&mut clauses)?;
             let (handler, kind) = p.parse_except_clause()?;
             if let ExceptClauseKind::Star(range) = kind {
                 p.add_unsupported_syntax_error(UnsupportedSyntaxErrorKind::ExceptStar, range)?;
@@ -1573,6 +1615,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             }
             Ok(handler)
         })?;
+        self.tokens.finish_practical_construction(&mut clauses)?;
         // Empty handler has `is_star` false.
         let is_star = is_star.unwrap_or_default();
         for handler_err_range in mixed_except_ranges {
@@ -1604,6 +1647,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         if self.options.ast_only && !has_except && self.at(TokenKind::Else) {
             self.add_error(ParseErrorType::UnexpectedExpressionToken, self.current_token_range())?;
         }
+        self.tokens.next_practical_child(&mut fields)?;
         let orelse = if self.eat(TokenKind::Else)? {
             self.expect(TokenKind::Colon)?;
             self.parse_body(Clause::Else)?
@@ -1611,6 +1655,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             vec![]
         };
 
+        self.tokens.next_practical_child(&mut fields)?;
         let (finalbody, has_finally) = if self.eat(TokenKind::Finally)? {
             self.expect(TokenKind::Colon)?;
             (self.parse_body(Clause::Finally)?, true)
@@ -1662,6 +1707,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         // except* KeyError: ...
         // except    *     Error: ...
 
+        self.tokens.finish_practical_construction(&mut fields)?;
         Ok(ast::StmtTry {
             body: try_body,
             handlers,
@@ -1680,6 +1726,8 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// If the parser isn't positioned at an `except` token.
     fn parse_except_clause(&mut self) -> PResult<(ExceptHandler, ExceptClauseKind)> {
         let _guard = self.enter_parse()?;
+        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::ExceptFields)?;
+        self.tokens.next_practical_child(&mut fields)?;
         let start = self.node_start();
         self.bump(TokenKind::Except)?;
 
@@ -1778,6 +1826,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             None
         };
 
+        self.tokens.next_practical_child(&mut fields)?;
         let name = if self.eat(TokenKind::As)? {
             if self.at_name_or_soft_keyword() {
                 // test_ok except_stmt_as_name_soft_keyword
@@ -1812,7 +1861,9 @@ impl<'src, 'check> Parser<'src, 'check> {
 
         self.expect(TokenKind::Colon)?;
 
+        self.tokens.next_practical_child(&mut fields)?;
         let except_body = self.parse_body(Clause::Except)?;
+        self.tokens.finish_practical_construction(&mut fields)?;
 
         Ok((
             ExceptHandler::ExceptHandler(ast::ExceptHandlerExceptHandler {
@@ -1838,6 +1889,8 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/compound_stmts.html#the-for-statement>
     fn parse_for_statement(&mut self, start: TextSize) -> PResult<ast::StmtFor> {
         let _guard = self.enter_parse()?;
+        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::CompoundFields)?;
+        self.tokens.next_practical_child(&mut fields)?;
         self.bump(TokenKind::For)?;
 
         // test_err for_stmt_missing_target
@@ -1891,6 +1944,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         // for x in *a and b: ...
         // for x in yield a: ...
         // for target in x := 1: ...
+        self.tokens.next_practical_child(&mut fields)?;
         let iter = self.parse_expression_list(ExpressionContext::starred_bitwise_or())?;
 
         // test_ok for_iter_unpack_py39
@@ -1917,8 +1971,10 @@ impl<'src, 'check> Parser<'src, 'check> {
 
         self.expect(TokenKind::Colon)?;
 
+        self.tokens.next_practical_child(&mut fields)?;
         let body = self.parse_body(Clause::For)?;
 
+        self.tokens.next_practical_child(&mut fields)?;
         let orelse = if self.eat(TokenKind::Else)? {
             self.expect(TokenKind::Colon)?;
             self.parse_body(Clause::Else)?
@@ -1926,6 +1982,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             vec![]
         };
 
+        self.tokens.finish_practical_construction(&mut fields)?;
         Ok(ast::StmtFor {
             target: Box::new(target.expr),
             iter: Box::new(iter.expr),
@@ -1946,6 +2003,8 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/compound_stmts.html#the-while-statement>
     fn parse_while_statement(&mut self) -> PResult<ast::StmtWhile> {
         let _guard = self.enter_parse()?;
+        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::CompoundFields)?;
+        self.tokens.next_practical_child(&mut fields)?;
         let start = self.node_start();
         self.bump(TokenKind::While)?;
 
@@ -1968,8 +2027,10 @@ impl<'src, 'check> Parser<'src, 'check> {
         //     pass
         self.expect(TokenKind::Colon)?;
 
+        self.tokens.next_practical_child(&mut fields)?;
         let body = self.parse_body(Clause::While)?;
 
+        self.tokens.next_practical_child(&mut fields)?;
         let orelse = if self.eat(TokenKind::Else)? {
             self.expect(TokenKind::Colon)?;
             self.parse_body(Clause::Else)?
@@ -1977,6 +2038,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             vec![]
         };
 
+        self.tokens.finish_practical_construction(&mut fields)?;
         Ok(ast::StmtWhile {
             test: Box::new(test.expr),
             body,
@@ -2233,12 +2295,16 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/compound_stmts.html#the-with-statement>
     fn parse_with_statement(&mut self, start: TextSize) -> PResult<ast::StmtWith> {
         let _guard = self.enter_parse()?;
+        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::CompoundFields)?;
+        self.tokens.next_practical_child(&mut fields)?;
         self.bump(TokenKind::With)?;
 
         let items = self.parse_with_items()?;
         self.expect(TokenKind::Colon)?;
 
+        self.tokens.next_practical_child(&mut fields)?;
         let body = self.parse_body(Clause::With)?;
+        self.tokens.finish_practical_construction(&mut fields)?;
 
         Ok(ast::StmtWith {
             items,
@@ -2265,8 +2331,9 @@ impl<'src, 'check> Parser<'src, 'check> {
         }
 
         let open_paren_range = self.current_token_range();
+        let mut items_scope = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::WithItems)?;
 
-        Ok(if self.at(TokenKind::Lpar) {
+        let items = if self.at(TokenKind::Lpar) {
             if let Some(items) = self.try_parse_parenthesized_with_items()? {
                 // test_ok tuple_context_manager_py38
                 // # parse_options: {"target-version": "3.8"}
@@ -2329,15 +2396,23 @@ impl<'src, 'check> Parser<'src, 'check> {
                 // with (a)[0] + b * c: ...
                 self.parse_comma_separated_list_into_vec(
                     RecoveryContextKind::WithItems(WithItemKind::ParenthesizedExpression),
-                    |p| Ok(p.parse_with_item(WithItemParsingState::Regular)?.item),
+                    |p| {
+                        p.tokens.next_practical_child(&mut items_scope)?;
+                        Ok(p.parse_with_item(WithItemParsingState::Regular)?.item)
+                    },
                 )?
             }
         } else {
             self.parse_comma_separated_list_into_vec(
                 RecoveryContextKind::WithItems(WithItemKind::Unparenthesized),
-                |p| Ok(p.parse_with_item(WithItemParsingState::Regular)?.item),
+                |p| {
+                    p.tokens.next_practical_child(&mut items_scope)?;
+                    Ok(p.parse_with_item(WithItemParsingState::Regular)?.item)
+                },
             )?
-        })
+        };
+        self.tokens.finish_practical_construction(&mut items_scope)?;
+        Ok(items)
     }
 
     /// Try parsing with-items coming after an ambiguous `(` token.
@@ -2367,6 +2442,7 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/compound_stmts.html#grammar-token-python-grammar-with_stmt_contents>
     fn try_parse_parenthesized_with_items(&mut self) -> PResult<Option<Vec<WithItem>>> {
         let _guard = self.enter_parse()?;
+        let mut items_scope = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::SpeculativeWithItems)?;
         let checkpoint = self.checkpoint()?;
 
         // We'll start with the assumption that the with items are parenthesized.
@@ -2384,12 +2460,14 @@ impl<'src, 'check> Parser<'src, 'check> {
         // with (item1, item2 as f1 item3, item4): ...
         // with (item1, item2: ...
         self.parse_comma_separated_list(RecoveryContextKind::WithItems(with_item_kind), |p| {
+            p.tokens.next_practical_child(&mut items_scope)?;
             let parsed_with_item = p.parse_with_item(WithItemParsingState::Speculative)?;
             has_optional_vars |= parsed_with_item.item.optional_vars.is_some();
             p.reserve(&mut parsed_with_items, 1)?;
             parsed_with_items.push(parsed_with_item);
             Ok(())
         })?;
+        self.tokens.finish_practical_construction(&mut items_scope)?;
 
         // Check if our assumption is incorrect and it's actually a parenthesized expression.
         if has_optional_vars {
@@ -2600,7 +2678,11 @@ impl<'src, 'check> Parser<'src, 'check> {
                     node_index: AtomicNodeIndex::dummy(),
                 })
             }
-            TokenKind::Newline if matches!(self.peek2()?, (TokenKind::Indent, TokenKind::Case)) => {
+            TokenKind::Newline if if self.tokens.is_legacy() {
+                matches!(self.peek2()?, (TokenKind::Indent, TokenKind::Case))
+            } else {
+                self.peek()? == TokenKind::Indent && self.peek2()?.1 == TokenKind::Case
+            } => {
                 // `match` is a keyword
 
                 // test_err match_expected_colon
@@ -3721,13 +3803,18 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/compound_stmts.html#type-parameter-lists>
     fn parse_type_params(&mut self) -> PResult<ast::TypeParams> {
         let _guard = self.enter_parse()?;
+        let mut items_scope = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::TypeParams)?;
         let start = self.node_start();
         self.bump(TokenKind::Lsqb)?;
 
         let type_params = self.parse_comma_separated_list_into_vec(
             RecoveryContextKind::TypeParams,
-            Parser::parse_type_param,
+            |p| {
+                p.tokens.next_practical_child(&mut items_scope)?;
+                p.parse_type_param()
+            },
         )?;
+        self.tokens.finish_practical_construction(&mut items_scope)?;
 
         if type_params.is_empty() {
             // test_err type_params_empty
@@ -4030,7 +4117,13 @@ impl<'src, 'check> Parser<'src, 'check> {
     fn classify_match_token(&mut self) -> PResult<MatchTokenKind> {
         assert_eq!(self.current_token_kind(), TokenKind::Match);
 
-        let (first, second) = self.peek2()?;
+        let (first, second) = if self.tokens.is_legacy() {
+            self.peek2()?
+        } else {
+            let first = self.peek()?;
+            let second = if first == TokenKind::Not { self.peek2()?.1 } else { TokenKind::EndOfFile };
+            (first, second)
+        };
 
         Ok(match first {
             // test_ok match_classify_as_identifier_1

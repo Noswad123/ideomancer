@@ -242,8 +242,48 @@ fn owners<'a>(entity: &Value, entities: &BTreeMap<&str, &'a Value>) -> Option<Ve
 }
 
 pub(super) fn build(bundle: &Value, receivers: &Receivers) -> Result<Value, String> {
+    build_core(
+        bundle,
+        receivers,
+        rows(bundle, "relationships")?,
+        BaselineVersion::V1,
+    )
+}
+
+pub(super) fn build_with_relationships(
+    bundle: &Value,
+    receivers: &Receivers,
+    effective_relationships: &[Value],
+) -> Result<Value, String> {
+    build_core(
+        bundle,
+        receivers,
+        effective_relationships,
+        BaselineVersion::V2,
+    )
+}
+
+pub(super) fn build_v3(
+    bundle: &Value,
+    receivers: &Receivers,
+    effective_relationships: &[Value],
+) -> Result<Value, String> {
+    build_core(
+        bundle,
+        receivers,
+        effective_relationships,
+        BaselineVersion::V3,
+    )
+}
+
+fn build_core(
+    bundle: &Value,
+    receivers: &Receivers,
+    relationships: &[Value],
+    version: BaselineVersion,
+) -> Result<Value, String> {
+    let v2 = version != BaselineVersion::V1;
     let entities = index(rows(bundle, "entities")?, "id")?;
-    let relationships = rows(bundle, "relationships")?;
     let mut outgoing: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
     let mut adjacent: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
     for relation in relationships {
@@ -351,6 +391,36 @@ pub(super) fn build(bundle: &Value, receivers: &Receivers) -> Result<Value, Stri
                 .into_iter()
                 .flatten()
                 .filter(|r| {
+                    if v2 && r.get("memberName").is_some() {
+                        return if member["kind"] == "field" {
+                            (matches!(
+                                text(r, "kind"),
+                                "attribute_type" | "stores_parameter" | "type_argument"
+                            ) || (version == BaselineVersion::V3 && r["kind"] == "class_callee"))
+                                && r["memberName"].is_string()
+                                && r["memberName"] == member["name"]
+                        } else {
+                            // Parameter names are not method names. Saved method
+                            // ranges locate annotation citations without guessing a name.
+                            matches!(
+                                text(r, "kind"),
+                                "parameter_type" | "return_type" | "type_argument"
+                            ) && !member["source"].is_null()
+                                && r["sources"].as_array().is_some_and(|sources| {
+                                    sources.iter().any(|s| {
+                                        s["path"] == member["source"]["path"]
+                                            && s["line"]
+                                                .as_u64()
+                                                .zip(member["source"]["line"].as_u64())
+                                                .is_some_and(|(a, b)| a >= b)
+                                            && s["endLine"]
+                                                .as_u64()
+                                                .zip(member["source"]["endLine"].as_u64())
+                                                .is_some_and(|(a, b)| a <= b)
+                                    })
+                                })
+                        };
+                    }
                     member["kind"] == "field"
                         && matches!(
                             text(r, "kind"),
@@ -443,15 +513,33 @@ pub(super) fn build(bundle: &Value, receivers: &Receivers) -> Result<Value, Stri
     let relation_rows: Vec<_> = relationships.iter().map(|r| {
         let (category, arrow, caption) = match text(r,"kind") {
             "extends" => ("inheritance","inheritance","extends"),
+            "stores_parameter" if v2 => ("relationship","association","observed parameter store"),
             "stores_parameter" => ("relationship","association","holds reference"),
+            "parameter_type" if v2 => ("relationship","dependency","declared parameter type"),
+            "return_type" if v2 => ("relationship","dependency","declared return type"),
+            "attribute_type" if v2 => ("relationship","dependency","declared attribute type"),
+            "base_type" if v2 => ("relationship","dependency","generic base reference"),
+             "type_argument" if v2 => ("relationship","dependency","generic type argument"),
+             "class_callee" if version == BaselineVersion::V3 => ("relationship","dependency","static class-callee reference"),
             "uses_factory_binding" => ("relationship","dependency","uses factory binding"),
             "creates" => ("relationship","dependency","creates"),
             _ => ("unsupported","none","Unsupported relationship"),
         };
         json!({"relationshipId":r["id"],"category":category,"arrow":arrow,"label":caption,
             "boundaryLabel":if r["targetId"].is_null() {
+                if v2 && r.get("targetSymbol").is_some() {
+                    let reason = match text(r, "unresolvedReason") {
+                        "missing_extraction" => "Declaration unavailable: source extraction failed",
+                        "target_not_declared" => "Target not declared in saved facts",
+                        "external_or_unscanned_module" => "External or unscanned module",
+                        "ambiguous_saved_binding" => "Ambiguous saved binding",
+                        _ => "Unsupported reference",
+                    };
+                    json!(format!("{}: {reason}", text(r, "targetSymbol")))
+                } else {
                 let full = format!("Unresolved {}: {}",text(r,"kind"),r["label"].as_str().filter(|s| !s.is_empty()).unwrap_or("unknown target"));
                 json!(if full.chars().count() > 120 {format!("{}...",full.chars().take(117).collect::<String>())} else {full})
+                }
             } else {Value::Null}})
     }).collect();
     Ok(

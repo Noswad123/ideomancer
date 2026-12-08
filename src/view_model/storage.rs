@@ -35,10 +35,10 @@ struct Receipt {
     model_sha256: String,
 }
 
-fn receipt(model: &Value, bytes: &[u8]) -> Result<Vec<u8>, String> {
+pub(super) fn receipt(model: &Value, bytes: &[u8]) -> Result<Vec<u8>, String> {
     serde_json::to_vec(&Receipt {
         schema_version: RECEIPT_VERSION.into(),
-        producer_version: POLICY.into(),
+        producer_version: text(model, "producerVersion").into(),
         snapshot_id: text(&model["input"], "snapshotId").into(),
         catalog_sha256: text(&model["input"], "catalogSha256").into(),
         evidence_sha256: text(&model["input"], "evidenceSha256").into(),
@@ -69,9 +69,25 @@ pub(crate) fn validate_slot(
     catalog_sha256: &str,
     evidence_sha256: &str,
 ) -> Result<Canonical, String> {
-    let canonical = canonical(catalog, evidence, catalog_sha256, evidence_sha256, None)?;
+    let canonical = canonical_version(
+        catalog,
+        evidence,
+        catalog_sha256,
+        evidence_sha256,
+        None,
+        slot_version(path)?,
+    )?;
     validate_known(path, &canonical.document, &canonical.bytes)?;
     Ok(canonical)
+}
+
+fn slot_version(path: &Path) -> Result<BaselineVersion, String> {
+    match path.file_name().and_then(|name| name.to_str()) {
+        Some("view-model") => Ok(BaselineVersion::V1),
+        Some("view-model-v2") => Ok(BaselineVersion::V2),
+        Some("view-model-v3") => Ok(BaselineVersion::V3),
+        _ => Err("Unknown managed view-model slot".into()),
+    }
 }
 
 pub(crate) fn validate_slot_cached(
@@ -85,12 +101,13 @@ pub(crate) fn validate_slot_cached(
     let Some(explorer) = explorer else {
         return super::validate_slot(path, catalog, evidence, catalog_sha256, evidence_sha256);
     };
-    let canonical = canonical(
+    let canonical = canonical_version(
         catalog,
         evidence,
         catalog_sha256,
         evidence_sha256,
         Some(explorer),
+        slot_version(path)?,
     )?;
     validate_known(path, &canonical.document, &canonical.bytes)?;
     Ok(canonical)
@@ -138,7 +155,7 @@ pub(crate) fn export(path: &Path) -> Result<ExportReport, String> {
     let bytes = &canonical.bytes;
     let receipt_bytes = receipt(model, bytes)?;
     let base = crate::analyze::create_storage(&store.directory.join("views"))?;
-    let destination = base.join("view-model");
+    let destination = base.join("view-model-v3");
     let previous = workflow::tree_snapshot(&destination)?;
     let reused = previous.is_some();
     if reused {
@@ -148,7 +165,7 @@ pub(crate) fn export(path: &Path) -> Result<ExportReport, String> {
         None
     } else {
         let stage = tempfile::Builder::new()
-            .prefix(".view-model-init-")
+            .prefix(".view-model-v3-init-")
             .tempdir_in(&base)
             .map_err(|e| e.to_string())?;
         discovery::write_new(&stage.path().join("model.json"), bytes)?;
@@ -177,8 +194,8 @@ pub(crate) fn export(path: &Path) -> Result<ExportReport, String> {
     validate_known(&destination, model, bytes)?;
     let mut published = workflow::tree_snapshot(&store.directory)?
         .ok_or("Catalog disappeared after publication")?;
-    published.retain(|path, _| !path.starts_with("views/view-model"));
-    expected.retain(|path, _| !path.starts_with("views/view-model"));
+    published.retain(|path, _| !path.starts_with("views/view-model-v3"));
+    expected.retain(|path, _| !path.starts_with("views/view-model-v3"));
     if published != expected {
         return Err("Catalog storage changed during view publication".into());
     }

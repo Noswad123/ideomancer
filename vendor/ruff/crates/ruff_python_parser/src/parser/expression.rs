@@ -253,8 +253,10 @@ impl<'src, 'check> Parser<'src, 'check> {
     ) -> PResult<ParsedExpr> {
         let _guard = self.enter_parse()?;
         let start = self.node_start();
+        let mut adoption = self.tokens.capture_adoption()?;
         let lhs = self.parse_lhs_expression(left_precedence, context)?;
-        self.parse_binary_expression_or_higher_recursive(lhs, left_precedence, context, start)
+        self.tokens.complete_adoption_lhs(&mut adoption)?;
+        self.parse_binary_expression_or_higher_recursive(lhs, left_precedence, context, start, adoption)
     }
 
     pub(super) fn parse_binary_expression_or_higher_recursive(
@@ -263,8 +265,28 @@ impl<'src, 'check> Parser<'src, 'check> {
         left_precedence: OperatorPrecedence,
         context: ExpressionContext,
         start: TextSize,
+        mut adoption: Option<crate::byte::AdoptionScope>,
     ) -> PResult<ParsedExpr> {
+        if self.tokens.reuse_lookahead() {
+            let current = self.current_token_kind();
+            // This helper constructs nothing if its FIRST iteration must break.
+            // Is/Not retain the old path: classifying them can require a peek,
+            // including its source-fault/recovery behavior. No speculative peek
+            // is introduced here. Strict/text keep their original entry timing.
+            let no_continuation = !matches!(current, TokenKind::Is | TokenKind::Not)
+                && ((current == TokenKind::In && context.is_in_excluded())
+                    || BinaryLikeOperator::try_from_tokens(current, TokenKind::EndOfFile)
+                        .is_none_or(|operator| operator.is_stopped_by(left_precedence)));
+            if no_continuation {
+                self.tokens.work(0)?;
+                // No helper entry/AST wrapper exists to credit. Finish at the
+                // captured depth and retain the complete already-built LHS.
+                self.tokens.finish_adoption(&mut adoption)?;
+                return Ok(left);
+            }
+        }
         let mut guard = self.enter_parse()?;
+        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
         let mut progress = ParserProgress::default();
 
         loop {
@@ -278,7 +300,14 @@ impl<'src, 'check> Parser<'src, 'check> {
                 break;
             }
 
-            let Some(operator) = BinaryLikeOperator::try_from_tokens(current_token, self.peek()?)
+            // Only the two compound comparisons depend on the following token.
+            // Keep the legacy provider's eager lookahead/error timing unchanged.
+            let following = if self.tokens.is_legacy() || matches!(current_token, TokenKind::Is | TokenKind::Not) {
+                self.peek()?
+            } else {
+                TokenKind::EndOfFile
+            };
+            let Some(operator) = BinaryLikeOperator::try_from_tokens(current_token, following)
             else {
                 // Not an operator.
                 break;
@@ -286,17 +315,14 @@ impl<'src, 'check> Parser<'src, 'check> {
 
             let new_precedence = operator.precedence();
 
-            let stop_at_current_operator = if new_precedence.is_right_associative() {
-                new_precedence < left_precedence
-            } else {
-                new_precedence <= left_precedence
-            };
-
-            if stop_at_current_operator {
+            if operator.is_stopped_by(left_precedence) {
                 break;
             }
 
-            self.extend_parse(&mut guard)?;
+            // The retained reduction pays the new BinOp/BoolOp/Compare root
+            // BEFORE separating its independent child from the joined old LHS.
+            self.extend_adoption_parse(&mut guard, &mut adoption)?;
+            self.tokens.begin_adoption_child(&mut adoption)?;
             left.expr = match operator {
                 BinaryLikeOperator::Boolean(bool_op) => {
                     Expr::BoolOp(self.parse_boolean_expression(left.expr, start, bool_op, context)?)
@@ -318,6 +344,7 @@ impl<'src, 'check> Parser<'src, 'check> {
                     })
                 }
             };
+            self.tokens.join_adoption_child(&mut adoption)?;
             if self.options.ast_only {
                 // Grouping of the left operand does not enclose this new expression.
                 // A whole-expression group is restored only by parse_parenthesized_expression.
@@ -325,6 +352,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             }
         }
 
+        self.tokens.finish_adoption(&mut adoption)?;
         Ok(left)
     }
 
@@ -356,13 +384,30 @@ impl<'src, 'check> Parser<'src, 'check> {
         }
 
         if token == TokenKind::Name {
+            if self.tokens.reuse_lookahead() {
+                return self.parse_practical_primary_expression(start);
+            }
             return self.parse_plain_name_lhs_expression(start);
         }
 
+        if self.tokens.reuse_lookahead() {
+            return self.parse_practical_primary_expression(start);
+        }
         let lhs = self.parse_atom()?;
 
         Ok(ParsedExpr {
-            expr: self.parse_postfix_expression(lhs.expr, start, None)?,
+            expr: self.parse_postfix_expression(lhs.expr, start, None, None)?,
+            is_parenthesized: lhs.is_parenthesized,
+        })
+    }
+
+    #[inline(never)]
+    fn parse_practical_primary_expression(&mut self, start: TextSize) -> PResult<ParsedExpr> {
+        let mut adoption = self.tokens.capture_adoption()?;
+        let lhs = self.parse_atom()?;
+        self.tokens.complete_adoption_lhs(&mut adoption)?;
+        Ok(ParsedExpr {
+            expr: self.parse_postfix_expression(lhs.expr, start, None, adoption)?,
             is_parenthesized: lhs.is_parenthesized,
         })
     }
@@ -391,6 +436,7 @@ impl<'src, 'check> Parser<'src, 'check> {
                 lhs.expr,
                 start,
                 if first_call { construction_scope.as_mut() } else { None },
+                None,
             )?,
             is_parenthesized: lhs.is_parenthesized,
         })
@@ -726,30 +772,46 @@ impl<'src, 'check> Parser<'src, 'check> {
         mut lhs: Expr,
         start: TextSize,
         mut first_call_scope: Option<&mut PlainNameFirstCallConstructionScope>,
+        mut adoption: Option<crate::byte::AdoptionScope>,
     ) -> PResult<Expr> {
+        if self.tokens.reuse_lookahead()
+            && !matches!(self.current_token_kind(), TokenKind::Lpar | TokenKind::Lsqb | TokenKind::Dot) {
+            // With no adopting suffix this helper owns/builds no AST node.
+            // Still check sticky control even for a conservative None capture.
+            self.tokens.work(0)?;
+            self.tokens.finish_adoption(&mut adoption)?;
+            return Ok(lhs);
+        }
         let mut guard = self.enter_parse()?;
-        Ok(loop {
+        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
+        loop {
+            if !matches!(self.current_token_kind(), TokenKind::Lpar | TokenKind::Lsqb | TokenKind::Dot) { break; }
+            // One retained entry per actual Call/Attribute/Subscript adoption.
+            // Call's Arguments and slice/attribute helpers keep their own entry
+            // charges inside the child path; no prior chain history is refunded.
+            self.extend_adoption_parse(&mut guard, &mut adoption)?;
+            self.tokens.begin_adoption_child(&mut adoption)?;
             lhs = match self.current_token_kind() {
                 TokenKind::Lpar => {
-                    self.extend_parse(&mut guard)?;
                     Expr::Call(self.parse_call_expression(lhs, start)?)
                 }
                 TokenKind::Lsqb => {
-                    self.extend_parse(&mut guard)?;
                     Expr::Subscript(self.parse_subscript_expression(lhs, start)?)
                 }
                 TokenKind::Dot => {
-                    self.extend_parse(&mut guard)?;
                     Expr::Attribute(self.parse_attribute_expression(lhs, start)?)
                 }
-                _ => break lhs,
+                _ => unreachable!(),
             };
+            self.tokens.join_adoption_child(&mut adoption)?;
             // Only the immediate first call receives a scope. Join at D + 2
             // before checking or precharging any later adopting suffix.
             if let Some(scope) = first_call_scope.take() {
                 self.tokens.plain_name_finish_first_call(scope)?;
             }
-        })
+        }
+        self.tokens.finish_adoption(&mut adoption)?;
+        Ok(lhs)
     }
 
     /// Parse a call expression.
@@ -824,8 +886,10 @@ impl<'src, 'check> Parser<'src, 'check> {
                     seen_keyword_unpacking = true;
                 } else {
                     let start = parser.node_start();
+                    let mut generator_adoption = parser.tokens.capture_adoption()?;
                     let mut parsed_expr = parser
                         .parse_named_expression_or_higher(ExpressionContext::starred_conditional())?;
+                    parser.tokens.complete_adoption_lhs(&mut generator_adoption)?;
 
                     match parser.current_token_kind() {
                         TokenKind::Async | TokenKind::For => {
@@ -836,14 +900,14 @@ impl<'src, 'check> Parser<'src, 'check> {
                                 )?;
                             }
 
-                            parsed_expr = Expr::Generator(parser.parse_generator_expression(
-                                parsed_expr.expr,
-                                start,
-                                Parenthesized::No,
-                            )?)
-                            .into();
+                            parsed_expr = Expr::Generator(if generator_adoption.is_some() {
+                                parser.parse_generator_expression_captured(parsed_expr.expr, start, Parenthesized::No, generator_adoption)?
+                            } else {
+                                parser.parse_generator_expression(parsed_expr.expr, start, Parenthesized::No)?
+                            }).into();
                         }
                         _ => {
+                            parser.tokens.finish_adoption(&mut generator_adoption)?;
                             if seen_keyword_unpacking
                                 && parsed_expr.is_unparenthesized_starred_expr()
                             {
@@ -999,11 +1063,14 @@ impl<'src, 'check> Parser<'src, 'check> {
             self.reserve(&mut slices, 1)?;
             slices.push(slice);
 
+            let mut items_scope = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::SubscriptItems)?;
             self.parse_comma_separated_list(RecoveryContextKind::Slices, |parser| {
+                parser.tokens.next_practical_child(&mut items_scope)?;
                 parser.reserve(&mut slices, 1)?;
                 slices.push(parser.parse_slice()?);
                 Ok(())
             })?;
+            self.tokens.finish_practical_construction(&mut items_scope)?;
 
             slice = Expr::Tuple(ast::ExprTuple {
                 elts: slices,
@@ -1248,6 +1315,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         context: ExpressionContext,
     ) -> PResult<ast::ExprBoolOp> {
         let _guard = self.enter_parse()?;
+        let mut operands = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::BooleanOperands)?;
         self.bump(TokenKind::from(op))?;
 
         let mut values = Vec::new();
@@ -1260,6 +1328,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         loop {
             progress.assert_progressing(self);
 
+            self.tokens.next_practical_child(&mut operands)?;
             let parsed_expr =
                 self.parse_binary_expression_or_higher(OperatorPrecedence::from(op), context)?;
             self.reserve(&mut values, 1)?;
@@ -1270,6 +1339,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             }
         }
 
+        self.tokens.finish_practical_construction(&mut operands)?;
         Ok(ast::ExprBoolOp {
             values,
             op,
@@ -1346,6 +1416,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         context: ExpressionContext,
     ) -> PResult<ast::ExprCompare> {
         let _guard = self.enter_parse()?;
+        let mut operands = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::ComparisonOperands)?;
         let op = self.bump_cmp_op(op)?;
 
         let mut comparators = vec![];
@@ -1358,6 +1429,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         loop {
             progress.assert_progressing(self);
 
+            self.tokens.next_practical_child(&mut operands)?;
             self.reserve(&mut comparators, 1)?;
             comparators.push(
                 self.parse_binary_expression_or_higher(
@@ -1372,7 +1444,12 @@ impl<'src, 'check> Parser<'src, 'check> {
                 break;
             }
 
-            let Some(next_op) = helpers::token_kind_to_cmp_op([next_token, self.peek()?]) else {
+            let following = if self.tokens.is_legacy() || matches!(next_token, TokenKind::Is | TokenKind::Not) {
+                self.peek()?
+            } else {
+                TokenKind::EndOfFile
+            };
+            let Some(next_op) = helpers::token_kind_to_cmp_op([next_token, following]) else {
                 break;
             };
 
@@ -1381,6 +1458,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             operators.push(next_op);
         }
 
+        self.tokens.finish_practical_construction(&mut operands)?;
         self.charge_allocation(operators.len().saturating_mul(std::mem::size_of::<CmpOp>()))?;
         self.charge_allocation(comparators.len().saturating_mul(std::mem::size_of::<Expr>()))?;
         Ok(ast::ExprCompare {
@@ -1401,6 +1479,7 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/grammar.html> (Search "strings:")
     pub(super) fn parse_strings(&mut self) -> PResult<Expr> {
         let _guard = self.enter_parse()?;
+        let mut parts = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::StringParts)?;
         const STRING_START_SET: TokenSet = TokenSet::new([
             TokenKind::String,
             TokenKind::FStringStart,
@@ -1415,6 +1494,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         while self.at_ts(STRING_START_SET) {
             progress.assert_progressing(self);
 
+            self.tokens.next_practical_child(&mut parts)?;
             self.reserve(&mut strings, 1)?;
             if self.at(TokenKind::String) {
                 strings.push(self.parse_string_or_byte_literal()?);
@@ -1451,6 +1531,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             }
         }
 
+        self.tokens.finish_practical_construction(&mut parts)?;
         let range = self.node_range(start);
 
         Ok(match strings.len() {
@@ -1841,12 +1922,14 @@ impl<'src, 'check> Parser<'src, 'check> {
         string_kind: InterpolatedStringKind,
     ) -> PResult<ast::InterpolatedStringElements> {
         let _guard = self.enter_parse()?;
+        let mut items_scope = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::InterpolatedElements)?;
         let mut elements = vec![];
         let middle_token_kind = string_kind.middle_token();
 
         self.parse_list(
             RecoveryContextKind::InterpolatedStringElements(elements_kind),
             |parser| {
+                parser.tokens.next_practical_child(&mut items_scope)?;
                 let element = match parser.current_token_kind() {
                     TokenKind::Lbrace => ast::InterpolatedStringElement::from(
                         parser.parse_interpolated_element(flags, string_kind)?,
@@ -1904,6 +1987,7 @@ impl<'src, 'check> Parser<'src, 'check> {
             },
         )?;
 
+        self.tokens.finish_practical_construction(&mut items_scope)?;
         self.charge_allocation(elements.len().saturating_mul(std::mem::size_of::<InterpolatedStringElement>()))?;
         Ok(ast::InterpolatedStringElements::from(elements))
     }
@@ -2134,8 +2218,10 @@ impl<'src, 'check> Parser<'src, 'check> {
         }
 
         // Parse the first element with a more general rule and limit it later.
+        let mut adoption = self.tokens.capture_adoption()?;
         let first_element =
             self.parse_named_expression_or_higher(ExpressionContext::starred_bitwise_or())?;
+        self.tokens.complete_adoption_lhs(&mut adoption)?;
 
         Ok(match self.current_token_kind() {
             TokenKind::Async | TokenKind::For => {
@@ -2148,9 +2234,12 @@ impl<'src, 'check> Parser<'src, 'check> {
                     )?;
                 }
 
-                Expr::ListComp(self.parse_list_comprehension_expression(first_element.expr, start)?)
+                Expr::ListComp(self.parse_list_comprehension_expression(first_element.expr, start, adoption)?)
             }
-            _ => Expr::List(self.parse_list_expression(first_element.expr, start)?),
+            _ => {
+                self.tokens.finish_adoption(&mut adoption)?;
+                Expr::List(self.parse_list_expression(first_element.expr, start)?)
+            }
         })
     }
 
@@ -2186,22 +2275,31 @@ impl<'src, 'check> Parser<'src, 'check> {
             }));
         }
 
+        let mut adoption = self.tokens.capture_adoption()?;
         if self.eat(TokenKind::DoubleStar)? {
             // Handle dictionary unpacking. Here, the grammar is `'**' bitwise_or`
             // which requires limiting the expression.
             let value = self.parse_expression_with_bitwise_or_precedence()?;
 
-            return Ok(Expr::Dict(self.parse_dictionary_expression(None, value.expr, start)?));
+            self.tokens.complete_adoption_lhs(&mut adoption)?;
+            return Ok(Expr::Dict(self.parse_dictionary_expression(None, value.expr, start, adoption)?));
         }
 
         // For dictionary expressions, the key uses the `expression` rule while for
         // set expressions, the element uses the `star_expression` rule. So, use the
         // one that is more general and limit it later.
+        // The set/dict owner entry already pays the prospective container root.
+        // Capture before the first key, not after its subtree; only a confirmed
+        // colon separates the independent key/value fields of that root.
+        let mut head = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::DictionaryFields)?;
+        self.tokens.next_practical_child(&mut head)?;
         let key_or_element =
             self.parse_named_expression_or_higher(ExpressionContext::starred_bitwise_or())?;
 
         Ok(match self.current_token_kind() {
             TokenKind::Async | TokenKind::For => {
+                self.tokens.finish_practical_construction(&mut head)?;
+                self.tokens.complete_adoption_lhs(&mut adoption)?;
                 if key_or_element.is_unparenthesized_starred_expr() {
                     self.add_error(
                         ParseErrorType::IterableUnpackingInComprehension,
@@ -2229,7 +2327,7 @@ impl<'src, 'check> Parser<'src, 'check> {
                     )?;
                 }
 
-                Expr::SetComp(self.parse_set_comprehension_expression(key_or_element.expr, start)?)
+                Expr::SetComp(self.parse_set_comprehension_expression(key_or_element.expr, start, adoption)?)
             }
             TokenKind::Colon => {
                 // Now, we know that it's either a dictionary expression or a dictionary comprehension.
@@ -2249,23 +2347,33 @@ impl<'src, 'check> Parser<'src, 'check> {
                 }
 
                 self.bump(TokenKind::Colon)?;
+                self.tokens.next_practical_child(&mut head)?;
                 let value = self.parse_conditional_expression_or_higher()?;
+                self.tokens.finish_practical_construction(&mut head)?;
+                self.tokens.complete_adoption_lhs(&mut adoption)?;
 
                 if matches!(self.current_token_kind(), TokenKind::Async | TokenKind::For) {
                     Expr::DictComp(self.parse_dictionary_comprehension_expression(
                         key_or_element.expr,
                         value.expr,
                         start,
+                        adoption,
                     )?)
                 } else {
                     Expr::Dict(self.parse_dictionary_expression(
                         Some(key_or_element.expr),
                         value.expr,
                         start,
+                        adoption,
                     )?)
                 }
             }
-            _ => Expr::Set(self.parse_set_expression(key_or_element, start)?),
+            _ => {
+                self.tokens.finish_practical_construction(&mut head)?;
+                self.tokens.complete_adoption_lhs(&mut adoption)?;
+                self.tokens.finish_adoption(&mut adoption)?;
+                Expr::Set(self.parse_set_expression(key_or_element, start)?)
+            }
         })
     }
 
@@ -2302,11 +2410,14 @@ impl<'src, 'check> Parser<'src, 'check> {
 
         // Use the more general rule of the three to parse the first element
         // and limit it later.
+        let mut adoption = self.tokens.capture_adoption()?;
         let mut parsed_expr =
             self.parse_named_expression_or_higher(ExpressionContext::yield_or_starred_bitwise_or())?;
+        self.tokens.complete_adoption_lhs(&mut adoption)?;
 
         Ok(match self.current_token_kind() {
             TokenKind::Comma => {
+                self.tokens.finish_adoption(&mut adoption)?;
                 // grammar: `tuple`
                 let tuple =
                     self.parse_tuple_expression(parsed_expr.expr, start, Parenthesized::Yes, |p| {
@@ -2327,10 +2438,11 @@ impl<'src, 'check> Parser<'src, 'check> {
                     )?;
                 }
 
-                let generator = Expr::Generator(self.parse_generator_expression(
+                let generator = Expr::Generator(self.parse_generator_expression_captured(
                     parsed_expr.expr,
                     start,
                     Parenthesized::Yes,
+                    adoption,
                 )?);
 
                 ParsedExpr {
@@ -2339,6 +2451,7 @@ impl<'src, 'check> Parser<'src, 'check> {
                 }
             }
             _ => {
+                self.tokens.finish_adoption(&mut adoption)?;
                 // grammar: `group`
                 if parsed_expr.expr.is_starred_expr() {
                     self.add_error(ParseErrorType::InvalidStarredExpressionUsage, &parsed_expr)?;
@@ -2527,8 +2640,11 @@ impl<'src, 'check> Parser<'src, 'check> {
         key: Option<Expr>,
         value: Expr,
         start: TextSize,
+        mut adoption: Option<crate::byte::AdoptionScope>,
     ) -> PResult<ast::ExprDict> {
-        let _guard = self.enter_parse()?;
+        let mut guard = self.enter_parse()?;
+        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
+        self.tokens.begin_adoption_child(&mut adoption)?;
         if !self.at_sequence_end() {
             self.expect(TokenKind::Comma)?;
         }
@@ -2537,7 +2653,9 @@ impl<'src, 'check> Parser<'src, 'check> {
         self.reserve(&mut items, 1)?;
         items.push(ast::DictItem { key, value });
 
-        // Begin at D after retaining the full first item and enclosing path.
+        // Strict: retain the full first item and enclosing path as before.
+        // Practical: the prospective owner above retains the joined first
+        // key/value maximum separately; this path starts at its paid B+k.
         // The first D+1 callback captures all of B, including the helper entry;
         // zero callbacks never decrease it. Only fresh, independent DictItems
         // fork: keep each whole key/colon/value (and recovery) or unpack charged.
@@ -2555,13 +2673,18 @@ impl<'src, 'check> Parser<'src, 'check> {
                     value: parser.parse_expression_with_bitwise_or_precedence()?.expr,
                 });
             } else {
+                let mut fields = parser.tokens.begin_practical_construction(crate::byte::PracticalRegion::DictionaryFields)?;
+                parser.tokens.next_practical_child(&mut fields)?;
                 let key = parser.parse_conditional_expression_or_higher()?.expr;
                 parser.expect(TokenKind::Colon)?;
 
                 parser.reserve(&mut items, 1)?;
+                parser.tokens.next_practical_child(&mut fields)?;
+                let value = parser.parse_conditional_expression_or_higher()?.expr;
+                parser.tokens.finish_practical_construction(&mut fields)?;
                 items.push(ast::DictItem {
                     key: Some(key),
-                    value: parser.parse_conditional_expression_or_higher()?.expr,
+                    value,
                 });
             }
             Ok(())
@@ -2570,6 +2693,8 @@ impl<'src, 'check> Parser<'src, 'check> {
         if let Some(scope) = &mut construction {
             self.tokens.finish_dictionary_item_construction(scope)?;
         }
+        self.tokens.join_adoption_child(&mut adoption)?;
+        self.tokens.finish_adoption(&mut adoption)?;
 
         self.expect(TokenKind::Rbrace)?;
 
@@ -2588,6 +2713,7 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/expressions.html#grammar-token-python-grammar-comp_for>
     fn parse_generators(&mut self) -> PResult<Vec<ast::Comprehension>> {
         let _guard = self.enter_parse()?;
+        let mut generators_scope = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::Generators)?;
         const GENERATOR_SET: TokenSet = TokenSet::new([TokenKind::For, TokenKind::Async]);
 
         let mut generators = vec![];
@@ -2595,10 +2721,12 @@ impl<'src, 'check> Parser<'src, 'check> {
 
         while self.at_ts(GENERATOR_SET) {
             progress.assert_progressing(self);
+            self.tokens.next_practical_child(&mut generators_scope)?;
             self.reserve(&mut generators, 1)?;
             generators.push(self.parse_comprehension()?);
         }
 
+        self.tokens.finish_practical_construction(&mut generators_scope)?;
         Ok(generators)
     }
 
@@ -2611,6 +2739,8 @@ impl<'src, 'check> Parser<'src, 'check> {
     /// See: <https://docs.python.org/3/reference/expressions.html#displays-for-lists-sets-and-dictionaries>
     fn parse_comprehension(&mut self) -> PResult<ast::Comprehension> {
         let _guard = self.enter_parse()?;
+        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::ComprehensionFields)?;
+        self.tokens.next_practical_child(&mut fields)?;
         let start = self.node_start();
 
         let is_async = self.eat(TokenKind::Async)?;
@@ -2631,6 +2761,7 @@ impl<'src, 'check> Parser<'src, 'check> {
         self.validate_assignment_target(&target.expr)?;
 
         self.expect(TokenKind::In)?;
+        self.tokens.next_practical_child(&mut fields)?;
         let iter = self.parse_simple_expression(ExpressionContext::default())?;
 
         let mut ifs = vec![];
@@ -2639,12 +2770,14 @@ impl<'src, 'check> Parser<'src, 'check> {
         while self.eat(TokenKind::If)? {
             progress.assert_progressing(self);
 
+            self.tokens.next_practical_child(&mut fields)?;
             let parsed_expr = self.parse_simple_expression(ExpressionContext::default())?;
 
             self.reserve(&mut ifs, 1)?;
             ifs.push(parsed_expr.expr);
         }
 
+        self.tokens.finish_practical_construction(&mut fields)?;
         Ok(ast::Comprehension {
             range: self.node_range(start),
             node_index: AtomicNodeIndex::dummy(),
@@ -2667,8 +2800,19 @@ impl<'src, 'check> Parser<'src, 'check> {
         start: TextSize,
         parenthesized: Parenthesized,
     ) -> PResult<ast::ExprGenerator> {
-        let _guard = self.enter_parse()?;
+        self.parse_generator_expression_captured(element, start, parenthesized, None)
+    }
+
+    fn parse_generator_expression_captured(
+        &mut self, element: Expr, start: TextSize, parenthesized: Parenthesized,
+        mut adoption: Option<crate::byte::AdoptionScope>,
+    ) -> PResult<ast::ExprGenerator> {
+        let mut guard = self.enter_parse()?;
+        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
+        self.tokens.begin_adoption_child(&mut adoption)?;
         let generators = self.parse_generators()?;
+        self.tokens.join_adoption_child(&mut adoption)?;
+        self.tokens.finish_adoption(&mut adoption)?;
 
         if parenthesized.is_yes() {
             self.expect(TokenKind::Rpar)?;
@@ -2690,9 +2834,14 @@ impl<'src, 'check> Parser<'src, 'check> {
         &mut self,
         element: Expr,
         start: TextSize,
+        mut adoption: Option<crate::byte::AdoptionScope>,
     ) -> PResult<ast::ExprListComp> {
-        let _guard = self.enter_parse()?;
+        let mut guard = self.enter_parse()?;
+        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
+        self.tokens.begin_adoption_child(&mut adoption)?;
         let generators = self.parse_generators()?;
+        self.tokens.join_adoption_child(&mut adoption)?;
+        self.tokens.finish_adoption(&mut adoption)?;
 
         self.expect(TokenKind::Rsqb)?;
 
@@ -2712,9 +2861,14 @@ impl<'src, 'check> Parser<'src, 'check> {
         key: Expr,
         value: Expr,
         start: TextSize,
+        mut adoption: Option<crate::byte::AdoptionScope>,
     ) -> PResult<ast::ExprDictComp> {
-        let _guard = self.enter_parse()?;
+        let mut guard = self.enter_parse()?;
+        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
+        self.tokens.begin_adoption_child(&mut adoption)?;
         let generators = self.parse_generators()?;
+        self.tokens.join_adoption_child(&mut adoption)?;
+        self.tokens.finish_adoption(&mut adoption)?;
 
         self.expect(TokenKind::Rbrace)?;
 
@@ -2734,9 +2888,14 @@ impl<'src, 'check> Parser<'src, 'check> {
         &mut self,
         element: Expr,
         start: TextSize,
+        mut adoption: Option<crate::byte::AdoptionScope>,
     ) -> PResult<ast::ExprSetComp> {
-        let _guard = self.enter_parse()?;
+        let mut guard = self.enter_parse()?;
+        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
+        self.tokens.begin_adoption_child(&mut adoption)?;
         let generators = self.parse_generators()?;
+        self.tokens.join_adoption_child(&mut adoption)?;
+        self.tokens.finish_adoption(&mut adoption)?;
 
         self.expect(TokenKind::Rbrace)?;
 
@@ -3168,6 +3327,15 @@ enum BinaryLikeOperator {
 }
 
 impl BinaryLikeOperator {
+    fn is_stopped_by(&self, left_precedence: OperatorPrecedence) -> bool {
+        let new_precedence = self.precedence();
+        if new_precedence.is_right_associative() {
+            new_precedence < left_precedence
+        } else {
+            new_precedence <= left_precedence
+        }
+    }
+
     /// Attempts to convert the two tokens into the corresponding binary-like operator. Returns
     /// [None] if it's not a binary-like operator.
     fn try_from_tokens(current: TokenKind, next: TokenKind) -> Option<BinaryLikeOperator> {

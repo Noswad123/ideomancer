@@ -2,7 +2,7 @@
   import type { Component } from 'svelte';
   import { onMount, tick } from 'svelte';
   import { observedCalls } from './model';
-  import { MAX_BYTES, parseViewDocument, getView, entityView, memberView, relationshipView, classContext } from './view-model';
+  import { MAX_BYTES, parseViewDocument, getView, entityView, memberView, relationshipView, classContext, allRelationships, isRelationshipObservation } from './view-model';
   import type { Bundle, Entity, Source } from './model';
   import { callDiagram, MAX_CALLS, validateDiagram } from './diagram';
   import { apiPathExplanation, compareEntities, displayLabel, relatedCallable, searchText, secondaryLabel } from './presentation';
@@ -79,7 +79,7 @@
   const calls = $derived(bundle && selected ? sourceOrderedCalls(observedCalls(bundle, selected)) : []);
   const selectedRelationshipIds = $derived(new Set(selected?.kind === 'class'
     ? [...classContext(selected).inheritanceIds, ...classContext(selected).relationshipIds] : []));
-  const relations = $derived(bundle?.relationships.filter(relation => selectedRelationshipIds.has(relation.id)) ?? []);
+  const relations = $derived(bundle ? allRelationships(bundle).filter(relation => selectedRelationshipIds.has(relation.id)) : []);
   const orderedEntities = $derived(bundle ? [...bundle.entities].sort(compareEntities) : []);
   const scopedEntities = $derived(orderedEntities.filter(entity => inScope(entity.source.path, scope)));
   const filtered = $derived(scopedEntities.filter(entity => entity.kind === category &&
@@ -433,7 +433,9 @@
             {#if members.length > PAGE}<div class="pagination"><button disabled={!memberPage[section.kind]} onclick={() => memberPage[section.kind]--}>Previous {section.title.toLowerCase()}</button><span>Page {memberPage[section.kind] + 1}</span><button disabled={(memberPage[section.kind] + 1) * PAGE >= members.length} onclick={() => memberPage[section.kind]++}>Next {section.title.toLowerCase()}</button></div>{/if}
           </section>{/if}{/each}{/if}
           {#if relations.length}<section class="detail-section"><h3>Relationships <span class="count">{relations.length}</span></h3>
-            {#each relations.slice(relationPage * PAGE, (relationPage + 1) * PAGE) as relation}<article class="observation"><span class="eyebrow">{relationshipView(relation).category}</span><p>{relationshipView(relation).label}</p><div class="related">{#if entities.has(relation.sourceId)}<button class="text-button" data-entity-id={relation.sourceId} onclick={() => navigate(entities.get(relation.sourceId)!)}>{displayLabel(entities.get(relation.sourceId)!)}</button>{:else}<span>Unresolved source boundary</span>{/if}<span>to</span>{#if relation.targetId && entities.has(relation.targetId)}<button class="text-button" data-entity-id={relation.targetId} onclick={() => navigate(entities.get(relation.targetId!)!)}>{displayLabel(entities.get(relation.targetId)!)}</button>{:else}<span>{relationshipView(relation).boundaryLabel}</span>{/if}</div>{#each relation.sources as source}<p class="source-line">{sourceText(source)}</p><button class="text-button" onclick={() => void openSource(source)}>View relationship source</button>{/each}</article>{/each}
+            {#each relations.slice(relationPage * PAGE, (relationPage + 1) * PAGE) as relation}<article class="observation"><span class="eyebrow">{relationshipView(relation).category}</span><p>{relationshipView(relation).label}</p>
+              {#if isRelationshipObservation(relation)}<dl><dt>Expression</dt><dd>{relation.expression}</dd><dt>Target symbol</dt><dd>{relation.targetSymbol}</dd>{#if relation.unresolvedReason !== null}<dt>Unresolved reason</dt><dd>{relation.unresolvedReason}</dd>{/if}{#if relation.memberName !== null}<dt>Member</dt><dd>{relation.memberName}</dd>{/if}</dl>{/if}
+              <div class="related">{#if entities.has(relation.sourceId)}<button class="text-button" data-entity-id={relation.sourceId} onclick={() => navigate(entities.get(relation.sourceId)!)}>{displayLabel(entities.get(relation.sourceId)!)}</button>{:else}<span>Unresolved source boundary</span>{/if}<span>to</span>{#if relation.targetId && entities.has(relation.targetId)}<button class="text-button" data-entity-id={relation.targetId} onclick={() => navigate(entities.get(relation.targetId!)!)}>{displayLabel(entities.get(relation.targetId)!)}</button>{:else}<span>{relationshipView(relation).boundaryLabel}</span>{/if}</div>{#each relation.sources as source}<p class="source-line">{sourceText(source)}</p><button class="text-button" onclick={() => void openSource(source)}>View relationship source</button>{/each}</article>{/each}
             {#if relations.length > PAGE}<div class="pagination"><button disabled={!relationPage} onclick={() => relationPage--}>Previous relationships</button><span>Page {relationPage + 1}</span><button disabled={(relationPage + 1) * PAGE >= relations.length} onclick={() => relationPage++}>Next relationships</button></div>{/if}
           </section>{/if}
           {#if calls.length}{#key selected.id}<CallObservations {calls} bind:page={callPage} onSource={source => void openSource(source)} />{/key}{/if}

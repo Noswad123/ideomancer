@@ -113,7 +113,7 @@ impl Fixture {
         fixture.catalog = discovered["catalogDirectory"].as_str().unwrap().into();
         assert!(fixture
             .catalog
-            .join("views/view-model/model.json")
+            .join("views/view-model-v3/model.json")
             .is_file());
         assert!(fixture.slot().join("bundle.json").is_file());
         assert!(!fixture.marker.exists());
@@ -180,11 +180,11 @@ fn saved_only_export_has_grounded_dto_and_reuses_bytes_and_mtimes() {
     assert_eq!(first["receipt"], json!(fixture.slot().join("receipt.json")));
     assert_eq!(
         first["viewModel"],
-        json!(fixture.catalog.join("views/view-model/model.json"))
+        json!(fixture.catalog.join("views/view-model-v3/model.json"))
     );
     assert_eq!(
         first["viewReceipt"],
-        json!(fixture.catalog.join("views/view-model/receipt.json"))
+        json!(fixture.catalog.join("views/view-model-v3/receipt.json"))
     );
     assert_eq!(first["complete"], true);
     assert_eq!(first["reused"], true, "extract already saved the baseline");
@@ -236,7 +236,7 @@ fn saved_only_export_has_grounded_dto_and_reuses_bytes_and_mtimes() {
     assert_eq!(bundle["language"], "python");
     assert_eq!(bundle["complete"], true);
     let model = read_json(Path::new(first["viewModel"].as_str().unwrap()));
-    assert_eq!(model["schemaVersion"], "ideomancer.view-model.v1");
+    assert_eq!(model["schemaVersion"], "ideomancer.view-model.v3");
     assert_eq!(model["bundle"], bundle);
     assert_eq!(
         model["input"]["bundleSha256"],

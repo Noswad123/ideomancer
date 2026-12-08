@@ -579,7 +579,7 @@ fn repeat_views_preserve_mtime_and_new_selection_replaces_only_current_slot() {
             "services",
             "network",
             "explorer",
-            "view-model",
+            "view-model-v3",
             "index.html"
         ]
         .into_iter()

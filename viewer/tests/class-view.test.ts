@@ -3,7 +3,7 @@ import type { Bundle, Entity, Member, Relationship } from '../src/model';
 import { parseBundle } from '../src/model';
 import { label, MAX_EDGES, MAX_NODES, validateDiagram } from '../src/diagram';
 import { knownBaseMembers, projectClassView, projectSourceView } from '../src/class-view';
-import { presented, viewFixture } from './fixture';
+import { presented, viewFixture, relationshipViewFixture, classCalleeViewFixture } from './fixture';
 import { installView } from '../src/view-model';
 import type { ViewDocument } from '../src/view-model';
 
@@ -30,6 +30,42 @@ const nodeFor = (projection: ReturnType<typeof projectClassView>, id: string) =>
   [...projection.bindings].find(([, binding]) => binding.entityId === id)![0];
 
 describe('class-centered projections', () => {
+  it('renders v3 class-callee edges using producer presentation, without construction or ownership claims', () => {
+    const bundle = installView(classCalleeViewFixture());
+    const projection = projectClassView(bundle, 'class0', 'relationships');
+    expect(projection.classIds).toEqual(['class0', 'class1']);
+    expect(projection.relationshipCount).toBe(4);
+    expect(projection.code).toContain(`${nodeFor(projection, 'class0')} ..> ${nodeFor(projection, 'class1')} : ${label('static class-callee reference')}`);
+    expect(projection.code).not.toMatch(/\*--|o--|: creates/);
+    validateDiagram(projection.code);
+  });
+
+  it('renders only supplied v2 imported targets and producer boundaries, never a matching name', () => {
+    const document = relationshipViewFixture();
+    const bundle = installView(document);
+    const projection = projectClassView(bundle, 'class0', 'relationships');
+    expect(projection.classIds).toEqual(['class0', 'class1']);
+    expect(projection.relationshipCount).toBe(3);
+    expect(projection.bindings.size).toBe(2);
+    expect(projection.bindings.has('B0')).toBe(false);
+    expect(projection.code).toContain(label('absent.Missing: missing extraction'));
+    expect(projection.code).toContain(' ..> ');
+    expect(projection.code).toContain(' --> ');
+    expect(projection.code).not.toContain('class K2');
+    validateDiagram(projection.code);
+  });
+
+  it('does not infer annotation relationships when the producer inventory is empty', () => {
+    const document = relationshipViewFixture();
+    document.relationshipObservations = []; document.presentation.relationships = [];
+    document.presentation.classes.forEach(c => { c.relationshipIds = []; });
+    document.presentation.members.forEach(m => { m.relationshipIds = []; });
+    const projection = projectClassView(installView(document), 'class0', 'relationships');
+    expect(projection.classIds).toEqual(['class0']);
+    expect(projection.relationshipCount).toBe(0);
+    expect(projection.code).not.toContain('..>');
+  });
+
   it('defaults to exactly the selected declaration, not a legacy twelve-class group', () => {
     const entities = Array.from({ length: 12 }, (_, i) => declaration(`type${i}`));
     entities[3].members = [member('work', 'method', 'work(value: Text)')];

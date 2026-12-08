@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Bundle, Entity, Member, Source } from './model';
-  import { propertyObservations } from './observations';
+  import { propertyEvidencePreview, propertyObservations } from './observations';
   import { displayLabel } from './presentation';
-  import { memberView, relationshipView } from './view-model';
+  import { getView, memberView, relationshipView, isRelationshipObservation } from './view-model';
 
   let { bundle, ownerId, member, onSource, onNavigate }: {
     bundle: Bundle; ownerId: string; member: Member;
@@ -10,15 +10,19 @@
   } = $props();
   const PAGE = 30;
   let open = $state(false), page = $state(0);
+  let summary: HTMLElement | undefined;
+  const preview = $derived(propertyEvidencePreview(bundle, ownerId, member));
   const observations = $derived(open ? propertyObservations(bundle, ownerId, member) : []);
   const callable = $derived(bundle.entities.find(entity => entity.id === memberView(member).callableId));
   const currentPage = $derived(Math.min(page, Math.max(0, Math.ceil(observations.length / PAGE) - 1)));
 </script>
 
+<div class="property-record">
 <details class="property-evidence" bind:open>
-  <summary>{memberView(member).label}</summary>
+  <summary bind:this={summary}>{memberView(member).label}{#if preview.total}<span class="property-evidence-count">{preview.total} evidence {preview.total === 1 ? 'observation' : 'observations'}</span>{/if}</summary>
   {#if open}
     <p class="eyebrow">Property evidence</p>
+    <p class="muted">Saved signature</p>
     <pre>{member.signature}</pre>
     {#if callable}<button onclick={() => onNavigate(callable!)}>Callable: {displayLabel(callable)}</button>{/if}
     {#if member.source}
@@ -28,7 +32,7 @@
     {:else}
       <p class="muted">No unambiguous source citation is recorded for this property.</p>
     {/if}
-    <p class="muted">No resolved property type is available in v1. A property name or signature does not establish its type.</p>
+    {#if getView(bundle).schemaVersion === 'ideomancer.view-model.v1'}<p class="muted">No resolved property type is available in v1. A property name or signature does not establish its type.</p>{/if}
     <p class="muted">These observations are linked by the producer; they do not establish a type or runtime implementation.</p>
     {#if !observations.length}
       <p>No related class target is recorded for this property.</p>
@@ -41,6 +45,11 @@
               <button aria-label={`Inspect related class ${displayLabel(target)}`} data-entity-id={target.id} onclick={() => onNavigate(target)}>{displayLabel(target)}</button>
             {:else}
               <span>{relationshipView(relationship).boundaryLabel}</span>
+            {/if}
+            {#if isRelationshipObservation(relationship)}
+              <code>{relationship.expression}</code>
+              <span>{relationship.targetSymbol}</span>
+              {#each relationship.sources as source}<code>{source.path}:{source.line}-{source.endLine}</code><button onclick={() => onSource(source)}>View relationship source</button>{/each}
             {/if}
           </li>
         {/each}
@@ -55,3 +64,30 @@
     {/if}
   {/if}
 </details>
+{#if !open}
+  <section class="property-evidence-preview" aria-label={`Related evidence for ${memberView(member).label}`}>
+    {#if preview.total}
+      <p class="eyebrow">Related evidence</p>
+      <ul>
+        {#each preview.observations as { relationship, target } (relationship.id)}
+          <li>
+            <span>{relationshipView(relationship).label}</span>
+            {#if target}
+              <span aria-hidden="true">→</span>
+              <button aria-label={`Inspect related class ${displayLabel(target)}`} data-entity-id={target.id} onclick={() => onNavigate(target)}>{displayLabel(target)}</button>
+            {:else}
+              <span>{relationshipView(relationship).boundaryLabel}</span>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+      {#if preview.total > preview.observations.length}
+        <button class="property-evidence-more" onclick={() => { open = true; summary?.focus(); }}>Show all {preview.total} evidence observations</button>
+      {/if}
+      <p class="muted">Related evidence is not a resolved property type or runtime guarantee.</p>
+    {:else}
+      <p class="muted">No linked class evidence in this snapshot.</p>
+    {/if}
+  </section>
+{/if}
+</div>

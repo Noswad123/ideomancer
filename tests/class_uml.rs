@@ -935,7 +935,7 @@ fn rediscovery_invalidates_both_slots_and_empty_incomplete_snapshots_stay_honest
     fs::create_dir(&f.root).unwrap();
     f.write("empty.py", "def no_classes():\n    pass\n");
     report(f.discover());
-    assert!(catalog.join("views/view-model/model.json").is_file());
+    assert!(catalog.join("views/view-model-v3/model.json").is_file());
     assert!(!catalog.join("views/class").exists());
     assert!(!catalog.join("views/class-focus").exists());
     let empty = f.complete(&catalog);
@@ -952,7 +952,7 @@ fn rediscovery_invalidates_both_slots_and_empty_incomplete_snapshots_stay_honest
     assert!(!output.status.success());
     let saved: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(saved["complete"], false);
-    assert!(catalog.join("views/view-model/model.json").is_file());
+    assert!(catalog.join("views/view-model-v3/model.json").is_file());
     assert!(!catalog.join("views/class").exists());
     fs::remove_dir_all(&f.root).unwrap();
     let incomplete = f.complete(&catalog);

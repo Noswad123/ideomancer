@@ -1,0 +1,1182 @@
+--- a/crates/ruff_python_parser/src/byte.rs
++++ b/crates/ruff_python_parser/src/byte.rs
+@@ -200,0 +201,11 @@
++    /// Practical-only closed regions additionally separate compound-statement
++    /// fields and clause children, flat boolean/comparison operands, comma slice
++    /// items, string parts/elements, whole with/type-parameter items, and whole
++    /// comprehension generators and target/iterator/filter fields. Their maxima
++    /// join before enclosing adoption; binary/postfix history is never reset.
++    /// Practical prospective adoption additionally separates independent RHS,
++    /// call/slice children and comprehension generators from an early LHS/head
++    /// capture. Only uniquely owned, post-capture helper/reduction entries pay
++    /// that reset, and the joined prior LHS is charged again before each new
++    /// wrapper. Dictionary roots separate first key/value fields before building
++    /// either subtree. Strict/default retain their historical serial accounting.
+@@ -321,0 +333,23 @@
++/// First actual depth guard failure, not an AST-origin or original-encoding span.
++/// Counts are the current ledger values before the rejected entry debit.
++#[doc(hidden)]
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct DepthFailure {
++    pub failure: ResourceFailure,
++    /// Current token in parser-input byte coordinates only.
++    pub range: TextRange,
++    pub token: crate::TokenKind,
++    pub site: &'static std::panic::Location<'static>,
++    pub active_depth: usize,
++    pub construction_entries: usize,
++}
++
++#[derive(Clone, Copy)]
++pub(crate) struct DepthObserver<'a>(pub(crate) &'a dyn Fn(DepthFailure));
++
++impl std::fmt::Debug for DepthObserver<'_> {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.write_str("DepthObserver")
++    }
++}
++
+@@ -328,0 +363 @@
++    entry_serial: usize,
+@@ -426,0 +462 @@
++        let mut serial = 0;
+@@ -433,0 +470,4 @@
++            if matches!(limits.lexer.checkpoint_policy, crate::lexer::byte::CheckpointPolicy::Live { .. }) {
++                serial = state.entry_serial.checked_add(1).ok_or(ResourceCause::IdentityExhausted)?;
++                state.entry_serial = serial;
++            }
+@@ -440 +480,8 @@
+-        Ok(ParseGuard { budget: Some(self.clone()), entries: 1 })
++        Ok(ParseGuard { budget: Some(self.clone()), entries: 1, first_serial: serial })
++    }
++
++    pub(crate) fn capture_adoption(&self) -> PResult<AdoptionScope> {
++        let engine = self.begin_sibling_construction()?;
++        let state = self.0.state.get();
++        Ok(AdoptionScope { engine, credits: ParseGuard::default(), baseline: state.construction_entries,
++            captured_serial: state.entry_serial, phase: AdoptionPhase::Captured })
+@@ -476,0 +524,4 @@
++    }
++
++    pub(crate) fn begin_practical_construction(&self, kind: PracticalRegion) -> PResult<PracticalConstructionScope> {
++        Ok(PracticalConstructionScope { engine: self.begin_sibling_construction()?, kind })
+@@ -534,0 +586,14 @@
++
++    pub(crate) fn depth_failure(&self, range: TextRange, token: crate::TokenKind,
++        site: &'static std::panic::Location<'static>) -> Option<DepthFailure> {
++        let state = self.0.state.get();
++        let cause = state.first_resource?;
++        if !matches!(cause, ResourceCause::Quota {
++            counter: ResourceCounter::ParserDepth | ResourceCounter::ConstructionDepth, ..
++        }) { return None; }
++        Some(DepthFailure {
++            failure: ResourceFailure { stage: crate::lexer::byte::ResourceStage::Parser, cause },
++            range, token, site, active_depth: state.depth,
++            construction_entries: state.construction_entries,
++        })
++    }
+@@ -543,0 +609,135 @@
++
++/// Closed AST ownership regions, enabled only by the explicit practical profile.
++/// Fields capture the enclosing wrapper BEFORE their first child. Continuations
++/// retain the already-built LHS/first-child prefix. Neither can reset adoption.
++/// This preserves the conditional four-wrappers/entry envelope, not a full proof
++/// of AST height or machine stack usage. Speculation is joined before rewind.
++#[derive(Clone, Copy, Debug)]
++pub(crate) enum PracticalRegion {
++    CompoundFields, ElifFields, ExceptFields, ClauseItems,
++    BooleanOperands, ComparisonOperands, SubscriptItems,
++    StringParts, InterpolatedElements, WithItems, SpeculativeWithItems,
++    TypeParams, Generators, ComprehensionFields, DictionaryFields,
++}
++
++#[derive(Debug)]
++pub(crate) struct PracticalConstructionScope {
++    engine: SiblingConstructionScope,
++    kind: PracticalRegion,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum AdoptionPhase { Captured, LhsComplete, Paid, ChildOpen, Joined, Finished }
++
++/// Closed prospective adoption, not a generic ledger reset API.
++/// B is captured after the enclosing owner's entry, BEFORE building the LHS.
++/// Only moved, exclusively owned guards whose EVERY entry postdates capture
++/// contribute k. Rc/depth alone cannot certify this: first_serial tracks the
++/// minimum through absorb, and guards/credits cannot be cloned or reused.
++/// Each new wrapper is charged on the JOINED old LHS before opening a child:
++/// L' = L + actual paid entries; child starts at B+k; result = max(L', child).
++/// Thus an arbitrarily shallow adopting chain still grows by its owned entries.
++/// The caller's wrapper audit remains conditional on four wrappers per entry;
++/// this is not a new proof of the entire AST or a hard stack/RSS bound.
++#[derive(Debug)]
++pub(crate) struct AdoptionScope {
++    // Field drop order is essential: max-join/LIFO validation BEFORE releasing
++    // the owned depth credits, even on cancellation or an incomplete child.
++    engine: SiblingConstructionScope,
++    credits: ParseGuard,
++    baseline: usize,
++    captured_serial: usize,
++    phase: AdoptionPhase,
++}
++
++impl AdoptionScope {
++    fn validate(&self, budget: &ParserBudget, state: &BudgetState) -> bool {
++        self.engine.active && Rc::ptr_eq(&self.engine.budget.0, &budget.0)
++            && state.sibling_scope_top == self.engine.id && state.depth == self.engine.depth
++    }
++
++    pub(crate) fn complete_lhs(&mut self, budget: &ParserBudget) -> PResult<()> {
++        budget.update(|state, _| {
++            if !self.validate(budget, state) || self.phase != AdoptionPhase::Captured { return None; }
++            Some(())
++        })?;
++        self.phase = AdoptionPhase::LhsComplete;
++        Ok(())
++    }
++
++    pub(crate) fn pay(&mut self, budget: &ParserBudget, guard: ParseGuard) -> PResult<()> {
++        let owned = guard.budget.as_ref().is_some_and(|owner| Rc::ptr_eq(&owner.0, &budget.0));
++        let expected = self.engine.depth.checked_add(guard.entries);
++        let total = self.credits.entries.checked_add(guard.entries);
++        budget.update(|state, _| {
++            if !self.engine.active || !Rc::ptr_eq(&self.engine.budget.0, &budget.0)
++                || state.sibling_scope_top != self.engine.id || expected != Some(state.depth)
++                || !owned || guard.entries == 0 || guard.first_serial <= self.captured_serial || total.is_none()
++                || !matches!(self.phase, AdoptionPhase::LhsComplete | AdoptionPhase::Paid | AdoptionPhase::Joined) { return None; }
++            Some(())
++        })?;
++        self.engine.depth = expected.unwrap();
++        if self.credits.budget.is_none() { self.credits = guard; }
++        else { self.credits.absorb(guard)?; }
++        self.phase = AdoptionPhase::Paid;
++        Ok(())
++    }
++
++    pub(crate) fn begin_child(&mut self, budget: &ParserBudget) -> PResult<()> {
++        budget.update_cause(|state, _| {
++            if !self.validate(budget, state) || self.credits.entries == 0
++                || self.phase != AdoptionPhase::Paid {
++                return Err(ResourceCause::Invariant);
++            }
++            let child = self.baseline.checked_add(self.credits.entries).ok_or(ResourceCause::ArithmeticOverflow)?;
++            if child > state.construction_entries || child < state.depth { return Err(ResourceCause::Invariant); }
++            self.engine.maximum = self.engine.maximum.max(state.construction_entries);
++            state.construction_entries = child;
++            Ok(())
++        })?;
++        self.phase = AdoptionPhase::ChildOpen;
++        Ok(())
++    }
++
++    pub(crate) fn join(&mut self, budget: &ParserBudget) -> PResult<()> {
++        budget.update(|state, _| {
++            if !self.validate(budget, state) || self.phase != AdoptionPhase::ChildOpen { return None; }
++            state.construction_entries = state.construction_entries.max(self.engine.maximum);
++            self.engine.maximum = state.construction_entries;
++            Some(())
++        })?;
++        self.phase = AdoptionPhase::Joined;
++        Ok(())
++    }
++
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++        budget.update(|state, _| {
++            if !self.validate(budget, state)
++                || !matches!(self.phase, AdoptionPhase::LhsComplete | AdoptionPhase::Paid | AdoptionPhase::Joined) { return None; }
++            Some(())
++        })?;
++        self.engine.finish(budget)?;
++        self.phase = AdoptionPhase::Finished;
++        Ok(())
++    }
++}
++
++impl PracticalConstructionScope {
++    pub(crate) fn next(&mut self, budget: &ParserBudget) -> PResult<()> {
++        let helper_depth = match self.kind {
++            PracticalRegion::ClauseItems | PracticalRegion::SubscriptItems
++                | PracticalRegion::InterpolatedElements | PracticalRegion::SpeculativeWithItems => 1,
++            PracticalRegion::WithItems | PracticalRegion::TypeParams => 2,
++            PracticalRegion::CompoundFields | PracticalRegion::ElifFields
++                | PracticalRegion::ExceptFields | PracticalRegion::BooleanOperands
++                | PracticalRegion::ComparisonOperands | PracticalRegion::StringParts
++                | PracticalRegion::Generators | PracticalRegion::ComprehensionFields
++                | PracticalRegion::DictionaryFields => 0,
++        };
++        self.engine.next_sibling_at(budget, self.engine.depth.checked_add(helper_depth))
++    }
++
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> {
++        self.engine.finish(budget)
++    }
++}
+@@ -858,3 +1058,3 @@
+-// The fixed-phase declaration and plain-Name first-call scopes also reuse this engine.
+-/// Private engine shared only by the seven closed whole-item families above
+-/// (statement suites have distinct indented and inline wrappers).
++// Fixed-phase declaration/Name-call and practical-only closed regions reuse this engine.
++/// Private engine for the closed whole-item, fixed-field and practical regions
++/// above (statement suites have distinct indented and inline wrappers).
+@@ -942,0 +1143 @@
++    first_serial: usize,
+@@ -952,0 +1154 @@
++                self.first_serial = self.first_serial.min(next.first_serial);
+@@ -1044 +1246 @@
+-    parse_module_checked_inner(source, options, limits, check, None)
++    parse_module_checked_inner(source, options, limits, check, None, None)
+@@ -1053 +1255,13 @@
+-    parse_module_checked_inner(source, options, limits, check, Some(observe))
++    parse_module_checked_inner(source, options, limits, check, Some(observe), None)
++}
++
++/// Opt-in, allocation-free depth observation before legacy cancellation forwarding.
++/// Neither observer adds polling or debits; callback work belongs to the caller.
++#[doc(hidden)]
++pub fn parse_module_checked_profiled<'src, 'check>(
++    source: &'src [u8], options: ParseOptions, limits: ByteParseLimits,
++    check: &'check mut dyn FnMut() -> bool,
++    observe: Option<&'check dyn Fn(ResourceFailure)>,
++    depth_observe: &'check dyn Fn(DepthFailure),
++) -> Result<AcceptedByteModule<'src, 'check>, ByteParseFailure> {
++    parse_module_checked_inner(source, options, limits, check, observe, Some(depth_observe))
+@@ -1058,0 +1273 @@
++    depth_observe: Option<&'check dyn Fn(DepthFailure)>,
+@@ -1061,3 +1276,4 @@
+-    let parser = match observe {
+-        Some(observe) => Parser::new_bytes_observed(source, options, limits, check, Some(observe))?,
+-        None => Parser::new_bytes(source, options, limits, check)?,
++    let parser = match (observe, depth_observe) {
++        (_, Some(depth_observe)) => Parser::new_bytes_profiled(source, options, limits, check, observe, Some(depth_observe))?,
++        (Some(observe), None) => Parser::new_bytes_observed(source, options, limits, check, Some(observe))?,
++        (None, None) => Parser::new_bytes(source, options, limits, check)?,
+@@ -1096,0 +1313,178 @@
++/// Fixed synthetic ownership probes for root tests (the vendored lib has test=false).
++#[doc(hidden)]
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum AdoptionCreditProbe {
++    Valid, PreCapture, AbsorbedOld, Foreign, Reused,
++    FinishOpenChild, ReopenWithoutPayment, NonLifo, UnfinishedChildDrop,
++}
++
++#[doc(hidden)]
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct AdoptionCreditObservation {
++    /// Captured BEFORE cleanup: later Drop faults must not hide a bad acceptance.
++    pub operation: Result<(), ResourceCause>,
++    pub pay_depth_matched: bool,
++    pub credit_postdated_capture: bool,
++    pub child_paths: [usize; 2],
++    pub joined_paths: [usize; 2],
++    pub after_scope_depth: usize,
++    pub final_depth: usize,
++    pub final_scope_top: usize,
++    pub construction_entries: usize,
++    pub first_resource: Option<ResourceCause>,
++    pub sticky_resource: bool,
++}
++
++/// No parser-input access, assertions, arbitrary actions or variable-size report.
++/// All invalid operations use the same production scope/guard methods as parsing.
++#[doc(hidden)]
++pub fn adoption_credit_observation(case: AdoptionCreditProbe) -> Result<AdoptionCreditObservation, ByteParseFailure> {
++    fn run(case: AdoptionCreditProbe) -> PResult<AdoptionCreditObservation> {
++        use AdoptionCreditProbe as C;
++        let budget = ParserBudget::new(ByteParseLimits::practical());
++        let root = budget.enter()?;
++        let mut old = if matches!(case, C::PreCapture | C::AbsorbedOld) { budget.enter()? } else { ParseGuard::default() };
++        let mut scope = budget.capture_adoption()?;
++        if !matches!(case, C::PreCapture | C::AbsorbedOld | C::Foreign | C::Reused) {
++            for _ in 0..12 { drop(budget.enter()?); }
++        }
++        scope.complete_lhs(&budget)?;
++        let mut report = AdoptionCreditObservation {
++            operation: Ok(()), pay_depth_matched: false, credit_postdated_capture: false,
++            child_paths: [0; 2], joined_paths: [0; 2], after_scope_depth: 0,
++            final_depth: 0, final_scope_top: 0, construction_entries: 0,
++            first_resource: None, sticky_resource: false,
++        };
++        let mut extra = ParseGuard::default();
++        let operation: PResult<()> = (|| {
++            if matches!(case, C::PreCapture | C::AbsorbedOld) {
++                if case == C::AbsorbedOld { old.absorb(budget.enter()?)?; }
++                // Deliberately match pay's numeric depth; only serial provenance
++                // distinguishes these pre-capture/absorbed-old credits.
++                extra = budget.enter()?;
++                report.pay_depth_matched = scope.engine.depth.checked_add(old.entries) == Some(budget.0.state.get().depth);
++                report.credit_postdated_capture = old.first_serial > scope.captured_serial;
++                return scope.pay(&budget, std::mem::take(&mut old));
++            }
++            if case == C::Foreign {
++                let other = ParserBudget::new(ByteParseLimits::practical());
++                for _ in 0..2 { drop(other.enter()?); }
++                extra = budget.enter()?;
++                let guard = other.enter()?;
++                report.pay_depth_matched = scope.engine.depth.checked_add(guard.entries) == Some(budget.0.state.get().depth);
++                report.credit_postdated_capture = guard.first_serial > scope.captured_serial;
++                return scope.pay(&budget, guard);
++            }
++            let mut guard = budget.enter()?;
++            report.pay_depth_matched = scope.engine.depth.checked_add(guard.entries) == Some(budget.0.state.get().depth);
++            report.credit_postdated_capture = guard.first_serial > scope.captured_serial;
++            scope.pay(&budget, std::mem::take(&mut guard))?;
++            if case == C::Reused { return scope.pay(&budget, guard); }
++            scope.begin_child(&budget)?;
++            report.child_paths[0] = budget.0.state.get().construction_entries;
++            match case {
++                C::Valid => {
++                    for _ in 0..4 { drop(budget.enter()?); }
++                    scope.join(&budget)?;
++                    report.joined_paths[0] = budget.0.state.get().construction_entries;
++                    scope.pay(&budget, budget.enter()?)?;
++                    scope.begin_child(&budget)?;
++                    report.child_paths[1] = budget.0.state.get().construction_entries;
++                    scope.join(&budget)?;
++                    report.joined_paths[1] = budget.0.state.get().construction_entries;
++                    scope.finish(&budget)
++                }
++                C::UnfinishedChildDrop => Ok(()),
++                C::FinishOpenChild => scope.finish(&budget),
++                C::ReopenWithoutPayment => { scope.join(&budget)?; scope.begin_child(&budget) }
++                C::NonLifo => {
++                    let inner = budget.begin_sibling_construction()?;
++                    let result = scope.join(&budget);
++                    drop(inner);
++                    result
++                }
++                _ => Err(ByteLexFailure::InvalidState.into()),
++            }
++        })();
++        report.operation = operation.map_err(|_| budget.resource_cause());
++        drop(extra);
++        drop(scope);
++        report.after_scope_depth = budget.0.state.get().depth;
++        drop(root);
++        let state = budget.0.state.get();
++        report.final_depth = state.depth;
++        report.final_scope_top = state.sibling_scope_top;
++        report.construction_entries = state.construction_entries;
++        report.first_resource = state.first_resource;
++        report.sticky_resource = state.failed && budget.enter().is_err() && budget.work(0).is_err();
++        Ok(report)
++    }
++    run(case).map_err(Into::into)
++}
++
++#[doc(hidden)]
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum AdoptionCancelPoint { BeforeChild, DuringChild }
++
++#[doc(hidden)]
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct AdoptionCancellationObservation {
++    pub cancelled: bool,
++    pub reset_completed: bool,
++    pub entries_at_cancellation: usize,
++    pub cancellation_hits: usize,
++    pub followups_cancelled: [bool; 6],
++    pub final_depth: usize,
++    pub final_scope_top: usize,
++    pub retained_entries: usize,
++}
++
++/// Exercise a one-shot control cancellation through actual TokenSource adoption
++/// operations, then cache/work/bump/relex/checkpoint/owned-rewind followups.
++/// BeforeChild fires in the reset's existing control poll; DuringChild fires at
++/// the first child-work poll after the atomic ledger reset (which cannot poll).
++#[doc(hidden)]
++pub fn adoption_cancellation_observation(point: AdoptionCancelPoint) -> Result<AdoptionCancellationObservation, ByteParseFailure> {
++    fn run(point: AdoptionCancelPoint) -> PResult<AdoptionCancellationObservation> {
++        let phase = Cell::new(None);
++        let hits = Cell::new(0);
++        let mut check = || {
++            if phase.get() == Some(point) && hits.get() == 0 { hits.set(1); true } else { false }
++        };
++        let mut stream = crate::token_source::TokenSource::from_bytes(b"alpha(beta)\n", Mode::Module, ByteParseLimits::practical(), &mut check)?;
++        let root = stream.enter_parse()?;
++        let mut scope = stream.capture_adoption()?;
++        let budget = scope.as_ref().ok_or(ByteLexFailure::InvalidState)?.engine.budget.clone();
++        for _ in 0..12 { drop(stream.enter_parse()?); }
++        stream.complete_adoption_lhs(&mut scope)?;
++        let mut guard = stream.enter_parse()?;
++        stream.pay_adoption_guard(&mut scope, &mut guard)?;
++        let saved = stream.checkpoint()?;
++        phase.set(Some(AdoptionCancelPoint::BeforeChild));
++        let mut result = stream.begin_adoption_child(&mut scope);
++        let reset_completed = result.is_ok();
++        if reset_completed {
++            phase.set(Some(AdoptionCancelPoint::DuringChild));
++            result = stream.work(1);
++        }
++        let cancelled = matches!(result, Err(ParserFailure::Input(ByteLexFailure::Cancelled)));
++        let entries_at_cancellation = budget.0.state.get().construction_entries;
++        let is_cancelled = |result: PResult<()>| matches!(result, Err(ParserFailure::Input(ByteLexFailure::Cancelled)));
++        let followups_cancelled = [
++            is_cancelled(stream.peek2().map(|_| ())),
++            is_cancelled(stream.work(0)),
++            is_cancelled(stream.bump(stream.current_kind())),
++            is_cancelled(stream.re_lex_logical_token()),
++            is_cancelled(stream.checkpoint().map(|_| ())),
++            is_cancelled(stream.rewind(saved)),
++        ];
++        drop(scope);
++        drop(root);
++        let state = budget.0.state.get();
++        Ok(AdoptionCancellationObservation { cancelled, reset_completed, entries_at_cancellation,
++            cancellation_hits: hits.get(), followups_cancelled, final_depth: state.depth,
++            final_scope_top: state.sibling_scope_top, retained_entries: state.construction_entries })
++    }
++    run(point).map_err(Into::into)
++}
++
+@@ -1100,0 +1495,52 @@
++
++    #[test]
++    fn practical_children_join_maximum_and_drop_never_refunds_failure() {
++        for children in [[20, 2, 4], [2, 20, 4], [2, 4, 20]] {
++            let budget = ParserBudget::new(ByteParseLimits { parser_depth: 24, ..ByteParseLimits::practical() });
++            let _root = budget.enter().unwrap();
++            let mut scope = budget.begin_practical_construction(PracticalRegion::CompoundFields).unwrap();
++            for count in children {
++                scope.next(&budget).unwrap();
++                for _ in 0..count { drop(budget.enter().unwrap()); }
++            }
++            scope.finish(&budget).unwrap();
++            assert_eq!(budget.0.state.get().construction_entries, 21);
++            assert_eq!(budget.0.state.get().depth, 1);
++            for _ in 0..3 { drop(budget.enter().unwrap()); }
++            assert!(budget.enter().is_err());
++            let cause = budget.resource_cause();
++            drop(scope);
++            assert!(budget.work(0).is_err());
++            assert_eq!(budget.resource_cause(), cause);
++        }
++
++        let budget = ParserBudget::new(ByteParseLimits::practical());
++        let _root = budget.enter().unwrap();
++        let mut scope = budget.begin_practical_construction(PracticalRegion::CompoundFields).unwrap();
++        scope.next(&budget).unwrap();
++        for _ in 0..20 { drop(budget.enter().unwrap()); }
++        scope.next(&budget).unwrap();
++        assert_eq!(budget.0.state.get().construction_entries, 1);
++        budget.update_cause(|_, _| Err(ResourceCause::Allocation)).unwrap_err();
++        drop(scope);
++        assert_eq!(budget.0.state.get().construction_entries, 21);
++        assert_eq!(budget.resource_cause(), ResourceCause::Allocation);
++    }
++
++    #[test]
++    fn practical_regions_check_owner_lifo_and_exact_helper_depth() {
++        let budget = ParserBudget::new(ByteParseLimits::practical());
++        let other = ParserBudget::new(ByteParseLimits::practical());
++        let mut scope = budget.begin_practical_construction(PracticalRegion::CompoundFields).unwrap();
++        assert!(scope.next(&other).is_err());
++        assert_eq!(other.resource_cause(), ResourceCause::Invariant);
++        let inner = budget.begin_practical_construction(PracticalRegion::CompoundFields).unwrap();
++        assert!(scope.next(&budget).is_err());
++        drop(inner);
++        drop(scope);
++
++        let budget = ParserBudget::new(ByteParseLimits::practical());
++        let mut scope = budget.begin_practical_construction(PracticalRegion::ClauseItems).unwrap();
++        assert!(scope.next(&budget).is_err());
++        assert_eq!(budget.resource_cause(), ResourceCause::Invariant);
++    }
+--- a/crates/ruff_python_parser/src/lexer.rs
++++ b/crates/ruff_python_parser/src/lexer.rs
+@@ -38,0 +39,55 @@
++
++// Closed heap-diagnostic payload audit: Int::{from_str,from_str_radix} return
++// std::num::ParseIntError (fixed IntErrorKind Debug, no input/payload string).
++// The other three messages are fixed literals shorter than 32 bytes. The
++// existing 256-byte envelope covers their String + Box construction. New heap
++// diagnostic constructors must use this helper with a separately audited bound;
++// never pass an already-allocated message or add an arbitrary Debug payload.
++enum NumericDiagnostic {
++    Integer(std::num::ParseIntError),
++    InvalidSyntax,
++    InvalidDecimal,
++    LeadingZeros,
++}
++
++#[doc(hidden)]
++#[derive(Clone, Copy, Debug)]
++pub enum NumericDiagnosticProbe {
++    RadixInteger, DecimalUnderscore, FloatConversion, LeadingZeros, DecimalInteger,
++}
++
++#[doc(hidden)]
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct NumericDiagnosticObservation {
++    pub outcome: Result<TokenKind, ByteLexFailure>,
++    pub allocated: usize,
++    pub diagnostics: usize,
++    pub followup: Option<Result<TokenKind, ByteLexFailure>>,
++}
++
++/// Fixed CoreLexer construction probes, not input-admission witnesses. Decimal
++/// float/integer conversion failures are defensive fallbacks: the current digit
++/// recognizer builds valid conversion input (integer overflow becomes Int::Big).
++/// Exercise all five guards from root tests without forging a grammar fixture.
++/// This starts at CoreLexer allocation zero, without ByteLexer's live-owner Rc.
++#[doc(hidden)]
++pub fn numeric_diagnostic_observation(case: NumericDiagnosticProbe, limits: byte::ByteLexerLimits)
++    -> Result<NumericDiagnosticObservation, ByteLexFailure> {
++    let mut control: Control<'static, fn() -> bool, fn(byte::ResourceFailure)> = Control::unlimited();
++    control.limits = Some(limits);
++    let mut lexer = CoreLexer::new(b"", Mode::Module, TextSize::new(0), control)?;
++    let error = match case {
++        NumericDiagnosticProbe::RadixInteger => NumericDiagnostic::Integer(
++            u64::from_str_radix("", 16).err().ok_or(ByteLexFailure::InvalidState)?),
++        NumericDiagnosticProbe::DecimalUnderscore => NumericDiagnostic::InvalidSyntax,
++        NumericDiagnosticProbe::FloatConversion => NumericDiagnostic::InvalidDecimal,
++        NumericDiagnosticProbe::LeadingZeros => NumericDiagnostic::LeadingZeros,
++        NumericDiagnosticProbe::DecimalInteger => NumericDiagnostic::Integer(
++            "_".parse::<u64>().err().ok_or(ByteLexFailure::InvalidState)?),
++    };
++    let outcome = lexer.push_numeric_error(error, TextRange::empty(TextSize::new(0)));
++    let allocated = lexer.cursor.control.stats.allocated;
++    let diagnostics = lexer.errors.len();
++    let followup = if outcome.is_err() { Some(lexer.next_token()) } else { None };
++    Ok(NumericDiagnosticObservation { outcome, allocated, diagnostics, followup })
++}
+@@ -199,0 +255,15 @@
++    fn push_numeric_error(&mut self, error: NumericDiagnostic, location: TextRange) -> Result<TokenKind, ByteLexFailure> {
++        if self.cursor.control.limits.is_some_and(|limits| matches!(limits.checkpoint_policy, byte::CheckpointPolicy::Live { .. })) {
++            self.cursor.control.allocate(256)?;
++        }
++        // Construct ONLY after the practical precharge. Strict/unlimited already
++        // visited the historical token envelope and add no branch polls/debits.
++        let message = match error {
++            NumericDiagnostic::Integer(error) => format!("{error:?}").into_boxed_str(),
++            NumericDiagnostic::InvalidSyntax => "Invalid Syntax".to_string().into_boxed_str(),
++            NumericDiagnostic::InvalidDecimal => "Invalid decimal literal".to_string().into_boxed_str(),
++            NumericDiagnostic::LeadingZeros => "Invalid decimal integer literal".to_string().into_boxed_str(),
++        };
++        self.push_error(LexicalError::new(LexicalErrorType::OtherError(message), location))
++    }
++
+@@ -203,2 +273,7 @@
+-        // Reserve a small envelope before any diagnostic payload is constructed.
+-        self.cursor.control.allocate(256)?;
++        // Preserve strict/unlimited timing. Live avoids this unused reservation
++        // on successful tokens: inline errors need no heap payload and numeric
++        // heap messages precharge at construction above. push_error still charges
++        // actual diagnostic retention. No allocation refund or RSS bound is implied.
++        if !self.cursor.control.limits.is_some_and(|limits| matches!(limits.checkpoint_policy, byte::CheckpointPolicy::Live { .. })) {
++            self.cursor.control.allocate(256)?;
++        }
+@@ -1132,4 +1207 @@
+-                return self.push_error(LexicalError::new(
+-                    LexicalErrorType::OtherError(format!("{err:?}").into_boxed_str()),
+-                    self.token_range(),
+-                ));
++                return self.push_numeric_error(NumericDiagnostic::Integer(err), self.token_range());
+@@ -1160,2 +1232,2 @@
+-                return self.push_error(LexicalError::new(
+-                    LexicalErrorType::OtherError("Invalid Syntax".to_string().into_boxed_str()),
++                return self.push_numeric_error(
++                    NumericDiagnostic::InvalidSyntax,
+@@ -1163 +1235 @@
+-                ));
++                );
+@@ -1194,6 +1266 @@
+-                return self.push_error(LexicalError::new(
+-                    LexicalErrorType::OtherError(
+-                        "Invalid decimal literal".to_string().into_boxed_str(),
+-                    ),
+-                    self.token_range(),
+-                ));
++                return self.push_numeric_error(NumericDiagnostic::InvalidDecimal, self.token_range());
+@@ -1224,8 +1291 @@
+-                            return self.push_error(LexicalError::new(
+-                                LexicalErrorType::OtherError(
+-                                    "Invalid decimal integer literal"
+-                                        .to_string()
+-                                        .into_boxed_str(),
+-                                ),
+-                                self.token_range(),
+-                            ));
++                            return self.push_numeric_error(NumericDiagnostic::LeadingZeros, self.token_range());
+@@ -1236,4 +1296 @@
+-                        return self.push_error(LexicalError::new(
+-                            LexicalErrorType::OtherError(format!("{err:?}").into_boxed_str()),
+-                            self.token_range(),
+-                        ));
++                        return self.push_numeric_error(NumericDiagnostic::Integer(err), self.token_range());
+--- a/crates/ruff_python_parser/src/parser/expression.rs
++++ b/crates/ruff_python_parser/src/parser/expression.rs
+@@ -255,0 +256 @@
++        let mut adoption = self.tokens.capture_adoption()?;
+@@ -257 +258,2 @@
+-        self.parse_binary_expression_or_higher_recursive(lhs, left_precedence, context, start)
++        self.tokens.complete_adoption_lhs(&mut adoption)?;
++        self.parse_binary_expression_or_higher_recursive(lhs, left_precedence, context, start, adoption)
+@@ -265,0 +268 @@
++        mut adoption: Option<crate::byte::AdoptionScope>,
+@@ -266,0 +270,18 @@
++        if self.tokens.reuse_lookahead() {
++            let current = self.current_token_kind();
++            // This helper constructs nothing if its FIRST iteration must break.
++            // Is/Not retain the old path: classifying them can require a peek,
++            // including its source-fault/recovery behavior. No speculative peek
++            // is introduced here. Strict/text keep their original entry timing.
++            let no_continuation = !matches!(current, TokenKind::Is | TokenKind::Not)
++                && ((current == TokenKind::In && context.is_in_excluded())
++                    || BinaryLikeOperator::try_from_tokens(current, TokenKind::EndOfFile)
++                        .is_none_or(|operator| operator.is_stopped_by(left_precedence)));
++            if no_continuation {
++                self.tokens.work(0)?;
++                // No helper entry/AST wrapper exists to credit. Finish at the
++                // captured depth and retain the complete already-built LHS.
++                self.tokens.finish_adoption(&mut adoption)?;
++                return Ok(left);
++            }
++        }
+@@ -267,0 +289 @@
++        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
+@@ -296,7 +318 @@
+-            let stop_at_current_operator = if new_precedence.is_right_associative() {
+-                new_precedence < left_precedence
+-            } else {
+-                new_precedence <= left_precedence
+-            };
+-
+-            if stop_at_current_operator {
++            if operator.is_stopped_by(left_precedence) {
+@@ -306 +322,4 @@
+-            self.extend_parse(&mut guard)?;
++            // The retained reduction pays the new BinOp/BoolOp/Compare root
++            // BEFORE separating its independent child from the joined old LHS.
++            self.extend_adoption_parse(&mut guard, &mut adoption)?;
++            self.tokens.begin_adoption_child(&mut adoption)?;
+@@ -327,0 +347 @@
++            self.tokens.join_adoption_child(&mut adoption)?;
+@@ -334,0 +355 @@
++        self.tokens.finish_adoption(&mut adoption)?;
+@@ -365,0 +387,3 @@
++            if self.tokens.reuse_lookahead() {
++                return self.parse_practical_primary_expression(start);
++            }
+@@ -368,0 +393,3 @@
++        if self.tokens.reuse_lookahead() {
++            return self.parse_practical_primary_expression(start);
++        }
+@@ -372 +399,12 @@
+-            expr: self.parse_postfix_expression(lhs.expr, start, None)?,
++            expr: self.parse_postfix_expression(lhs.expr, start, None, None)?,
++            is_parenthesized: lhs.is_parenthesized,
++        })
++    }
++
++    #[inline(never)]
++    fn parse_practical_primary_expression(&mut self, start: TextSize) -> PResult<ParsedExpr> {
++        let mut adoption = self.tokens.capture_adoption()?;
++        let lhs = self.parse_atom()?;
++        self.tokens.complete_adoption_lhs(&mut adoption)?;
++        Ok(ParsedExpr {
++            expr: self.parse_postfix_expression(lhs.expr, start, None, adoption)?,
+@@ -400,0 +439 @@
++                None,
+@@ -735,0 +775 @@
++        mut adoption: Option<crate::byte::AdoptionScope>,
+@@ -736,0 +777,8 @@
++        if self.tokens.reuse_lookahead()
++            && !matches!(self.current_token_kind(), TokenKind::Lpar | TokenKind::Lsqb | TokenKind::Dot) {
++            // With no adopting suffix this helper owns/builds no AST node.
++            // Still check sticky control even for a conservative None capture.
++            self.tokens.work(0)?;
++            self.tokens.finish_adoption(&mut adoption)?;
++            return Ok(lhs);
++        }
+@@ -738 +786,8 @@
+-        Ok(loop {
++        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
++        loop {
++            if !matches!(self.current_token_kind(), TokenKind::Lpar | TokenKind::Lsqb | TokenKind::Dot) { break; }
++            // One retained entry per actual Call/Attribute/Subscript adoption.
++            // Call's Arguments and slice/attribute helpers keep their own entry
++            // charges inside the child path; no prior chain history is refunded.
++            self.extend_adoption_parse(&mut guard, &mut adoption)?;
++            self.tokens.begin_adoption_child(&mut adoption)?;
+@@ -741 +795,0 @@
+-                    self.extend_parse(&mut guard)?;
+@@ -745 +798,0 @@
+-                    self.extend_parse(&mut guard)?;
+@@ -749 +801,0 @@
+-                    self.extend_parse(&mut guard)?;
+@@ -752 +804 @@
+-                _ => break lhs,
++                _ => unreachable!(),
+@@ -753,0 +806 @@
++            self.tokens.join_adoption_child(&mut adoption)?;
+@@ -759 +812,3 @@
+-        })
++        }
++        self.tokens.finish_adoption(&mut adoption)?;
++        Ok(lhs)
+@@ -833,0 +889 @@
++                    let mut generator_adoption = parser.tokens.capture_adoption()?;
+@@ -835,0 +892 @@
++                    parser.tokens.complete_adoption_lhs(&mut generator_adoption)?;
+@@ -846,6 +903,5 @@
+-                            parsed_expr = Expr::Generator(parser.parse_generator_expression(
+-                                parsed_expr.expr,
+-                                start,
+-                                Parenthesized::No,
+-                            )?)
+-                            .into();
++                            parsed_expr = Expr::Generator(if generator_adoption.is_some() {
++                                parser.parse_generator_expression_captured(parsed_expr.expr, start, Parenthesized::No, generator_adoption)?
++                            } else {
++                                parser.parse_generator_expression(parsed_expr.expr, start, Parenthesized::No)?
++                            }).into();
+@@ -853,0 +910 @@
++                            parser.tokens.finish_adoption(&mut generator_adoption)?;
+@@ -1008,0 +1066 @@
++            let mut items_scope = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::SubscriptItems)?;
+@@ -1009,0 +1068 @@
++                parser.tokens.next_practical_child(&mut items_scope)?;
+@@ -1013,0 +1073 @@
++            self.tokens.finish_practical_construction(&mut items_scope)?;
+@@ -1257,0 +1318 @@
++        let mut operands = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::BooleanOperands)?;
+@@ -1269,0 +1331 @@
++            self.tokens.next_practical_child(&mut operands)?;
+@@ -1279,0 +1342 @@
++        self.tokens.finish_practical_construction(&mut operands)?;
+@@ -1355,0 +1419 @@
++        let mut operands = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::ComparisonOperands)?;
+@@ -1367,0 +1432 @@
++            self.tokens.next_practical_child(&mut operands)?;
+@@ -1395,0 +1461 @@
++        self.tokens.finish_practical_construction(&mut operands)?;
+@@ -1415,0 +1482 @@
++        let mut parts = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::StringParts)?;
+@@ -1429,0 +1497 @@
++            self.tokens.next_practical_child(&mut parts)?;
+@@ -1465,0 +1534 @@
++        self.tokens.finish_practical_construction(&mut parts)?;
+@@ -1855,0 +1925 @@
++        let mut items_scope = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::InterpolatedElements)?;
+@@ -1861,0 +1932 @@
++                parser.tokens.next_practical_child(&mut items_scope)?;
+@@ -1918,0 +1990 @@
++        self.tokens.finish_practical_construction(&mut items_scope)?;
+@@ -2148,0 +2221 @@
++        let mut adoption = self.tokens.capture_adoption()?;
+@@ -2150,0 +2224 @@
++        self.tokens.complete_adoption_lhs(&mut adoption)?;
+@@ -2163,3 +2237,6 @@
+-                Expr::ListComp(self.parse_list_comprehension_expression(first_element.expr, start)?)
+-            }
+-            _ => Expr::List(self.parse_list_expression(first_element.expr, start)?),
++                Expr::ListComp(self.parse_list_comprehension_expression(first_element.expr, start, adoption)?)
++            }
++            _ => {
++                self.tokens.finish_adoption(&mut adoption)?;
++                Expr::List(self.parse_list_expression(first_element.expr, start)?)
++            }
+@@ -2200,0 +2278 @@
++        let mut adoption = self.tokens.capture_adoption()?;
+@@ -2206 +2284,2 @@
+-            return Ok(Expr::Dict(self.parse_dictionary_expression(None, value.expr, start)?));
++            self.tokens.complete_adoption_lhs(&mut adoption)?;
++            return Ok(Expr::Dict(self.parse_dictionary_expression(None, value.expr, start, adoption)?));
+@@ -2211,0 +2291,5 @@
++        // The set/dict owner entry already pays the prospective container root.
++        // Capture before the first key, not after its subtree; only a confirmed
++        // colon separates the independent key/value fields of that root.
++        let mut head = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::DictionaryFields)?;
++        self.tokens.next_practical_child(&mut head)?;
+@@ -2216,0 +2301,2 @@
++                self.tokens.finish_practical_construction(&mut head)?;
++                self.tokens.complete_adoption_lhs(&mut adoption)?;
+@@ -2244 +2330 @@
+-                Expr::SetComp(self.parse_set_comprehension_expression(key_or_element.expr, start)?)
++                Expr::SetComp(self.parse_set_comprehension_expression(key_or_element.expr, start, adoption)?)
+@@ -2263,0 +2350 @@
++                self.tokens.next_practical_child(&mut head)?;
+@@ -2264,0 +2352,2 @@
++                self.tokens.finish_practical_construction(&mut head)?;
++                self.tokens.complete_adoption_lhs(&mut adoption)?;
+@@ -2270,0 +2360 @@
++                        adoption,
+@@ -2276,0 +2367 @@
++                        adoption,
+@@ -2280 +2371,6 @@
+-            _ => Expr::Set(self.parse_set_expression(key_or_element, start)?),
++            _ => {
++                self.tokens.finish_practical_construction(&mut head)?;
++                self.tokens.complete_adoption_lhs(&mut adoption)?;
++                self.tokens.finish_adoption(&mut adoption)?;
++                Expr::Set(self.parse_set_expression(key_or_element, start)?)
++            }
+@@ -2316,0 +2413 @@
++        let mut adoption = self.tokens.capture_adoption()?;
+@@ -2318,0 +2416 @@
++        self.tokens.complete_adoption_lhs(&mut adoption)?;
+@@ -2321,0 +2420 @@
++                self.tokens.finish_adoption(&mut adoption)?;
+@@ -2342 +2441 @@
+-                let generator = Expr::Generator(self.parse_generator_expression(
++                let generator = Expr::Generator(self.parse_generator_expression_captured(
+@@ -2345,0 +2445 @@
++                    adoption,
+@@ -2353,0 +2454 @@
++                self.tokens.finish_adoption(&mut adoption)?;
+@@ -2541,0 +2643 @@
++        mut adoption: Option<crate::byte::AdoptionScope>,
+@@ -2543 +2645,3 @@
+-        let _guard = self.enter_parse()?;
++        let mut guard = self.enter_parse()?;
++        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
++        self.tokens.begin_adoption_child(&mut adoption)?;
+@@ -2552 +2656,3 @@
+-        // Begin at D after retaining the full first item and enclosing path.
++        // Strict: retain the full first item and enclosing path as before.
++        // Practical: the prospective owner above retains the joined first
++        // key/value maximum separately; this path starts at its paid B+k.
+@@ -2569,0 +2676,2 @@
++                let mut fields = parser.tokens.begin_practical_construction(crate::byte::PracticalRegion::DictionaryFields)?;
++                parser.tokens.next_practical_child(&mut fields)?;
+@@ -2573,0 +2682,3 @@
++                parser.tokens.next_practical_child(&mut fields)?;
++                let value = parser.parse_conditional_expression_or_higher()?.expr;
++                parser.tokens.finish_practical_construction(&mut fields)?;
+@@ -2576 +2687 @@
+-                    value: parser.parse_conditional_expression_or_higher()?.expr,
++                    value,
+@@ -2584,0 +2696,2 @@
++        self.tokens.join_adoption_child(&mut adoption)?;
++        self.tokens.finish_adoption(&mut adoption)?;
+@@ -2602,0 +2716 @@
++        let mut generators_scope = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::Generators)?;
+@@ -2609,0 +2724 @@
++            self.tokens.next_practical_child(&mut generators_scope)?;
+@@ -2613,0 +2729 @@
++        self.tokens.finish_practical_construction(&mut generators_scope)?;
+@@ -2625,0 +2742,2 @@
++        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::ComprehensionFields)?;
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -2645,0 +2764 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -2653,0 +2773 @@
++            self.tokens.next_practical_child(&mut fields)?;
+@@ -2659,0 +2780 @@
++        self.tokens.finish_practical_construction(&mut fields)?;
+@@ -2682 +2803,10 @@
+-        let _guard = self.enter_parse()?;
++        self.parse_generator_expression_captured(element, start, parenthesized, None)
++    }
++
++    fn parse_generator_expression_captured(
++        &mut self, element: Expr, start: TextSize, parenthesized: Parenthesized,
++        mut adoption: Option<crate::byte::AdoptionScope>,
++    ) -> PResult<ast::ExprGenerator> {
++        let mut guard = self.enter_parse()?;
++        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
++        self.tokens.begin_adoption_child(&mut adoption)?;
+@@ -2683,0 +2814,2 @@
++        self.tokens.join_adoption_child(&mut adoption)?;
++        self.tokens.finish_adoption(&mut adoption)?;
+@@ -2704,0 +2837 @@
++        mut adoption: Option<crate::byte::AdoptionScope>,
+@@ -2706 +2839,3 @@
+-        let _guard = self.enter_parse()?;
++        let mut guard = self.enter_parse()?;
++        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
++        self.tokens.begin_adoption_child(&mut adoption)?;
+@@ -2707,0 +2843,2 @@
++        self.tokens.join_adoption_child(&mut adoption)?;
++        self.tokens.finish_adoption(&mut adoption)?;
+@@ -2726,0 +2864 @@
++        mut adoption: Option<crate::byte::AdoptionScope>,
+@@ -2728 +2866,3 @@
+-        let _guard = self.enter_parse()?;
++        let mut guard = self.enter_parse()?;
++        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
++        self.tokens.begin_adoption_child(&mut adoption)?;
+@@ -2729,0 +2870,2 @@
++        self.tokens.join_adoption_child(&mut adoption)?;
++        self.tokens.finish_adoption(&mut adoption)?;
+@@ -2748,0 +2891 @@
++        mut adoption: Option<crate::byte::AdoptionScope>,
+@@ -2750 +2893,3 @@
+-        let _guard = self.enter_parse()?;
++        let mut guard = self.enter_parse()?;
++        self.tokens.pay_adoption_guard(&mut adoption, &mut guard)?;
++        self.tokens.begin_adoption_child(&mut adoption)?;
+@@ -2751,0 +2897,2 @@
++        self.tokens.join_adoption_child(&mut adoption)?;
++        self.tokens.finish_adoption(&mut adoption)?;
+@@ -3182,0 +3330,9 @@
++    fn is_stopped_by(&self, left_precedence: OperatorPrecedence) -> bool {
++        let new_precedence = self.precedence();
++        if new_precedence.is_right_associative() {
++            new_precedence < left_precedence
++        } else {
++            new_precedence <= left_precedence
++        }
++    }
++
+--- a/crates/ruff_python_parser/src/parser/mod.rs
++++ b/crates/ruff_python_parser/src/parser/mod.rs
+@@ -100,0 +101,10 @@
++        Ok(Self::from_tokens(tokens, TextSize::new(0), options))
++    }
++
++    pub(crate) fn new_bytes_profiled(
++        source: &'src [u8], options: ParseOptions, limits: ByteParseLimits,
++        check: &'check mut dyn FnMut() -> bool,
++        observe: Option<&'check dyn Fn(crate::lexer::byte::ResourceFailure)>,
++        depth_observe: Option<&'check dyn Fn(crate::byte::DepthFailure)>,
++    ) -> PResult<Self> {
++        let tokens = TokenSource::from_bytes_profiled(source, options.mode, limits, check, observe, depth_observe)?;
+@@ -541,0 +552 @@
++    #[track_caller]
+@@ -546,0 +558 @@
++    #[track_caller]
+@@ -548,0 +561,7 @@
++    }
++
++    #[track_caller]
++    fn extend_adoption_parse(&mut self, guard: &mut ParseGuard, scope: &mut Option<crate::byte::AdoptionScope>) -> PResult<()> {
++        if scope.is_none() { return self.extend_parse(guard); }
++        let mut next = self.enter_parse()?;
++        self.tokens.pay_adoption_guard(scope, &mut next)
+@@ -638 +657 @@
+-        parse_element: impl Fn(&mut Parser<'src, 'check>) -> PResult<T>,
++        mut parse_element: impl FnMut(&mut Parser<'src, 'check>) -> PResult<T>,
+--- a/crates/ruff_python_parser/src/parser/statement.rs
++++ b/crates/ruff_python_parser/src/parser/statement.rs
+@@ -1449,0 +1450,2 @@
++        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::CompoundFields)?;
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1471,0 +1474 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1480,0 +1484,2 @@
++        self.tokens.next_practical_child(&mut fields)?;
++        let mut clauses = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::ClauseItems)?;
+@@ -1481,0 +1487 @@
++            p.tokens.next_practical_child(&mut clauses)?;
+@@ -1483,0 +1490 @@
++        self.tokens.finish_practical_construction(&mut clauses)?;
+@@ -1485,0 +1493 @@
++            self.tokens.next_practical_child(&mut fields)?;
+@@ -1489,0 +1498 @@
++        self.tokens.finish_practical_construction(&mut fields)?;
+@@ -1505,0 +1515,2 @@
++        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::ElifFields)?;
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1533,0 +1545 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1534,0 +1547 @@
++        self.tokens.finish_practical_construction(&mut fields)?;
+@@ -1552,0 +1566,2 @@
++        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::CompoundFields)?;
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1586,0 +1602,2 @@
++        self.tokens.next_practical_child(&mut fields)?;
++        let mut clauses = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::ClauseItems)?;
+@@ -1587,0 +1605 @@
++            p.tokens.next_practical_child(&mut clauses)?;
+@@ -1599,0 +1618 @@
++        self.tokens.finish_practical_construction(&mut clauses)?;
+@@ -1630,0 +1650 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1637,0 +1658 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1688,0 +1710 @@
++        self.tokens.finish_practical_construction(&mut fields)?;
+@@ -1706,0 +1729,2 @@
++        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::ExceptFields)?;
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1804,0 +1829 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1838,0 +1864 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1839,0 +1866 @@
++        self.tokens.finish_practical_construction(&mut fields)?;
+@@ -1864,0 +1892,2 @@
++        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::CompoundFields)?;
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1917,0 +1947 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1943,0 +1974 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1945,0 +1977 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1952,0 +1985 @@
++        self.tokens.finish_practical_construction(&mut fields)?;
+@@ -1972,0 +2006,2 @@
++        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::CompoundFields)?;
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1994,0 +2030 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -1996,0 +2033 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -2003,0 +2041 @@
++        self.tokens.finish_practical_construction(&mut fields)?;
+@@ -2259,0 +2298,2 @@
++        let mut fields = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::CompoundFields)?;
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -2264,0 +2305 @@
++        self.tokens.next_practical_child(&mut fields)?;
+@@ -2265,0 +2307 @@
++        self.tokens.finish_practical_construction(&mut fields)?;
+@@ -2292,2 +2334,3 @@
+-
+-        Ok(if self.at(TokenKind::Lpar) {
++        let mut items_scope = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::WithItems)?;
++
++        let items = if self.at(TokenKind::Lpar) {
+@@ -2356 +2399,4 @@
+-                    |p| Ok(p.parse_with_item(WithItemParsingState::Regular)?.item),
++                    |p| {
++                        p.tokens.next_practical_child(&mut items_scope)?;
++                        Ok(p.parse_with_item(WithItemParsingState::Regular)?.item)
++                    },
+@@ -2362 +2408,4 @@
+-                |p| Ok(p.parse_with_item(WithItemParsingState::Regular)?.item),
++                |p| {
++                    p.tokens.next_practical_child(&mut items_scope)?;
++                    Ok(p.parse_with_item(WithItemParsingState::Regular)?.item)
++                },
+@@ -2364 +2413,3 @@
+-        })
++        };
++        self.tokens.finish_practical_construction(&mut items_scope)?;
++        Ok(items)
+@@ -2393,0 +2445 @@
++        let mut items_scope = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::SpeculativeWithItems)?;
+@@ -2410,0 +2463 @@
++            p.tokens.next_practical_child(&mut items_scope)?;
+@@ -2416,0 +2470 @@
++        self.tokens.finish_practical_construction(&mut items_scope)?;
+@@ -3751,0 +3806 @@
++        let mut items_scope = self.tokens.begin_practical_construction(crate::byte::PracticalRegion::TypeParams)?;
+@@ -3757 +3812,4 @@
+-            Parser::parse_type_param,
++            |p| {
++                p.tokens.next_practical_child(&mut items_scope)?;
++                p.parse_type_param()
++            },
+@@ -3758,0 +3817 @@
++        self.tokens.finish_practical_construction(&mut items_scope)?;
+--- a/crates/ruff_python_parser/src/token_source.rs
++++ b/crates/ruff_python_parser/src/token_source.rs
+@@ -271,0 +272 @@
++    depth_observe: Option<crate::byte::DepthObserver<'check>>,
+@@ -312 +313 @@
+-        Ok(Self { bank, current, flags, tokens, future: [None, None], history: Vec::new(), version: 0, leases })
++        Ok(Self { bank, current, flags, tokens, future: [None, None], history: Vec::new(), version: 0, leases, depth_observe: None })
+@@ -326,0 +328,7 @@
++        Self::from_bytes_profiled(source, mode, limits, check, observe, None)
++    }
++
++    pub(crate) fn from_bytes_profiled(source: &'src [u8], mode: Mode, limits: ByteParseLimits,
++        check: &'check mut dyn FnMut() -> bool,
++        observe: Option<&'check dyn Fn(ResourceFailure)>,
++        depth_observe: Option<&'check dyn Fn(crate::byte::DepthFailure)>) -> PResult<Self> {
+@@ -338 +346,3 @@
+-        Self::from_bank(TokenSourceBank::Bytes { lexer, owner, budget })
++        let mut tokens = Self::from_bank(TokenSourceBank::Bytes { lexer, owner, budget })?;
++        tokens.depth_observe = depth_observe.map(crate::byte::DepthObserver);
++        Ok(tokens)
+@@ -768,0 +779,83 @@
++    pub(crate) fn begin_practical_construction(&mut self, kind: crate::byte::PracticalRegion)
++        -> PResult<Option<crate::byte::PracticalConstructionScope>> {
++        if !self.reuse_lookahead() { return Ok(None); }
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.begin_practical_construction(kind) {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.budget_resource_limit(budget).map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    pub(crate) fn capture_adoption(&mut self) -> PResult<Option<crate::byte::AdoptionScope>> {
++        if !self.reuse_lookahead() { return Ok(None); }
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.capture_adoption() {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.budget_resource_limit(budget).map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    fn adoption_operation(&mut self, scope: &mut Option<crate::byte::AdoptionScope>,
++        operation: impl FnOnce(&mut crate::byte::AdoptionScope, &ParserBudget) -> PResult<()>) -> PResult<()> {
++        let Some(scope) = scope else { return Ok(()); };
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if operation(scope, budget).is_err() { return lexer.budget_resource_limit(budget).map_err(Into::into); }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn complete_adoption_lhs(&mut self, scope: &mut Option<crate::byte::AdoptionScope>) -> PResult<()> {
++        self.adoption_operation(scope, crate::byte::AdoptionScope::complete_lhs)
++    }
++    pub(crate) fn pay_adoption_guard(&mut self, scope: &mut Option<crate::byte::AdoptionScope>, guard: &mut ParseGuard) -> PResult<()> {
++        if scope.is_none() { return Ok(()); }
++        self.adoption_operation(scope, |scope, budget| scope.pay(budget, std::mem::take(guard)))
++    }
++    pub(crate) fn begin_adoption_child(&mut self, scope: &mut Option<crate::byte::AdoptionScope>) -> PResult<()> {
++        self.adoption_operation(scope, crate::byte::AdoptionScope::begin_child)
++    }
++    pub(crate) fn join_adoption_child(&mut self, scope: &mut Option<crate::byte::AdoptionScope>) -> PResult<()> {
++        self.adoption_operation(scope, crate::byte::AdoptionScope::join)
++    }
++    pub(crate) fn finish_adoption(&mut self, scope: &mut Option<crate::byte::AdoptionScope>) -> PResult<()> {
++        self.adoption_operation(scope, crate::byte::AdoptionScope::finish)
++    }
++
++    pub(crate) fn next_practical_child(&mut self, scope: &mut Option<crate::byte::PracticalConstructionScope>) -> PResult<()> {
++        let Some(scope) = scope else { return Ok(()); };
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.next(budget).is_err() { return lexer.budget_resource_limit(budget).map_err(Into::into); }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn finish_practical_construction(&mut self, scope: &mut Option<crate::byte::PracticalConstructionScope>) -> PResult<()> {
++        let Some(scope) = scope else { return Ok(()); };
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.finish(budget).is_err() { return lexer.budget_resource_limit(budget).map_err(Into::into); }
++                Ok(())
++            }
++        }
++    }
++
+@@ -1038,0 +1132 @@
++    #[track_caller]
+@@ -1046 +1140,8 @@
+-                Err(_) => self.bank.resource_limit(),
++                Err(_) => {
++                    if let Some(observe) = self.depth_observe {
++                        if let Some(failure) = budget.depth_failure(self.current.range(), self.current.kind(), std::panic::Location::caller()) {
++                            (observe.0)(failure);
++                        }
++                    }
++                    self.bank.resource_limit()
++                }

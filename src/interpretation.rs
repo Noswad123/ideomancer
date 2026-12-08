@@ -123,6 +123,16 @@ fn agent_path(path: &Path) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+fn run_agent(path: &Path, saved: Option<&Path>) -> Result<PathBuf, String> {
+    // An exact saved invocation needs no executable discovery for no-op reuse.
+    // Dispatch rechecks executable identity before reserving another attempt.
+    if saved == Some(path) {
+        Ok(path.to_path_buf())
+    } else {
+        agent_path(path)
+    }
+}
+
 fn executable(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|meta| {
         #[cfg(unix)]
@@ -148,12 +158,29 @@ fn saved_input(path: &Path) -> Result<Input, String> {
 }
 
 fn saved_input_with_completeness(path: &Path, require_complete: bool) -> Result<Input, String> {
+    saved_input_for_baseline(path, require_complete, None)
+}
+
+fn saved_input_for_baseline(
+    path: &Path,
+    require_complete: bool,
+    saved_baseline: Option<&Value>,
+) -> Result<Input, String> {
+    // A saved run selects a producer version, never the producer's output.
+    // Directory inputs are always rebuilt from their original verified facts.
+    let version = saved_baseline
+        .map(view_model::baseline_version)
+        .transpose()?
+        .unwrap_or(view_model::BaselineVersion::V3);
     let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
     if !meta.is_dir() {
         let before = discovery::read(path)?;
         let baseline = view_model::read_view(path)?;
         if discovery::read(path)? != before {
             return Err("Portable input changed during read".into());
+        }
+        if saved_baseline.is_some_and(|saved| *saved != baseline) {
+            return Err("Saved run baseline does not match portable input".into());
         }
         return Ok(Input {
             baseline,
@@ -175,11 +202,20 @@ fn saved_input_with_completeness(path: &Path, require_complete: bool) -> Result<
             return Err("Incomplete saved evidence cannot be interpreted".into());
         }
         (
-            view_model::baseline_for_store(
-                &store,
-                identity("catalog.json")?,
-                identity("evidence.json")?,
-            )?,
+            if version == view_model::BaselineVersion::V3 {
+                view_model::baseline_for_store(
+                    &store,
+                    identity("catalog.json")?,
+                    identity("evidence.json")?,
+                )?
+            } else {
+                view_model::baseline_for_store_version(
+                    &store,
+                    identity("catalog.json")?,
+                    identity("evidence.json")?,
+                    version,
+                )?
+            },
             store.catalog.source_root,
         )
     } else {
@@ -203,10 +239,23 @@ fn saved_input_with_completeness(path: &Path, require_complete: bool) -> Result<
         let catalog = crate::catalog::build(&evidence, &root)?;
         let catalog_bytes = encoded(&catalog)?;
         (
-            view_model::build(&catalog, &evidence, &hash(&catalog_bytes), &hash(&bytes))?,
+            if version == view_model::BaselineVersion::V3 {
+                view_model::build(&catalog, &evidence, &hash(&catalog_bytes), &hash(&bytes))?
+            } else {
+                view_model::build_version(
+                    &catalog,
+                    &evidence,
+                    &hash(&catalog_bytes),
+                    &hash(&bytes),
+                    version,
+                )?
+            },
             root,
         )
     };
+    if saved_baseline.is_some_and(|saved| *saved != baseline) {
+        return Err("Saved run baseline does not match verified saved input".into());
+    }
     if workflow::tree_snapshot(path)?.as_ref() != Some(&initial) {
         return Err("Saved input changed during verification".into());
     }
@@ -389,7 +438,24 @@ fn legacy_run(options: Options) -> Result<Report, String> {
     if input_path.starts_with(&out) || (input_path.is_dir() && out.starts_with(&input_path)) {
         return Err("Interpretation output and saved input must not contain one another".into());
     }
-    let input = saved_input(&input_path)?;
+    let previous = workflow::tree_snapshot(&out)?;
+    let saved_state: Option<State> = previous
+        .as_ref()
+        .map(|_| {
+            serde_json::from_slice(&discovery::read(&out.join("state.json"))?).map_err(|_| {
+                "Output is not a managed interpretation run; choose a new --out".to_string()
+            })
+        })
+        .transpose()?;
+    let saved_baseline = previous
+        .as_ref()
+        .map(|_| view_model::read_view(&out.join("baseline.json")))
+        .transpose()?;
+    let input = if let Some(baseline) = &saved_baseline {
+        saved_input_for_baseline(&input_path, true, Some(baseline))?
+    } else {
+        saved_input(&input_path)?
+    };
     if !input.baseline["interpretation"].is_null() {
         return Err("Interpretation requires an uninterpreted baseline".into());
     }
@@ -402,7 +468,14 @@ fn legacy_run(options: Options) -> Result<Report, String> {
             return Err("Interpretation output must be outside the original source root".into());
         }
     }
-    let agent = agent_path(&options.agent)?;
+    let _lock = workflow::Lock::acquire(&out)?;
+    if workflow::tree_snapshot(&out)? != previous {
+        return Err("Interpretation storage changed during baseline verification".into());
+    }
+    let agent = run_agent(
+        &options.agent,
+        saved_state.as_ref().map(|s| s.agent.as_path()),
+    )?;
     let baseline_bytes = encoded(&input.baseline)?;
     let baseline_sha = hash(&baseline_bytes);
     let packet = protocol::packet(&input.baseline, &baseline_sha)?;
@@ -413,11 +486,7 @@ fn legacy_run(options: Options) -> Result<Report, String> {
         "inputSha256":input.fingerprint,"packetSha256":packet_sha,"agent":agent,
         "model":options.model,"skillSha256":hash(INSTRUCTIONS.as_bytes()),"timeoutSeconds":options.timeout_seconds}),
     )?);
-    let _lock = workflow::Lock::acquire(&out)?;
-    let previous = workflow::tree_snapshot(&out)?;
-    let mut state = if previous.is_some() {
-        let state: State = serde_json::from_slice(&discovery::read(&out.join("state.json"))?)
-            .map_err(|_| "Output is not a managed interpretation run; choose a new --out")?;
+    let mut state = if let Some(state) = saved_state {
         if state.invocation_sha256 != invocation
             || state.input_sha256 != input.fingerprint
             || state.baseline_sha256 != baseline_sha
@@ -431,7 +500,9 @@ fn legacy_run(options: Options) -> Result<Report, String> {
         }
         verify_run(&out, &state, &baseline_bytes, &packet_bytes)?;
         if state.status == "draft" {
-            if saved_input(&input_path)?.fingerprint != input.fingerprint {
+            if saved_input_for_baseline(&input_path, true, Some(&input.baseline))?.fingerprint
+                != input.fingerprint
+            {
                 return Err("Saved input changed during reuse".into());
             }
             if workflow::tree_snapshot(&out)? != previous {
@@ -460,6 +531,9 @@ fn legacy_run(options: Options) -> Result<Report, String> {
             error: None,
         }
     };
+    if agent_path(&agent)? != agent {
+        return Err("Trusted agent executable identity changed before retry".into());
+    }
     // Explicit retry acknowledges orphaned requests/results left between atomic
     // commits. Preserve and receipt them; never reuse their attempt numbers.
     if let Some(tree) = &previous {
@@ -511,7 +585,9 @@ fn legacy_run(options: Options) -> Result<Report, String> {
     state
         .artifacts
         .insert(request_name.clone(), hash(&request_bytes));
-    if saved_input(&input_path)?.fingerprint != input.fingerprint {
+    if saved_input_for_baseline(&input_path, true, Some(&input.baseline))?.fingerprint
+        != input.fingerprint
+    {
         return Err("Saved input changed before execution".into());
     }
     if previous.is_none() {
@@ -546,7 +622,7 @@ fn legacy_run(options: Options) -> Result<Report, String> {
             )
         })
         .and_then(|manifest| {
-            if saved_input(&input_path)
+            if saved_input_for_baseline(&input_path, true, Some(&input.baseline))
                 .map(|i| i.fingerprint)
                 .ok()
                 .as_ref()

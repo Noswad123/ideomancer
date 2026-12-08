@@ -792,7 +792,13 @@ fn f3c5_width_8_to_32_increases_cumulative_stats_not_retained_path() {
                 assert!(stats.lexer.work > previous.lexer.work);
                 assert!(stats.lexer.tokens > previous.lexer.tokens);
                 assert!(stats.lexer.allocated > previous.lexer.allocated);
-                assert!(stats.lexer.checkpoints > previous.lexer.checkpoints);
+                if inline {
+                    // Independent plain calls need no eager operator lookahead.
+                    assert_eq!(stats.lexer.checkpoints, previous.lexer.checkpoints);
+                } else {
+                    // Every additional with-prefix still speculates explicitly.
+                    assert!(stats.lexer.checkpoints > previous.lexer.checkpoints);
+                }
                 assert_eq!(stats.parser_depth_peak, previous.parser_depth_peak);
                 assert_eq!(
                     stats.construction_entries_peak,

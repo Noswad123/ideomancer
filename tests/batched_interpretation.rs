@@ -754,10 +754,67 @@ fn batch_budget_range_is_usage_validation_not_invocation_rebinding() {
 fn verified_legacy_v1_saved_run_remains_readable_and_reusable_without_agent_calls() {
     let f = Fixture::new();
     let extracted = f.extract();
-    let baseline = read_json(Path::new(extracted["viewModel"].as_str().unwrap()));
+    let baseline = legacy_view_model(read_json(Path::new(
+        extracted["viewModel"].as_str().unwrap(),
+    )));
     let portable = f.directory.join("legacy baseline.json");
     write_json(&portable, &baseline);
-    let baseline_sha = hash(&fs::read(&portable).unwrap());
+    seed_legacy_single_run(&f, &portable, baseline);
+    fs::remove_dir_all(&f.root).unwrap();
+    let before = artifacts(&f.out);
+    success(&f.export(&f.out.join("view-model.json")).output().unwrap());
+    let reused = success(&f.interpret(&portable).output().unwrap());
+    assert_eq!(reused["status"], "draft");
+    success(&f.interpret(&portable).arg("--retry").output().unwrap());
+    assert_eq!(artifacts(&f.out), before);
+    assert_eq!(
+        read_json(&f.out.join("state.json"))["schemaVersion"],
+        "ideomancer.interpretation-run.v1"
+    );
+    assert!(!f.out.join("plan.json").exists());
+    assert!(f.calls().is_empty());
+    f.safe();
+}
+
+fn legacy_view_model(baseline: Value) -> Value {
+    historical_view_model(baseline, 1)
+}
+
+fn historical_view_model(mut baseline: Value, version: u8) -> Value {
+    assert_eq!(baseline["relationshipObservations"], json!([]));
+    assert!(matches!(version, 1 | 2));
+    if version == 1 {
+        baseline
+            .as_object_mut()
+            .unwrap()
+            .remove("relationshipObservations");
+    }
+    baseline["schemaVersion"] = json!(format!("ideomancer.view-model.v{version}"));
+    baseline["producerVersion"] = json!(format!("view-model-{version}"));
+    baseline
+}
+
+fn input_fingerprint(input: &Path) -> String {
+    if input.is_file() {
+        return hash(&fs::read(input).unwrap());
+    }
+    let mut tree = BTreeMap::new();
+    let mut pending = vec![input.to_path_buf()];
+    while let Some(path) = pending.pop() {
+        let relative = path.strip_prefix(input).unwrap().to_path_buf();
+        if path.is_dir() {
+            tree.insert(relative, None);
+            pending.extend(fs::read_dir(path).unwrap().map(|e| e.unwrap().path()));
+        } else {
+            tree.insert(relative, Some(hash(&fs::read(path).unwrap())));
+        }
+    }
+    hash(&serde_json::to_vec(&tree).unwrap())
+}
+
+fn seed_legacy_single_run(f: &Fixture, input: &Path, baseline: Value) {
+    let baseline_sha = hash(&serde_json::to_vec(&baseline).unwrap());
+    let fingerprint = input_fingerprint(input);
     let entities = baseline["bundle"]["entities"].as_array().unwrap();
     let groups = baseline["presentation"]["groups"].as_array().unwrap();
     let mut sources = BTreeMap::new();
@@ -827,7 +884,7 @@ fn verified_legacy_v1_saved_run_remains_readable_and_reusable_without_agent_call
     let skill_sha = hash(instructions.as_bytes());
     let agent = fs::canonicalize(&f.agent).unwrap();
     let invocation = json!({"policy":"interpretation-1","baselineSha256":baseline_sha,
-        "inputSha256":baseline_sha,"packetSha256":packet_sha,"agent":agent,
+        "inputSha256":fingerprint,"packetSha256":packet_sha,"agent":agent,
         "model":"offline-model","skillSha256":skill_sha,"timeoutSeconds":300});
     let invocation_sha = hash(&serde_json::to_vec(&invocation).unwrap());
     let request_id = hash(&serde_json::to_vec(&json!([invocation_sha, 1])).unwrap());
@@ -874,22 +931,259 @@ fn verified_legacy_v1_saved_run_remains_readable_and_reusable_without_agent_call
         hash(&fs::read(f.out.join("attempt-0001.result.json")).unwrap()),
     );
     let state = json!({"schemaVersion":"ideomancer.interpretation-run.v1","invocationSha256":invocation_sha,
-        "inputSha256":baseline_sha,"baselineSha256":baseline_sha,"packetSha256":packet_sha,
+        "inputSha256":fingerprint,"baselineSha256":baseline_sha,"packetSha256":packet_sha,
         "agent":agent,"model":"offline-model","skillSha256":skill_sha,"timeoutSeconds":300,
         "status":"draft","attempts":1,"artifacts":receipts,"error":null});
     write_json(&f.out.join("state.json"), &state);
-    fs::remove_dir_all(&f.root).unwrap();
-    let before = artifacts(&f.out);
-    success(&f.export(&f.out.join("view-model.json")).output().unwrap());
-    let reused = success(&f.interpret(&portable).output().unwrap());
-    assert_eq!(reused["status"], "draft");
-    success(&f.interpret(&portable).arg("--retry").output().unwrap());
-    assert_eq!(artifacts(&f.out), before);
-    assert_eq!(
-        read_json(&f.out.join("state.json"))["schemaVersion"],
-        "ideomancer.interpretation-run.v1"
+}
+
+fn legacy_directory_input(f: &Fixture, workflow: bool, version: u8) -> (std::path::PathBuf, Value) {
+    let extracted = f.extract();
+    let catalog = Fixture::saved(&extracted);
+    if !workflow {
+        return (
+            catalog,
+            historical_view_model(
+                read_json(Path::new(extracted["viewModel"].as_str().unwrap())),
+                version,
+            ),
+        );
+    }
+    let input = f.directory.join("historical extracted workflow");
+    fs::create_dir(&input).unwrap();
+    fs::copy(catalog.join("evidence.json"), input.join("evidence.json")).unwrap();
+    fs::write(input.join("modules.json"), b"{}").unwrap();
+    fs::write(input.join("modules.mmd"), b"flowchart TD\n").unwrap();
+    let evidence = read_json(&input.join("evidence.json"));
+    write_json(
+        &input.join("state.json"),
+        &json!({
+            "schemaVersion":"ideomancer.run.v1","runId":"synthetic-legacy-interpretation",
+            "sourceRoot":f.root,"pythonBackend":"native","snapshotId":evidence["snapshotId"],
+            "evidenceSha256":hash(&fs::read(input.join("evidence.json")).unwrap()),
+            "skillSha256":"0".repeat(64),"status":"extracted","complete":true,
+            "modulesSha256":hash(b"{}"),"modulesMermaidSha256":hash(b"flowchart TD\n"),"attempts":0
+        }),
     );
-    assert!(!f.out.join("plan.json").exists());
-    assert!(f.calls().is_empty());
-    f.safe();
+    // Obtain the workflow's compact rebuilt-catalog identity, not the discovery
+    // catalog's differently encoded receipt. This new run must default to V3.
+    success(&f.interpret(&input).output().unwrap());
+    let baseline = read_json(&f.out.join("baseline.json"));
+    assert_eq!(baseline["schemaVersion"], "ideomancer.view-model.v3");
+    fs::remove_dir_all(&f.out).unwrap();
+    (input, historical_view_model(baseline, version))
+}
+
+fn seed_legacy_batched_run(f: &Fixture, input: &Path, baseline: &Value) {
+    let portable = f.directory.join("historical portable baseline.json");
+    write_json(&portable, baseline);
+    success(&f.interpret(&portable).output().unwrap());
+    let plan = fs::read(f.out.join("plan.json")).unwrap();
+    let mut root = read_json(&f.out.join("state.json"));
+    assert_eq!(root["schemaVersion"], "ideomancer.interpretation-run.v2");
+    root["inputSha256"] = json!(input_fingerprint(input));
+    let invocation = json!({"schemaVersion":root["schemaVersion"],"inputSha256":root["inputSha256"],
+        "baselineSha256":root["baselineSha256"],"planSha256":root["planSha256"],"agent":root["agent"],
+        "model":root["model"],"timeoutSeconds":root["timeoutSeconds"],"skillSha256":root["skillSha256"],
+        "policyVersion":root["policyVersion"]});
+    root["invocationSha256"] = json!(hash(&serde_json::to_vec(&invocation).unwrap()));
+    root["dispatched"] = json!({});
+    root["publications"] = json!({});
+    fs::remove_dir_all(&f.out).unwrap();
+    fs::create_dir(&f.out).unwrap();
+    fs::create_dir(f.out.join("batches")).unwrap();
+    write_json(&f.out.join("baseline.json"), baseline);
+    fs::write(f.out.join("plan.json"), &plan).unwrap();
+    // Root uses a typed serialization order, unlike Value's sorted keys.
+    // Retain its historical wire order when writing the synthetic checkpoint.
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Root<'a> {
+        schema_version: &'a Value,
+        invocation_sha256: &'a Value,
+        input_sha256: &'a Value,
+        baseline_sha256: &'a Value,
+        plan_sha256: &'a Value,
+        agent: &'a Value,
+        model: &'a Value,
+        timeout_seconds: &'a Value,
+        skill_sha256: &'a Value,
+        policy_version: &'a Value,
+        dispatched: &'a Value,
+        publications: &'a Value,
+    }
+    let state = Root {
+        schema_version: &root["schemaVersion"],
+        invocation_sha256: &root["invocationSha256"],
+        input_sha256: &root["inputSha256"],
+        baseline_sha256: &root["baselineSha256"],
+        plan_sha256: &root["planSha256"],
+        agent: &root["agent"],
+        model: &root["model"],
+        timeout_seconds: &root["timeoutSeconds"],
+        skill_sha256: &root["skillSha256"],
+        policy_version: &root["policyVersion"],
+        dispatched: &root["dispatched"],
+        publications: &root["publications"],
+    };
+    fs::write(
+        f.out.join("state.json"),
+        serde_json::to_vec(&state).unwrap(),
+    )
+    .unwrap();
+}
+
+fn fail_legacy_single_run(f: &Fixture) {
+    let mut state = read_json(&f.out.join("state.json"));
+    state["status"] = json!("failed");
+    state["error"] = json!("Synthetic prior failure");
+    for name in ["manifest.json", "view-model.json"] {
+        fs::remove_file(f.out.join(name)).unwrap();
+        state["artifacts"].as_object_mut().unwrap().remove(name);
+    }
+    let mut result = read_json(&f.out.join("attempt-0001.result.json"));
+    result["status"] = state["status"].clone();
+    result["error"] = state["error"].clone();
+    result["manifestSha256"] = Value::Null;
+    result["viewModelSha256"] = Value::Null;
+    write_json(&f.out.join("attempt-0001.result.json"), &result);
+    state["artifacts"]["attempt-0001.result.json"] = json!(hash(
+        &fs::read(f.out.join("attempt-0001.result.json")).unwrap()
+    ));
+    write_json(&f.out.join("state.json"), &state);
+}
+
+#[test]
+fn directory_backed_v1_v2_single_runs_reuse_and_retry_without_migrating_frozen_identities() {
+    for (workflow, version) in [(false, 1), (true, 1), (false, 2), (true, 2)] {
+        for failed in [false, true] {
+            let f = Fixture::new();
+            let (input, baseline) = legacy_directory_input(&f, workflow, version);
+            seed_legacy_single_run(&f, &input, baseline);
+            if failed {
+                fail_legacy_single_run(&f);
+            }
+            let source = artifacts(&input);
+            fs::remove_dir_all(&f.root).unwrap();
+            let before = artifacts(&f.out);
+            let calls = f.calls().len();
+            if failed {
+                failure(&f.interpret(&input).output().unwrap());
+                assert_eq!(artifacts(&f.out), before);
+                success(&f.interpret(&input).arg("--retry").output().unwrap());
+                let after = artifacts(&f.out);
+                for name in [
+                    "baseline.json",
+                    "packet.json",
+                    "attempt-0001.request.json",
+                    "attempt-0001.result.json",
+                ] {
+                    assert_eq!(after[Path::new(name)], before[Path::new(name)]);
+                }
+                assert_eq!(f.calls().len(), calls + 1);
+            } else {
+                fs::remove_file(&f.agent).unwrap();
+                success(&f.interpret(&input).output().unwrap());
+                success(&f.interpret(&input).arg("--retry").output().unwrap());
+                assert_eq!(artifacts(&f.out), before);
+                assert_eq!(f.calls().len(), calls);
+            }
+            assert_eq!(
+                read_json(&f.out.join("baseline.json"))["schemaVersion"],
+                format!("ideomancer.view-model.v{version}")
+            );
+            assert_eq!(artifacts(&input), source);
+            f.safe();
+        }
+    }
+}
+
+#[test]
+fn directory_backed_v1_v2_batched_runs_reuse_and_retry_without_migrating_frozen_identities() {
+    for (workflow, version) in [(false, 1), (true, 1), (false, 2), (true, 2)] {
+        for failed in [false, true] {
+            let f = Fixture::new();
+            let (input, baseline) = legacy_directory_input(&f, workflow, version);
+            seed_legacy_batched_run(&f, &input, &baseline);
+            let source = artifacts(&input);
+            fs::remove_dir_all(&f.root).unwrap();
+            let output = f
+                .interpret(&input)
+                .env("PIPELINE_MODE", if failed { "nonzero" } else { "valid" })
+                .output()
+                .unwrap();
+            if failed {
+                failure(&output);
+            } else {
+                success(&output);
+            }
+            let before = artifacts(&f.out);
+            let calls = f.calls().len();
+            if failed {
+                failure(&f.interpret(&input).output().unwrap());
+                assert_eq!(artifacts(&f.out), before);
+                success(&f.interpret(&input).arg("--retry").output().unwrap());
+                let after = artifacts(&f.out);
+                for (path, contents) in &before {
+                    if path == Path::new("baseline.json")
+                        || path == Path::new("plan.json")
+                        || path.file_name().is_some_and(|n| {
+                            n == "packet.json"
+                                || n == "attempt-0001.request.json"
+                                || n == "attempt-0001.result.json"
+                        })
+                    {
+                        assert_eq!(&after[path], contents);
+                    }
+                }
+                assert_eq!(f.calls().len(), calls + 1);
+            } else {
+                fs::remove_file(&f.agent).unwrap();
+                success(&f.interpret(&input).arg("--retry").output().unwrap());
+                assert_eq!(artifacts(&f.out), before);
+                assert_eq!(f.calls().len(), calls);
+            }
+            assert_eq!(
+                read_json(&f.out.join("baseline.json"))["schemaVersion"],
+                format!("ideomancer.view-model.v{version}")
+            );
+            assert_eq!(artifacts(&input), source);
+            f.safe();
+        }
+    }
+}
+
+#[test]
+fn directory_backed_v1_v2_run_baselines_are_regrounded_even_when_rehashed() {
+    for (workflow, version) in [(false, 1), (true, 1), (false, 2), (true, 2)] {
+        for single in [false, true] {
+            let f = Fixture::new();
+            let (input, baseline) = legacy_directory_input(&f, workflow, version);
+            if single {
+                seed_legacy_single_run(&f, &input, baseline);
+            } else {
+                seed_legacy_batched_run(&f, &input, &baseline);
+            }
+            let mut forged = read_json(&f.out.join("baseline.json"));
+            forged["input"]["evidenceSha256"] = json!("0".repeat(64));
+            write_json(&f.out.join("baseline.json"), &forged);
+            let mut state = read_json(&f.out.join("state.json"));
+            state["baselineSha256"] = json!(hash(&fs::read(f.out.join("baseline.json")).unwrap()));
+            write_json(&f.out.join("state.json"), &state);
+            let before = artifacts(&f.out);
+            let source = artifacts(&input);
+            let calls = f.calls().len();
+            let output = f.interpret(&input).arg("--retry").output().unwrap();
+            failure(&output);
+            assert!(
+                String::from_utf8_lossy(&output.stderr)
+                    .contains("Saved run baseline does not match verified saved input"),
+                "{output:?}"
+            );
+            assert_eq!(artifacts(&f.out), before);
+            assert_eq!(artifacts(&input), source);
+            assert_eq!(f.calls().len(), calls);
+            f.safe();
+        }
+    }
 }

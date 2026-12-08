@@ -41,7 +41,14 @@ fn from_scan(scan: Scan) -> Result<Evidence, String> {
             return Err("Native Python captured inventory path/hash mismatch".into());
         }
     }
-    let native = super::extract_native_v1_fact_candidates(&sources).map_err(terminal_error)?;
+    let native = super::facts::extract_native_v1_with(
+        &sources,
+        |_| expired(),
+        super::facts::NativeLimits::practical(),
+        #[cfg(test)]
+        None,
+    )
+    .map_err(terminal_error)?;
     let report = native.candidate.report;
     if report.files.len() != files.len()
         || native.controls.len() != files.len()
@@ -273,7 +280,17 @@ mod tests {
             assert!(first.facts.iter().any(|fact| fact.kind == kind), "{kind}");
         }
         let native_scan = scan(&inputs, "pkg");
-        let native = super::super::extract_native_v1_fact_candidates(&native_scan.sources).unwrap();
+        let native = super::super::facts::extract_native_v1_with(
+            &native_scan.sources,
+            |_| false,
+            super::super::facts::NativeLimits::practical(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            native.candidate.report.identity.policy,
+            "python-native-practical-controls-2"
+        );
         assert_eq!(
             first.facts.iter().map(|fact| &fact.id).collect::<Vec<_>>(),
             native
@@ -372,6 +389,55 @@ mod tests {
         assert_eq!(status("nul.py")["failure_line"], 0);
         assert_eq!(status("nul.py")["certificate"]["line"], 0);
         assert!(status("unsupported.py").get("certificate").is_none());
+    }
+
+    #[test]
+    fn public_native_selects_practical_checkpoint_policy() {
+        let source = "value is None\n".repeat(2048);
+        let inputs = [("ordinary.py", source.as_bytes())];
+        let evidence = from_scan(scan(&inputs, "")).unwrap();
+        assert!(evidence.complete);
+        assert!(!evidence
+            .diagnostics
+            .iter()
+            .any(|item| item.code == "python_native_file_status"));
+        let strict_scan = scan(&inputs, "");
+        let strict = super::super::extract_native_v1_fact_candidates(&strict_scan.sources).unwrap();
+        assert!(!strict.complete);
+        assert_eq!(
+            strict.candidate.report.identity.policy,
+            "python-native-target-312-v1-private-controls-5"
+        );
+    }
+
+    #[test]
+    fn public_native_recovers_nested_compounds_generics_and_sibling_methods() {
+        let source = super::super::byte_construction_tests::nested_compound_source();
+        let inputs = [("compositions.py", source.as_bytes())];
+        let evidence = from_scan(scan(&inputs, "synthetic")).unwrap();
+        assert!(evidence.complete);
+        assert!(!evidence
+            .diagnostics
+            .iter()
+            .any(|item| item.code == "python_native_file_status"));
+        for (kind, name) in [
+            ("class", "Container"),
+            ("function", "run"),
+            ("class", "Sibling"),
+            ("function", "ping"),
+        ] {
+            assert!(
+                evidence
+                    .facts
+                    .iter()
+                    .any(|fact| fact.kind == kind && fact.value == name),
+                "{kind}/{name}"
+            );
+        }
+        assert!(evidence
+            .facts
+            .iter()
+            .any(|fact| fact.kind == "call" && fact.value.contains("recover")));
     }
 
     #[cfg(unix)]

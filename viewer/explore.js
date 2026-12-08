@@ -218,8 +218,10 @@ function validateView(document, report) {
   const input = document?.input;
   const bundle = document?.bundle;
   const presentation = document?.presentation;
-  if (!exactKeys(document, 'schemaVersion producerVersion input bundle presentation interpretation')
-    || document.schemaVersion !== 'ideomancer.view-model.v1' || document.producerVersion !== 'view-model-1'
+  const v2 = document?.schemaVersion === 'ideomancer.view-model.v2';
+  const v3 = document?.schemaVersion === 'ideomancer.view-model.v3';
+  if (!exactKeys(document, `schemaVersion producerVersion input bundle presentation interpretation${v2 || v3 ? ' relationshipObservations' : ''}`)
+    || (v3 ? document.producerVersion !== 'view-model-3' : v2 ? document.producerVersion !== 'view-model-2' : document.schemaVersion !== 'ideomancer.view-model.v1' || document.producerVersion !== 'view-model-1')
     || !exactKeys(input, 'snapshotId extractorVersion catalogSha256 evidenceSha256 bundleSha256')
     || ![input.catalogSha256, input.evidenceSha256, input.bundleSha256].every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value))
     || input.snapshotId !== report.snapshotId || input.extractorVersion !== bundle?.extractorVersion
@@ -235,6 +237,45 @@ function validateView(document, report) {
     || (document.interpretation !== null && (!exactKeys(document.interpretation, 'manifest requestSha256 packetSha256 status')
       || document.interpretation.status !== 'draft'))
     || sha256(canonicalJSON(bundle)) !== input.bundleSha256) throw new Error('View snapshot integrity mismatch.');
+  if (v2 || v3) {
+    if (!Array.isArray(document.relationshipObservations) || document.relationshipObservations.length > 65536
+      || (bundle.language !== 'python' && document.relationshipObservations.length)) throw new Error('Invalid relationship observations.');
+    const ids = new Set(bundle.relationships.map(row => row.id));
+    const entities = new Map(bundle.entities.map(row => [row.id, row]));
+    const files = new Set(bundle.files.map(row => row.path));
+    const citations = new Map();
+    const cite = source => {
+      const encoded = canonicalJSON(source);
+      if (citations.has(source.factId) && citations.get(source.factId) !== encoded) throw new Error('Conflicting source citation.');
+      citations.set(source.factId, encoded);
+    };
+    for (const entity of bundle.entities) { cite(entity.source); for (const member of entity.members) if (member.source) cite(member.source); }
+    for (const call of bundle.calls) cite(call.source);
+    for (const row of bundle.relationships) for (const source of row.sources) cite(source);
+    const bounded = value => typeof value === 'string' && value.length > 0 && Buffer.byteLength(value) <= 4096;
+    for (const row of document.relationshipObservations) {
+      if (!exactKeys(row, 'id sourceId targetId kind label sources expression targetSymbol memberName unresolvedReason')) throw new Error('Invalid relationship observation fields.');
+      const { id, ...preimage } = row;
+      if (id !== `pyref_${sha256(canonicalJSON(preimage))}` || ids.has(id)
+        || entities.get(row.sourceId)?.kind !== 'class'
+        || (row.targetId !== null && (entities.get(row.targetId)?.kind !== 'class' || entities.get(row.targetId)?.symbol !== row.targetSymbol))
+        || !['parameter_type', 'return_type', 'attribute_type', 'base_type', 'type_argument', 'stores_parameter', ...(v3 ? ['class_callee'] : [])].includes(row.kind)
+        || (row.kind === 'class_callee' && row.targetId === null)
+        || typeof row.label !== 'string' || !bounded(row.expression) || !bounded(row.targetSymbol)
+        || (row.memberName !== null && (typeof row.memberName !== 'string' || Buffer.byteLength(row.memberName) > 4096))
+        || (row.targetId === null ? !['missing_extraction', 'target_not_declared', 'external_or_unscanned_module', 'ambiguous_saved_binding', 'unsupported_reference'].includes(row.unresolvedReason) : row.unresolvedReason !== null)
+        || !Array.isArray(row.sources) || !row.sources.length || row.sources.length > 32) throw new Error('Invalid relationship observation.');
+      ids.add(id);
+      const seen = new Set();
+      for (const source of row.sources) {
+        if (!exactKeys(source, 'factId path line endLine') || !bounded(source.factId) || !files.has(source.path)
+          || !Number.isSafeInteger(source.line) || source.line < 1 || source.line > 2147483647
+          || !Number.isSafeInteger(source.endLine) || source.endLine < source.line || source.endLine > 2147483647
+          || seen.has(source.factId)) throw new Error('Invalid relationship observation citation.');
+        seen.add(source.factId); cite(source);
+      }
+    }
+  }
 }
 
 export async function loadSnapshot(catalog, result) {
@@ -268,7 +309,10 @@ export async function loadSnapshot(catalog, result) {
   }
   if (!info.isDirectory()) throw new Error('Invalid view input type.');
   const slot = join(directory, 'views', 'explorer');
-  const viewSlot = join(directory, 'views', 'view-model');
+  const v2Slot = join(directory, 'views', 'view-model-v2');
+  const v3Slot = join(directory, 'views', 'view-model-v3');
+  const viewSlot = report.viewModel === join(v3Slot, 'model.json') ? v3Slot
+    : report.viewModel === join(v2Slot, 'model.json') ? v2Slot : join(directory, 'views', 'view-model');
   if (report.catalogDirectory !== directory || report.bundle !== join(slot, 'bundle.json')
     || report.receipt !== join(slot, 'receipt.json') || report.viewModel !== join(viewSlot, 'model.json')
     || report.viewReceipt !== join(viewSlot, 'receipt.json')) throw new Error('Unexpected explorer artifact paths.');
@@ -282,6 +326,8 @@ export async function loadSnapshot(catalog, result) {
   const viewReceipt = decode(await readArtifact(report.viewReceipt));
   const document = decode(captured);
   validateView(document, report);
+  if ((document.schemaVersion === 'ideomancer.view-model.v2') !== (viewSlot === v2Slot)
+    || (document.schemaVersion === 'ideomancer.view-model.v3') !== (viewSlot === v3Slot)) throw new Error('View schema and artifact slot mismatch.');
   const catalogBytes = await readArtifact(join(directory, 'catalog.json'), 40 * 1024 * 1024);
   const evidenceBytes = await readArtifact(join(directory, 'evidence.json'), 40 * 1024 * 1024);
   const hash = /^[a-f0-9]{64}$/;
@@ -294,7 +340,7 @@ export async function loadSnapshot(catalog, result) {
     || bundle.complete !== report.complete
     || canonicalJSON(bundle) !== canonicalJSON(document.bundle)
     || !exactKeys(viewReceipt, 'schemaVersion producerVersion snapshotId catalogSha256 evidenceSha256 bundleSha256 modelSha256')
-    || viewReceipt.schemaVersion !== 'ideomancer.view-receipt.v1' || viewReceipt.producerVersion !== 'view-model-1'
+    || viewReceipt.schemaVersion !== 'ideomancer.view-receipt.v1' || viewReceipt.producerVersion !== document.producerVersion
     || viewReceipt.snapshotId !== report.snapshotId || viewReceipt.modelSha256 !== sha256(captured)
     || viewReceipt.modelSha256 !== report.viewModelSha256
     || viewReceipt.bundleSha256 !== document.input.bundleSha256

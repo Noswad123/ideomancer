@@ -21,7 +21,9 @@ interpret SAVED_INPUT [--out RUN] [--agent PROGRAM] [--model MODEL]
 ```
 
 Accepted input is a verified saved catalog directory, an uninterpreted portable
-`ideomancer.view-model.v1` file, or verified legacy workflow evidence directory.
+`ideomancer.view-model.v1`, `.v2` or `.v3` file, or verified legacy
+workflow evidence directory. New directory-backed runs use a v3 baseline; existing runs pin
+and reground their saved baseline version without rewriting its identity.
 Legacy evidence is adapted into a new baseline; old architecture proposals are
 not resumed or automatically accepted. The original source may be unavailable:
 interpretation does not stat/canonicalize/open its source root to check freshness.

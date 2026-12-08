@@ -2,6 +2,7 @@
 //! Validation establishes consistency, not authenticity or runtime truth.
 mod batches;
 mod presentation;
+mod python_references;
 mod storage;
 #[cfg(test)]
 mod tests;
@@ -24,13 +25,54 @@ pub(crate) fn export(path: &std::path::Path) -> Result<ExportReport, String> {
     storage::export(path)
 }
 
-const VERSION: &str = "ideomancer.view-model.v1";
-const POLICY: &str = "view-model-1";
+const VERSION: &str = "ideomancer.view-model.v3";
+const POLICY: &str = "view-model-3";
+const V2_VERSION: &str = "ideomancer.view-model.v2";
+const V2_POLICY: &str = "view-model-2";
+const LEGACY_VERSION: &str = "ideomancer.view-model.v1";
+const LEGACY_POLICY: &str = "view-model-1";
 const MAX_BYTES: usize = 32 * 1024 * 1024;
 // Every JSON container entry is charged, including embedded facts, presentation,
 // adjacency and repeated references. This deliberately bounds the whole document.
 const MAX_ENTRIES: usize = 1_000_000;
 const MAX_WALK: usize = 256;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BaselineVersion {
+    V1,
+    V2,
+    V3,
+}
+
+impl BaselineVersion {
+    fn policy(self) -> (&'static str, &'static str) {
+        match self {
+            Self::V1 => (LEGACY_VERSION, LEGACY_POLICY),
+            Self::V2 => (V2_VERSION, V2_POLICY),
+            Self::V3 => (VERSION, POLICY),
+        }
+    }
+}
+
+pub(crate) fn baseline_version(document: &Value) -> Result<BaselineVersion, String> {
+    validate_document(document)?;
+    if !document["interpretation"].is_null() {
+        return Err("Interpretation requires an uninterpreted baseline".into());
+    }
+    document_version(document)
+}
+
+fn document_version(document: &Value) -> Result<BaselineVersion, String> {
+    match (
+        text(document, "schemaVersion"),
+        text(document, "producerVersion"),
+    ) {
+        (LEGACY_VERSION, LEGACY_POLICY) => Ok(BaselineVersion::V1),
+        (V2_VERSION, V2_POLICY) => Ok(BaselineVersion::V2),
+        (VERSION, POLICY) => Ok(BaselineVersion::V3),
+        _ => Err("Unsupported view-model policy".into()),
+    }
+}
 
 /// A single verified Store's producer result, never a snapshot-ID-only cache.
 pub(crate) struct Canonical {
@@ -45,12 +87,38 @@ fn canonical(
     evidence_sha256: &str,
     explorer: Option<&crate::explorer::Canonical>,
 ) -> Result<Canonical, String> {
-    let document = if let Some(explorer) = explorer {
-        let bundle = explorer.value(&catalog.snapshot_id, catalog_sha256, evidence_sha256)?;
-        build_bundle(catalog, evidence, catalog_sha256, evidence_sha256, bundle)?
+    canonical_version(
+        catalog,
+        evidence,
+        catalog_sha256,
+        evidence_sha256,
+        explorer,
+        BaselineVersion::V3,
+    )
+}
+
+fn canonical_version(
+    catalog: &Catalog,
+    evidence: &Evidence,
+    catalog_sha256: &str,
+    evidence_sha256: &str,
+    explorer: Option<&crate::explorer::Canonical>,
+    version: BaselineVersion,
+) -> Result<Canonical, String> {
+    let bundle = if let Some(explorer) = explorer {
+        explorer.value(&catalog.snapshot_id, catalog_sha256, evidence_sha256)?
     } else {
-        build(catalog, evidence, catalog_sha256, evidence_sha256)?
+        serde_json::to_value(crate::explorer::model::build(catalog, evidence)?)
+            .map_err(|e| e.to_string())?
     };
+    let document = build_bundle_version(
+        catalog,
+        evidence,
+        catalog_sha256,
+        evidence_sha256,
+        bundle,
+        version,
+    )?;
     let bytes = encoded(&document)?;
     Ok(Canonical { document, bytes })
 }
@@ -110,9 +178,32 @@ pub(crate) fn build(
     catalog_sha256: &str,
     evidence_sha256: &str,
 ) -> Result<Value, String> {
+    build_version(
+        catalog,
+        evidence,
+        catalog_sha256,
+        evidence_sha256,
+        BaselineVersion::V3,
+    )
+}
+
+pub(crate) fn build_version(
+    catalog: &Catalog,
+    evidence: &Evidence,
+    catalog_sha256: &str,
+    evidence_sha256: &str,
+    version: BaselineVersion,
+) -> Result<Value, String> {
     let bundle = serde_json::to_value(crate::explorer::model::build(catalog, evidence)?)
         .map_err(|e| e.to_string())?;
-    build_bundle(catalog, evidence, catalog_sha256, evidence_sha256, bundle)
+    build_bundle_version(
+        catalog,
+        evidence,
+        catalog_sha256,
+        evidence_sha256,
+        bundle,
+        version,
+    )
 }
 
 /// Reuse only this loaded Store's already grounded presentation. Hash identities
@@ -122,9 +213,30 @@ pub(crate) fn baseline_for_store(
     catalog_sha256: &str,
     evidence_sha256: &str,
 ) -> Result<Value, String> {
+    baseline_for_store_version(store, catalog_sha256, evidence_sha256, BaselineVersion::V3)
+}
+
+pub(crate) fn baseline_for_store_version(
+    store: &crate::discovery::Store,
+    catalog_sha256: &str,
+    evidence_sha256: &str,
+    version: BaselineVersion,
+) -> Result<Value, String> {
+    if version != BaselineVersion::V3 {
+        return canonical_version(
+            &store.catalog,
+            &store.evidence,
+            catalog_sha256,
+            evidence_sha256,
+            store.explorer.as_ref(),
+            version,
+        )
+        .map(|cached| cached.document);
+    }
     if let Some(cached) = &store.view_model {
         let input = &cached.document["input"];
-        if input["catalogSha256"] != catalog_sha256
+        if cached.document["schemaVersion"] != VERSION
+            || input["catalogSha256"] != catalog_sha256
             || input["evidenceSha256"] != evidence_sha256
             || input["snapshotId"] != store.catalog.snapshot_id
             || input["extractorVersion"] != store.catalog.extractor_version
@@ -143,22 +255,48 @@ pub(crate) fn baseline_for_store(
     .map(|cached| cached.document)
 }
 
-fn build_bundle(
+fn build_bundle_version(
     catalog: &Catalog,
     evidence: &Evidence,
     catalog_sha256: &str,
     evidence_sha256: &str,
     bundle: Value,
+    version: BaselineVersion,
 ) -> Result<Value, String> {
     let receivers = presentation::receivers(catalog, evidence)?;
-    let presentation = presentation::build(&bundle, &receivers)?;
-    let document = json!({
-        "schemaVersion": VERSION, "producerVersion": POLICY,
+    let observations = if version == BaselineVersion::V1 || evidence.is_javascript() {
+        Vec::new()
+    } else if version == BaselineVersion::V3 {
+        python_references::derive_v3(evidence, &bundle)?
+    } else {
+        python_references::derive(evidence, &bundle)?
+    };
+    let presentation = if version == BaselineVersion::V1 {
+        presentation::build(&bundle, &receivers)?
+    } else {
+        let effective: Vec<_> = rows(&bundle, "relationships")?
+            .iter()
+            .chain(&observations)
+            .cloned()
+            .collect();
+        if version == BaselineVersion::V3 {
+            presentation::build_v3(&bundle, &receivers, &effective)?
+        } else {
+            presentation::build_with_relationships(&bundle, &receivers, &effective)?
+        }
+    };
+    let (schema, policy) = version.policy();
+    let mut document = json!({
+        "schemaVersion": schema,
+        "producerVersion": policy,
         "input": {"snapshotId": bundle["snapshotId"], "extractorVersion": bundle["extractorVersion"],
             "catalogSha256": catalog_sha256, "evidenceSha256": evidence_sha256,
             "bundleSha256": hash(&encoded(&bundle)?)},
         "bundle": bundle, "presentation": presentation, "interpretation": null
     });
+    if version != BaselineVersion::V1 {
+        document["relationshipObservations"] = json!(observations);
+    }
     validate_document(&document)?;
     Ok(document)
 }
@@ -234,6 +372,16 @@ fn baseline_citations(document: &Value) -> Result<BTreeSet<String>, String> {
     for group in rows(&document["presentation"], "groups")? {
         for id in rows(group, "evidenceIds")? {
             citations.insert(id.as_str().ok_or("Invalid evidence ID")?.into());
+        }
+    }
+    if matches!(
+        document_version(document)?,
+        BaselineVersion::V2 | BaselineVersion::V3
+    ) {
+        for observation in rows(document, "relationshipObservations")? {
+            for source in rows(observation, "sources")? {
+                citations.insert(text(source, "factId").into());
+            }
         }
     }
     Ok(citations)

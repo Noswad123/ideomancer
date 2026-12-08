@@ -8,11 +8,14 @@ current Rust executable and a trusted Node launcher with `--no-build`; it does n
 build the checkout, rescan source or invoke an agent. See the
 [breaking CLI migration](pipeline-contract.md#breaking-cli-migration).
 
-The browser consumes a producer-owned `ideomancer.view-model.v1` document, not raw
-legacy browser JSON. Existing saved catalogs remain usable through the producer
+The browser consumes producer-owned view documents: the default is
+`ideomancer.view-model.v3` / `view-model-3`; exact v1/v2 portable and interpreted
+documents remain readable. It does not accept raw legacy browser JSON.
+Existing saved catalogs remain usable through the producer
 adapter: open the catalog directory with `explore`. Catalog and structural
 `ideomancer.explorer.v1` artifacts/receipts retain their wire contracts. The new
-document is a separate sibling slot, not an extension of that old bundle.
+v3 document retains v2's `relationshipObservations` outside the frozen bundle, not an
+extension or upgrade of that bundle.
 
 Browse Classes and API endpoints, plus functions and owned methods in the source
 tree. **Show diagram** loads the renderer only on demand. This is an attributed
@@ -50,19 +53,25 @@ Missing/unsafe roots disable source only, not saved browsing.
 ### Export and storage
 
 `explore INPUT --export` prints only an `ideomancer.view-export.v1` JSON report:
-`catalogDirectory`, `bundle`, `receipt`, `viewModel`, `viewReceipt`, `snapshotId`,
+`catalogDirectory`, `bundle`, `receipt`, `viewModel`, `viewModelSha256`, `viewReceipt`, `snapshotId`,
 `complete`, `reused`, `warnings`. It does not launch a server, read live source,
 extract, dispatch an agent or invoke `mmdc`.
 
 For a saved catalog, paths identify:
 
-- `SAVEDDIR/views/view-model/model.json` and `receipt.json`: new baseline document
+- `SAVEDDIR/views/view-model-v3/model.json` and `receipt.json`: default v3 baseline document
   and `ideomancer.view-receipt.v1` identity/hashes.
+- `SAVEDDIR/views/view-model-v2/model.json` and `receipt.json`: existing frozen v2 slot,
+  retained and validated with its original canonical producer.
+- `SAVEDDIR/views/view-model/model.json` and `receipt.json`: existing v1 slot,
+  retained and validated without rewrite.
 - `SAVEDDIR/views/explorer/bundle.json` and `receipt.json`: retained unchanged
   `ideomancer.explorer.v1` / `explorer-1` structural bundle and legacy receipt.
 
-The new document embeds that structural bundle and explicit presentation records.
-The launcher verifies/captures both slots against saved catalog/evidence hashes.
+The v3 document embeds that unchanged structural bundle and explicit presentation
+records, with separate Python relationship observations. The v1 export-report
+contract is unchanged; its catalog model path/hash now identify v3.
+The launcher verifies/captures reported artifacts against saved catalog/evidence hashes.
 Matching output is verified/reused, not silently repaired. For a portable file,
 `viewModel` is its canonical path, `reused` is true and catalog/bundle/receipt paths
 are null; the file is strictly validated rather than copied into a catalog.
@@ -117,7 +126,53 @@ about `/__ideomancer/api-context` and browser grouping inference no longer appli
 4. An optional interpretation displays as a draft naming/descriptive overlay with
    uncertainties. It is baseline-SHA-bound and cannot add entities, graph membership
    or runtime meaning. Source lexical containment, source relationship basis and
-   interpreted naming remain separate, not interchangeable proofs.
+    interpreted naming remain separate, not interchangeable proofs.
+
+### Saved Python relationships
+
+The producer derives v2 observations only from saved imports/local declarations,
+annotation references, generic base heads/arguments, direct method parameters and
+returns, class attributes, and simple typed-parameter constructor stores. Only
+already known class entities can resolve as endpoints. Generic arguments are
+dependencies, not inheritance from the argument type. A constructor store needs
+saved signature/parameter-annotation/binding proof; a method type argument does
+not link a coincidentally named field.
+
+V3 additionally derives resolved `class_callee` observations for supported saved
+simple/dotted call heads with unique direct class/method ownership and known local
+or imported class targets. They are labeled **static class-callee reference** with
+a dependency arrow, not construction/instance-type proof. Optional `memberName`
+links a saved direct `self.field` assignment shape only with strict signature,
+receiver, exact RHS, range and scope proof; the field's `UNKNOWN` type is unchanged.
+Same-line competing bindings or mismatched multiline ranges suppress that link.
+
+Method-body lookup skips class scope and honors recorded local shadowing even from
+later writes. Conservative class-body identification requires a completed earlier
+body anchor when header evidence is insufficient. Headers/defaults/decorators,
+unsupported nesting, ambiguity, opaque/clipped/dynamic/unknown shapes abstain;
+raw calls remain, with no presumed-class unresolved rows. Saved facts lack columns
+and may be deduplicated, so they cannot establish AST-occurrence uniqueness.
+
+The browser mechanically combines legacy relationships and v2/v3 observations, using
+producer-owned arrows, captions, boundary reasons, adjacency and member links.
+Relationship details show the saved expression, target symbol, unresolved reason
+and citations. Embedded bundle coverage is unchanged. See the
+[record fields, reasons and derivation bounds](pipeline-contract.md#python-relationship-observations).
+
+This is conservative saved-binding resolution, not full Python scope/runtime proof:
+relative imports, `__init__` modules and aliases are supported, while recorded
+shadowing/rebinding, ambiguity and wildcards prevent confident resolution. No
+re-export search, quoted-forward-reference recovery (`<literal>` stays redacted),
+arbitrary runtime call resolution, runtime DI/composition or business-role inference occurs.
+`missing_extraction` requires a matching module/file whole-file failure diagnostic;
+an absent external module is not a parse-failure claim. Unresolved target symbols
+remain visible boundaries, not fabricated classes.
+
+Existing partial evidence can export to v3 without re-extraction if it already
+contains the references. Missing class implementation/members still require new
+extraction; an unresolved edge cannot recover them. Export reads no live files,
+performs no scan and invokes no provider. Explicit View source retains its separate
+hash-checked private capability boundary.
 
 ### Interpretation details page
 
@@ -137,9 +192,17 @@ The page uses only the loaded snapshot: no interpretation, source request,
 browser-storage write or live job polling is triggered.
 
 Fresh V2 interpretation checkpoints carry `ideomancer.interpretation-batches.v1`
-inside the unchanged outer view-model v1. The reader validates exact assignments,
+inside the default outer view-model v3; v1/v2-baseline checkpoints remain readable.
+The interpretation envelope is unchanged. The reader validates exact assignments,
 batch-local citations, coverage and receipt-list hashes; old single manifests
 remain readable, with batch coverage explicitly unavailable rather than invented.
+
+Existing single/batched runs on a v1/v2 baseline stay pinned and reground that version
+against verified directory inputs without SHA, packet or request rewrites. Their
+drafts do not gain new edges or rebase onto v3. To obtain draft labels on a new v3
+baseline, start a new explicit interpretation run; viewing/export never calls a provider.
+This resume compatibility requires the unchanged old input tree: creating the new
+derived slot changes its full-tree fingerprint despite preserving old slots.
 
 The details page distinguishes **source extraction** (`sourceComplete`),
 **available inventory processed** (`coverage.complete`, entity/group totals and
@@ -207,6 +270,17 @@ Members on known bases stays separate from declared/observed-here members. Trave
 groups by declaring class, not MRO flattening/override merging or complete inherited
 API. Unknown bases/cycles stop with caveats. Property evidence and related-class
 links use producer-supplied exact references; they are not a resolved property type.
+Direct-member rows expose a **Related evidence** preview even while their evidence
+disclosure is closed. Up to three observations retain the producer's supplied order,
+caption, exact class target or unresolved-boundary label; a count and **Show all**
+action expose the remaining observations through the existing 30-row detail pages.
+An `UNKNOWN` signature can therefore sit beside a navigable static class-callee
+reference or declared-type evidence without being rewritten into an inferred type.
+No links means only that no member links were supplied, not that the property lacks
+a type. Known-base and diagram member labels remain unchanged in this UI-only slice.
+Preview computation shares immutable-document lookup indexes, never reads source
+or changes saved documents, and performs no signature/name/kind inference. Evidence
+buttons are separate from the disclosure toggle and support keyboard navigation.
 Observed calls group identical expressions only in the same path, with source-site
 disclosures and 30-row pages, not resolved execution order. Callable/API diagrams
 show a root and at most 40 observed call boundaries using producer call-owner links.
@@ -253,10 +327,19 @@ is no browser source cache or browser-storage persistence.
   code-point lengths alone are not the complete reader contract.
 - Raw `ideomancer.explorer.v1` JSON is no longer accepted by file picker/drop.
   Use the saved-catalog producer adapter via `explore SAVEDDIR --export`, then import
-  its reported `viewModel` file. No browser legacy inference/fallback is provided.
+   its reported `viewModel` file. No browser legacy inference/fallback is provided.
+- Python derivation is fatal on overflow: at most 65,536 combined observations,
+  32 MiB saved-string/input and 200,000 combined input fact/entity/file/diagnostic
+  record backstops. V3 uses the frozen v2 pass plus a separate class-callee pass,
+  each capped at 8,000,000 charged visits (16,000,000 total); combined serialized
+  rows remain capped at 32 MiB. Existing string/index backstops remain, with
+  4096 UTF-8 bytes / 32 shape levels per expression and 32 citations per observation.
+  No 256-per-symbol admission cap
+  applies; inventory is never silently truncated.
 - Structural import is separate from diagram grammar validation. Unsupported
   saved Mermaid does not block navigation; Reveal has its own safe subset/budgets.
-  Class-neighbor projections retain selected class within 64 classes; fields/methods
+  One-hop class-neighbor projections retain selected class within 64 classes and
+  diagrams remain bounded at 100 nodes / 200 edges with render warnings; fields/methods
   show 8/12 with 120-code-point labels. Exact-file views refuse >64 classes; folder
   views refuse >100 immediate containers. Known-base walks stop at 64 ancestors/
   256 edges with warnings. Tree paging is 60 visible rows; deep/excess folders

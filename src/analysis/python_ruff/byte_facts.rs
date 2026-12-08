@@ -151,6 +151,8 @@ fn native_parser_failure(index: usize, failure: ResourceFailure) -> NativeFailur
                 ResourceCounter::LexerTokens => NativeCounter::LexerTokens,
                 ResourceCounter::LexerDepth => NativeCounter::LexerDepth,
                 ResourceCounter::LexerCheckpoints => NativeCounter::LexerCheckpoints,
+                ResourceCounter::LexerLiveCheckpoints => NativeCounter::LexerLiveCheckpoints,
+                ResourceCounter::LexerSnapshotBytes => NativeCounter::LexerSnapshotBytes,
                 ResourceCounter::LexerDiagnostics => NativeCounter::LexerDiagnostics,
                 ResourceCounter::LexerBytes => NativeCounter::LexerBytes,
                 ResourceCounter::ParserWork => NativeCounter::ParserWork,

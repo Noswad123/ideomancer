@@ -553,7 +553,7 @@ fn repeat_is_byte_and_mtime_cached_and_selection_reuses_only_current_view_paths(
             "index.html",
             "network",
             "services",
-            "view-model"
+            "view-model-v3"
         ]
         .into_iter()
         .map(Into::into)

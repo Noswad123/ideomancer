@@ -83,6 +83,8 @@ pub(in crate::analysis) enum NativeCounter {
     LexerTokens,
     LexerDepth,
     LexerCheckpoints,
+    LexerLiveCheckpoints,
+    LexerSnapshotBytes,
     LexerDiagnostics,
     LexerBytes,
     ParserWork,
@@ -334,6 +336,8 @@ impl NativeFailure {
                         | NativeCounter::LexerTokens
                         | NativeCounter::LexerDepth
                         | NativeCounter::LexerCheckpoints
+                        | NativeCounter::LexerLiveCheckpoints
+                        | NativeCounter::LexerSnapshotBytes
                         | NativeCounter::LexerDiagnostics
                         | NativeCounter::LexerBytes
                         | NativeCounter::ParserWork
@@ -623,6 +627,8 @@ mod control_tests {
             (NativeCounter::LexerTokens, true),
             (NativeCounter::LexerDepth, true),
             (NativeCounter::LexerCheckpoints, true),
+            (NativeCounter::LexerLiveCheckpoints, true),
+            (NativeCounter::LexerSnapshotBytes, true),
             (NativeCounter::LexerDiagnostics, true),
             (NativeCounter::LexerBytes, true),
             (NativeCounter::ParserWork, true),

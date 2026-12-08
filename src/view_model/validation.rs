@@ -321,13 +321,16 @@ pub(super) fn budget(value: &Value) -> Result<(), String> {
 
 pub(crate) fn validate_document(value: &Value) -> Result<(), String> {
     budget(value)?;
+    let version = document_version(value)?;
+    let v2 = version != BaselineVersion::V1;
     keys(
         value,
-        "schemaVersion producerVersion input bundle presentation interpretation",
+        if v2 {
+            "schemaVersion producerVersion input bundle presentation interpretation relationshipObservations"
+        } else {
+            "schemaVersion producerVersion input bundle presentation interpretation"
+        },
     )?;
-    if value["schemaVersion"] != VERSION || value["producerVersion"] != POLICY {
-        return Err("Unsupported view-model policy".into());
-    }
     keys(
         &value["input"],
         "snapshotId extractorVersion catalogSha256 evidenceSha256 bundleSha256",
@@ -338,6 +341,9 @@ pub(crate) fn validate_document(value: &Value) -> Result<(), String> {
         }
     }
     bundle(&value["bundle"])?;
+    if v2 {
+        observations(value, version)?;
+    }
     for key in ["snapshotId", "extractorVersion"] {
         if value["input"][key] != value["bundle"][key] {
             return Err("View input metadata mismatch".into());
@@ -418,7 +424,20 @@ pub(crate) fn validate_document(value: &Value) -> Result<(), String> {
     if entities.values().filter(|e| e["kind"] == "api").count() != covered.len() {
         return Err("API groups do not cover the full inventory".into());
     }
-    let expected = presentation::build(&value["bundle"], &receivers)?;
+    let expected = if v2 {
+        let effective: Vec<_> = rows(&value["bundle"], "relationships")?
+            .iter()
+            .chain(rows(value, "relationshipObservations")?)
+            .cloned()
+            .collect();
+        if version == BaselineVersion::V3 {
+            presentation::build_v3(&value["bundle"], &receivers, &effective)?
+        } else {
+            presentation::build_with_relationships(&value["bundle"], &receivers, &effective)?
+        }
+    } else {
+        presentation::build(&value["bundle"], &receivers)?
+    };
     let mut baseline = value.clone();
     baseline["presentation"] = expected;
     baseline["interpretation"] = Value::Null;
@@ -449,6 +468,94 @@ pub(crate) fn validate_document(value: &Value) -> Result<(), String> {
             return Err(
                 "Interpreted document differs from validated manifest recomposition".into(),
             );
+        }
+    }
+    Ok(())
+}
+
+fn observations(document: &Value, version: BaselineVersion) -> Result<(), String> {
+    let bundle = &document["bundle"];
+    let files = index(rows(bundle, "files")?, "path")?;
+    let entities = index(rows(bundle, "entities")?, "id")?;
+    let mut ids: BTreeSet<_> = rows(bundle, "relationships")?
+        .iter()
+        .map(|r| text(r, "id"))
+        .collect();
+    let mut citations = BTreeMap::new();
+    for entity in entities.values() {
+        citations.insert(text(&entity["source"], "factId"), &entity["source"]);
+        for member in rows(entity, "members")? {
+            if !member["source"].is_null() {
+                citations.insert(text(&member["source"], "factId"), &member["source"]);
+            }
+        }
+    }
+    for call in rows(bundle, "calls")? {
+        citations.insert(text(&call["source"], "factId"), &call["source"]);
+    }
+    for relationship in rows(bundle, "relationships")? {
+        for citation in rows(relationship, "sources")? {
+            citations.insert(text(citation, "factId"), citation);
+        }
+    }
+    let observations = bundle_array(&document["relationshipObservations"], 65_536)?;
+    if bundle["language"] != "python" && !observations.is_empty() {
+        return Err("Python relationship observations require a Python bundle".into());
+    }
+    for row in observations {
+        keys(row, "id sourceId targetId kind label sources expression targetSymbol memberName unresolvedReason")?;
+        let id = string(&row["id"], false)?;
+        if !ids.insert(id) || id != python_references::identity(row)? {
+            return Err("Duplicate or invalid relationship observation identity".into());
+        }
+        let class_callee = version == BaselineVersion::V3 && row["kind"] == "class_callee";
+        if !python_references::KINDS.contains(&text(row, "kind")) && !class_callee {
+            return Err("Unsupported relationship observation kind".into());
+        }
+        let from = reference(&row["sourceId"], &entities, false)?.unwrap();
+        let to = reference(&row["targetId"], &entities, true)?;
+        if class_callee && to.is_none() {
+            return Err("Static class-callee reference requires a resolved class target".into());
+        }
+        if from["kind"] != "class" || to.is_some_and(|e| e["kind"] != "class") {
+            return Err(
+                "Relationship observation endpoint must be a class or explicit boundary".into(),
+            );
+        }
+        string(&row["label"], true)?;
+        for (key, empty) in [("expression", false), ("targetSymbol", false)] {
+            if string(&row[key], empty)?.len() > 4096 {
+                return Err("Relationship observation text exceeds 4096 bytes".into());
+            }
+        }
+        if !row["memberName"].is_null() && string(&row["memberName"], true)?.len() > 4096 {
+            return Err("Relationship observation member name exceeds 4096 bytes".into());
+        }
+        if let Some(to) = to {
+            if !row["unresolvedReason"].is_null() || row["targetSymbol"] != to["symbol"] {
+                return Err("Resolved relationship observation target metadata mismatch".into());
+            }
+        } else if !python_references::REASONS.contains(&text(row, "unresolvedReason")) {
+            return Err("Unresolved relationship observation requires a known reason".into());
+        }
+        let sources = bundle_array(&row["sources"], 32)?;
+        if sources.is_empty() {
+            return Err("Relationship observation requires citations".into());
+        }
+        let mut seen = BTreeSet::new();
+        for citation in sources {
+            source(citation, &files)?;
+            let id = text(citation, "factId");
+            if id.len() > 4096 {
+                return Err("Relationship observation fact ID exceeds 4096 bytes".into());
+            }
+            if !seen.insert(id)
+                || citations
+                    .insert(id, citation)
+                    .is_some_and(|old| old != citation)
+            {
+                return Err("Duplicate or conflicting relationship observation citation".into());
+            }
         }
     }
     Ok(())

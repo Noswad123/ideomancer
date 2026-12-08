@@ -12,7 +12,7 @@ import { createSessionMiddleware } from '../session-server.js';
 // @ts-expect-error Server-only JavaScript is outside the client TS project.
 import { loadSnapshot, loadSourceRoot, parseArgs } from '../explore.js';
 import type { Bundle } from '../src/model';
-import { canonicalJSON, fixture, viewFixture } from './fixture';
+import { canonicalJSON, fixture, viewFixture, relationshipViewFixture, classCalleeViewFixture } from './fixture';
 
 const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 const token = 'a'.repeat(64);
@@ -211,10 +211,17 @@ describe('verified on-demand source reader', () => {
 });
 
 describe('source HTTP boundary', () => {
-  it('authenticates canonical requests and never sends malformed private routes downstream', async () => {
+  it.each(['v1', 'v2', 'v3', 'v3-wrong-policy', 'v3-missing-observations'])('authenticates canonical %s requests and never sends malformed private routes downstream', async version => {
     await temporary(async root => {
       await writeFile(join(root, 'sample.py'), 'source-only-secret');
-      const bytes = Buffer.from(JSON.stringify(viewFixture(bundleFor('source-only-secret'))));
+      const document = version.startsWith('v3') ? classCalleeViewFixture() : version === 'v2' ? relationshipViewFixture() : viewFixture(bundleFor('source-only-secret'));
+      if (version !== 'v1') {
+        document.bundle.files[0].sha256 = hash('source-only-secret');
+        document.input.bundleSha256 = hash(canonicalJSON(document.bundle));
+      }
+      if (version === 'v3-wrong-policy') Object.assign(document, { producerVersion: 'view-model-2' });
+      if (version === 'v3-missing-observations') Reflect.deleteProperty(document, 'relationshipObservations');
+      const bytes = Buffer.from(JSON.stringify(document));
       const original = Buffer.from(bytes);
       const middleware = createSessionMiddleware(bytes, token, { sourceRoot: root });
       let downstream = 0;
@@ -233,6 +240,12 @@ describe('source HTTP boundary', () => {
             req.on('error', reject); req.end();
           });
         const result = await get();
+        if (version === 'v3-wrong-policy' || version === 'v3-missing-observations') {
+          expect(result.status).toBe(503);
+          expect(JSON.parse(result.body)).toEqual({ error: 'source_unavailable' });
+          expect(downstream).toBe(0);
+          return;
+        }
         expect(result.status).toBe(200);
         expect(JSON.parse(result.body).lines).toEqual(['source-only-secret']);
         expect(result.headers['cache-control']).toContain('no-store');
@@ -270,28 +283,29 @@ describe('source HTTP boundary', () => {
   });
 });
 
-async function exported(base: string, savedChanges = {}) {
+async function exported(base: string, savedChanges = {}, version = 'v1') {
   const sourceRoot = join(base, 'source');
   const directory = join(base, 'catalog');
   const slot = join(directory, 'views', 'explorer');
-  const viewSlot = join(directory, 'views', 'view-model');
+  const viewSlot = join(directory, 'views', version === 'v1' ? 'view-model' : `view-model-${version}`);
   await mkdir(sourceRoot);
   await mkdir(slot, { recursive: true });
   await mkdir(viewSlot);
-  const bundle = bundleFor('not persisted source');
+  const document = version === 'v3' ? classCalleeViewFixture() : version === 'v2' ? relationshipViewFixture() : viewFixture(bundleFor('not persisted source'));
+  const bundle = document.bundle;
+  bundle.complete = true; bundle.warnings = [];
   const legacyBytes = Buffer.from(JSON.stringify(bundle));
   const saved = { schemaVersion: 'ideomancer.catalog.v1', snapshotId: bundle.snapshotId,
     extractorVersion: bundle.extractorVersion, complete: bundle.complete, sourceRoot, ...savedChanges };
   const catalogBytes = Buffer.from(JSON.stringify(saved));
   const evidenceBytes = Buffer.from('{"synthetic":"saved evidence"}');
-  const document = viewFixture(bundle);
   document.input.catalogSha256 = hash(catalogBytes);
   document.input.evidenceSha256 = hash(evidenceBytes);
   document.input.bundleSha256 = hash(canonicalJSON(bundle));
   const bytes = Buffer.from(JSON.stringify(document));
   const receipt = { schemaVersion: 'ideomancer.explorer-receipt.v1', exporterVersion: 'explorer-1',
     snapshotId: bundle.snapshotId, catalogSha256: hash(catalogBytes), evidenceSha256: hash(evidenceBytes), bundleSha256: hash(legacyBytes) };
-  const viewReceipt = { schemaVersion: 'ideomancer.view-receipt.v1', producerVersion: 'view-model-1',
+  const viewReceipt = { schemaVersion: 'ideomancer.view-receipt.v1', producerVersion: document.producerVersion,
     snapshotId: bundle.snapshotId, catalogSha256: receipt.catalogSha256, evidenceSha256: receipt.evidenceSha256,
     bundleSha256: document.input.bundleSha256, modelSha256: hash(bytes) };
   const report = { schemaVersion: 'ideomancer.view-export.v1', catalogDirectory: directory,
@@ -310,6 +324,35 @@ async function exported(base: string, savedChanges = {}) {
 }
 
 describe('launcher source root binding', () => {
+  it.each(['v2', 'v3'])('captures %s in its separate slot with unchanged legacy receipts and source-root binding', async version => {
+    await temporary(async base => {
+      const saved = await exported(base, {}, version);
+      const document = JSON.parse(saved.captured.toString());
+      expect(document.schemaVersion).toBe(`ideomancer.view-model.${version}`);
+      expect(document.relationshipObservations).toHaveLength(version === 'v3' ? 4 : 3);
+      expect(document.bundle.relationships).toEqual([]);
+      expect(document.bundle.coverage.relationships).toBe(0);
+      expect(await loadSourceRoot(saved.directory, saved.captured)).toBe(saved.sourceRoot);
+      expect(await loadSourceRoot(saved.directory, Buffer.from(saved.captured))).toBeUndefined();
+      expect(saved.report.viewModel).toContain(`/views/view-model-${version}/`);
+      const receipt = JSON.parse(await readFile(saved.report.viewReceipt, 'utf8'));
+      await writeFile(saved.report.viewReceipt, JSON.stringify({ ...receipt, producerVersion: 'view-model-1' }));
+      await expect(loadSnapshot(saved.directory, { code: 0, stdout: JSON.stringify(saved.report) })).rejects.toThrow(/integrity/);
+    });
+  });
+
+  it.each(['view-model', 'view-model-v2', 'view-model-v4'])('rejects a v3 document in the %s slot even with matching digests', async slot => {
+    await temporary(async base => {
+      const saved = await exported(base, {}, 'v3');
+      const previous = join(saved.directory, 'views', 'view-model-v3');
+      const next = join(saved.directory, 'views', slot);
+      await rename(previous, next);
+      saved.report.viewModel = join(next, 'model.json');
+      saved.report.viewReceipt = join(next, 'receipt.json');
+      await expect(loadSnapshot(saved.directory, { code: 0, stdout: JSON.stringify(saved.report) })).rejects.toThrow(/slot mismatch|artifact paths/);
+    });
+  });
+
   it('preserves legacy argument defaults and supports mutually exclusive source options', () => {
     expect(parseArgs(['catalog'], '/invocation')).toEqual({ catalog: '/invocation/catalog', open: true, build: true, port: 0, help: false });
     expect(parseArgs(['catalog', '--source-root', 'moved root'], '/invocation').sourceRoot).toBe('/invocation/moved root');
@@ -387,13 +430,16 @@ describe('launcher source root binding', () => {
     });
   });
 
-  it('requires an explicit portable source grant, independent of adjacent catalogs', async () => {
+  it.each(['v1', 'v2', 'v3'])('requires an explicit portable %s source grant, independent of adjacent catalogs', async version => {
     await temporary(async base => {
       const sourceRoot = join(base, 'source');
       await mkdir(sourceRoot);
       await writeFile(join(sourceRoot, 'sample.py'), 'verified portable source');
       const path = join(base, 'portable.json');
-      const document = viewFixture(bundleFor('verified portable source'));
+      const document = version === 'v3' ? classCalleeViewFixture() : version === 'v2' ? relationshipViewFixture() : viewFixture(bundleFor('verified portable source'));
+      document.bundle.complete = true; document.bundle.warnings = [];
+      document.bundle.files[0].sha256 = hash('verified portable source');
+      document.input.bundleSha256 = hash(canonicalJSON(document.bundle));
       const bytes = Buffer.from(JSON.stringify(document));
       await writeFile(path, bytes);
       const report = { schemaVersion: 'ideomancer.view-export.v1', catalogDirectory: null,
@@ -414,6 +460,32 @@ describe('launcher source root binding', () => {
       captured.fill(0);
       expect(await loadSourceRoot(path, captured, { sourceRoot })).toBeUndefined();
       expect(bytes.toString()).not.toContain(sourceRoot);
+    });
+  });
+
+  it.each(['v2', 'v3'])('rejects rehashed portable %s capture with forged identity or schema/policy/property mismatch', async version => {
+    await temporary(async base => {
+      const path = join(base, 'portable.json');
+      for (const change of ['id', 'schema', 'policy', 'property', ...(version === 'v3' ? ['unresolved', 'v2-class-callee'] : [])]) {
+        const document = version === 'v3' ? classCalleeViewFixture() : relationshipViewFixture();
+        if (change === 'id') document.relationshipObservations.at(-1)!.expression = 'ChangedAlias';
+        if (change === 'schema') Object.assign(document, { schemaVersion: 'ideomancer.view-model.v4' });
+        if (change === 'policy') Object.assign(document, { producerVersion: 'view-model-1' });
+        if (change === 'property') Object.assign(document.relationshipObservations[0], { extra: true });
+        if (change === 'v2-class-callee') Object.assign(document, { schemaVersion: 'ideomancer.view-model.v2', producerVersion: 'view-model-2' });
+        if (change === 'unresolved') {
+          const row = document.relationshipObservations[3];
+          row.targetId = null; row.unresolvedReason = 'missing_extraction';
+          const { id: _id, ...preimage } = row;
+          row.id = `pyref_${hash(canonicalJSON(preimage))}`;
+        }
+        const bytes = Buffer.from(JSON.stringify(document));
+        await writeFile(path, bytes);
+        const report = { schemaVersion: 'ideomancer.view-export.v1', catalogDirectory: null,
+          bundle: null, receipt: null, viewReceipt: null, viewModel: path, snapshotId: document.input.snapshotId,
+          viewModelSha256: hash(bytes), complete: document.bundle.complete, reused: true, warnings: document.bundle.warnings };
+        await expect(loadSnapshot(path, { code: 1, stdout: JSON.stringify(report) })).rejects.toThrow();
+      }
     });
   });
 });

@@ -756,7 +756,25 @@ pub(super) fn run(options: Options) -> Result<Report, String> {
     if input_path.starts_with(&out) || (input_path.is_dir() && out.starts_with(&input_path)) {
         return Err("Interpretation output and saved input must not contain one another".into());
     }
-    let input = saved_input_with_completeness(&input_path, false)?;
+    // Read-only planning does not lock or adopt an existing output run.
+    let previous = if options.plan_only {
+        None
+    } else {
+        workflow::tree_snapshot(&out)?
+    };
+    let saved_root: Option<Root> = previous
+        .as_ref()
+        .map(|_| read_json(&out.join("state.json")))
+        .transpose()?;
+    let saved_baseline = previous
+        .as_ref()
+        .map(|_| view_model::read_view(&out.join("baseline.json")))
+        .transpose()?;
+    let input = if let Some(baseline) = &saved_baseline {
+        saved_input_for_baseline(&input_path, false, Some(baseline))?
+    } else {
+        saved_input_with_completeness(&input_path, false)?
+    };
     if !input.baseline["interpretation"].is_null() {
         return Err("Interpretation requires an uninterpreted baseline".into());
     }
@@ -765,6 +783,15 @@ pub(super) fn run(options: Options) -> Result<Report, String> {
         if source.is_absolute() && out.starts_with(source) {
             return Err("Interpretation output must be outside the original source root".into());
         }
+    }
+    // Validate source-root separation before creating any output-side lock.
+    let _lock = if options.plan_only {
+        None
+    } else {
+        Some(workflow::Lock::acquire(&out)?)
+    };
+    if !options.plan_only {
+        unchanged(&out, &previous)?;
     }
     let baseline = encoded(&input.baseline)?;
     let baseline_sha = hash(&baseline);
@@ -779,15 +806,16 @@ pub(super) fn run(options: Options) -> Result<Report, String> {
             true,
         ));
     }
-    let agent = agent_path(&options.agent)?;
+    let agent = run_agent(
+        &options.agent,
+        saved_root.as_ref().map(|root| root.agent.as_path()),
+    )?;
     let skill_sha = hash(INSTRUCTIONS.as_bytes());
     let invocation = hash(&encoded(
         &json!({"schemaVersion":VERSION,"inputSha256":input.fingerprint,
         "baselineSha256":baseline_sha,"planSha256":plan_sha,"agent":agent,"model":options.model,
         "timeoutSeconds":options.timeout_seconds,"skillSha256":skill_sha,"policyVersion":prepared.plan.policy_version}),
     )?);
-    let _lock = workflow::Lock::acquire(&out)?;
-    let previous = workflow::tree_snapshot(&out)?;
     let mut root = Root {
         schema_version: VERSION.into(),
         invocation_sha256: invocation,
@@ -802,8 +830,7 @@ pub(super) fn run(options: Options) -> Result<Report, String> {
         publications: BTreeMap::new(),
         dispatched: BTreeMap::new(),
     };
-    let mut expected = if previous.is_some() {
-        let saved: Root = read_json(&out.join("state.json"))?;
+    let mut expected = if let Some(saved) = saved_root {
         root.publications = saved.publications.clone();
         root.dispatched = saved.dispatched.clone();
         if encoded(&root)? != encoded(&saved)? {
@@ -889,6 +916,9 @@ pub(super) fn run(options: Options) -> Result<Report, String> {
         }
         if total_attempts >= MAX_ATTEMPTS {
             return Err("Interpretation total attempt limit reached".into());
+        }
+        if agent_path(&root.agent)? != root.agent {
+            return Err("Trusted agent executable identity changed before dispatch".into());
         }
         check_input(&input_path, &input)?;
         unchanged(&out, &expected)?;

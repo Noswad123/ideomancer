@@ -575,6 +575,8 @@ fn load_checked(path: &Path, check_views: bool) -> Result<Store, String> {
                 "services",
                 "explorer",
                 "view-model",
+                "view-model-v2",
+                "view-model-v3",
             ],
         )?;
         let index = directory.join("views/index.html");
@@ -643,10 +645,30 @@ fn load_checked(path: &Path, check_views: bool) -> Result<Store, String> {
     } else {
         None
     };
+    if check_views && fs::symlink_metadata(directory.join("views/view-model")).is_ok() {
+        crate::view_model::validate_slot_cached(
+            &directory.join("views/view-model"),
+            &catalog,
+            &evidence,
+            &receipt.catalog_sha256,
+            &receipt.evidence_sha256,
+            explorer.as_ref(),
+        )?;
+    }
+    if check_views && fs::symlink_metadata(directory.join("views/view-model-v2")).is_ok() {
+        crate::view_model::validate_slot_cached(
+            &directory.join("views/view-model-v2"),
+            &catalog,
+            &evidence,
+            &receipt.catalog_sha256,
+            &receipt.evidence_sha256,
+            explorer.as_ref(),
+        )?;
+    }
     let view_model =
-        if check_views && fs::symlink_metadata(directory.join("views/view-model")).is_ok() {
+        if check_views && fs::symlink_metadata(directory.join("views/view-model-v3")).is_ok() {
             Some(crate::view_model::validate_slot_cached(
-                &directory.join("views/view-model"),
+                &directory.join("views/view-model-v3"),
                 &catalog,
                 &evidence,
                 &receipt.catalog_sha256,

@@ -47,8 +47,23 @@ for JS/TS; remove/unset them. `--python-backend native` is Python-only.
 to the invocation cwd. Parents and a readable application-named current directory
 are created. Use the reported `catalogDirectory` as `SAVEDDIR`; do not guess its
 name. Extraction saves catalog/evidence/receipts plus baseline
-`views/view-model/model.json` and its receipt. The separate legacy structural
-`views/explorer/bundle.json` and receipt remain unchanged v1 artifacts.
+`views/view-model-v3/model.json` and its receipt. This default outer document is
+`ideomancer.view-model.v3` / `view-model-3`, with saved-evidence relationship
+observations outside the unchanged `ideomancer.explorer.v1` / `explorer-1` bundle.
+Existing `views/view-model` v1, `views/view-model-v2` and `views/explorer` artifacts
+are retained and validated without rewrite, including old canonical producers and
+portable readers. The unchanged v1 export report points to the v3 model
+path/hash; see the [pipeline contract](pipeline-contract.md).
+
+V3 adds `class_callee` to the six frozen v2 observation kinds, retaining the same
+ten fields. A supported saved simple/dotted call head must resolve to a known local
+or imported class under unique direct class/method ownership. The dependency is
+labeled **static class-callee reference**, not an instance type or runtime creation
+claim. Optional `memberName` needs strict direct `self.field` assignment proof;
+unannotated fields remain `UNKNOWN`. Unsupported/ambiguous/unknown calls abstain
+without presumed-class boundaries; raw calls remain. No new extractor,
+re-extraction, runtime or AI is needed when saved evidence suffices. See
+[proof rules, synthetic example, limits and check plan](pipeline-contract.md#static-class-callee-references-v3).
 
 Extraction's first page and `--list` default to 20 items, maximum 100; offset
 defaults to zero. `--query` is a literal case-insensitive substring over candidate
@@ -124,7 +139,8 @@ explicit `--openapi` as API-only before contract access.
    there are no include/exclude flags. Completeness concerns that selected scope.
 2. `explore --list`, `--export` and static selections verify saved receipts and
    rebuild grounded claims from saved evidence, not live source. The browser reads
-   `ideomancer.view-model.v1`, not raw legacy bundle JSON. Existing saved catalogs
+   default `ideomancer.view-model.v3` and retains exact v1/v2 readability, not raw
+   legacy bundle JSON. Existing saved catalogs
    pass through the producer adapter; see [explorer](explorer.md).
 3. Optional `interpret` consumes verified frozen saved input (including partial
    source automatically on fresh V2 runs, without an admission flag) and produces only
@@ -195,7 +211,7 @@ source wiring, not general MRO, DI or arbitrary control flow.
   the current application directory and stale views, not a snapshot history.
   Until then, saved views describe old source even when live files have changed.
   Do not edit fingerprinted artifacts; hashes detect consistency, not authenticity
-  against someone who can replace and rehash both data and receipts.
+   against someone who can replace and rehash both data and receipts.
 - All catalog classes is not all repository classes. Full UML bounds are 128 groups,
   8 MiB aggregate metadata, 8 MiB per SVG/64 MiB aggregate SVG and 180 seconds
   aggregate rendering. A separate 16 MiB estimated semantic-working allowance is

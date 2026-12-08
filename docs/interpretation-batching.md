@@ -14,6 +14,24 @@ runs retain their original verifier/reuse path and are not rewritten or migrated
 in place. `agent-execution.v1` and each response's naming manifest
 `ideomancer.interpretation.v1` remain unchanged.
 
+Run versions and view-document versions are independent. New directory-backed runs
+default to `ideomancer.view-model.v3` / `view-model-3` baselines, whose saved-evidence
+`relationshipObservations` sit outside the unchanged `ideomancer.explorer.v1` /
+`explorer-1` bundle. V3 retains the ten-field observation shape and adds only resolved
+`class_callee` syntax references, not instance types; see the
+[v3 contract](pipeline-contract.md#static-class-callee-references-v3).
+Exact v1/v2 portable/interpreted documents and canonical producers remain supported.
+Existing directory-backed single or batched runs with a v1/v2 baseline pin that
+baseline version and reground it against verified catalog or legacy workflow
+inputs. They do not merely trust the saved baseline, nor rewrite baseline SHAs,
+packets or requests to match the new default.
+
+That resume guarantee requires the **unchanged old input tree**. Managed export
+creates a separate `views/view-model-v3` slot, preserving old slots, but publishing
+it changes the full input-tree fingerprint. Do not export new derived artifacts
+into an old run's input and expect resume compatibility. Never move an old draft
+onto a new baseline; use a new explicitly authorized run/output path instead.
+
 Incomplete input is admitted automatically for fresh V2 runs: there is no
 `--allow-incomplete` flag. Already interpreted input remains invalid. This is
 current batched semantic interpretation, not incremental or on-demand parsing;
@@ -95,8 +113,8 @@ Unknown/unreceipted/conflicting artifacts are not silently repaired.
 
 ### Portable aggregation
 
-The current implementation keeps `ideomancer.view-model.v1` and its existing
-interpretation envelope, dispatching the aggregate manifest version
+Outer view-model v1, v2 and v3 use the existing interpretation envelope,
+dispatching the aggregate manifest version
 `ideomancer.interpretation-batches.v1` with exactly:
 
 ```text
@@ -155,6 +173,14 @@ meaning or initiate extraction/agent work.
   zero-target plan needs no provider call.
 - A V1 run stays on its original compatibility path; `--plan` describes fresh V2
   planning, not migration or inspection of that run's progress.
+- Existing v1/v2-baseline interpretations gain no new relationship edges or rebased
+  drafts, whether single or batched. For draft labels on a new v3 baseline, start
+  a new explicit interpretation run at a new output path. Exporting/viewing saved
+  data never authorizes an automatic provider call. Fresh portable-input runs
+  retain the input document's version rather than silently upgrading it.
+- Saved partial evidence may produce a new v3 export without re-extraction when
+  its facts contain references. This does not recover omitted implementation or
+  members, change embedded coverage, or make an unresolved edge complete proof.
 - Native per-file failures remain missing proof. Neither batching nor future lazy
   parsing alone repairs quota failures or establishes whole-architecture truth.
 

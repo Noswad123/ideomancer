@@ -37,6 +37,61 @@ pub mod byte;
 
 const BOM: char = '\u{feff}';
 
+// Closed heap-diagnostic payload audit: Int::{from_str,from_str_radix} return
+// std::num::ParseIntError (fixed IntErrorKind Debug, no input/payload string).
+// The other three messages are fixed literals shorter than 32 bytes. The
+// existing 256-byte envelope covers their String + Box construction. New heap
+// diagnostic constructors must use this helper with a separately audited bound;
+// never pass an already-allocated message or add an arbitrary Debug payload.
+enum NumericDiagnostic {
+    Integer(std::num::ParseIntError),
+    InvalidSyntax,
+    InvalidDecimal,
+    LeadingZeros,
+}
+
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug)]
+pub enum NumericDiagnosticProbe {
+    RadixInteger, DecimalUnderscore, FloatConversion, LeadingZeros, DecimalInteger,
+}
+
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NumericDiagnosticObservation {
+    pub outcome: Result<TokenKind, ByteLexFailure>,
+    pub allocated: usize,
+    pub diagnostics: usize,
+    pub followup: Option<Result<TokenKind, ByteLexFailure>>,
+}
+
+/// Fixed CoreLexer construction probes, not input-admission witnesses. Decimal
+/// float/integer conversion failures are defensive fallbacks: the current digit
+/// recognizer builds valid conversion input (integer overflow becomes Int::Big).
+/// Exercise all five guards from root tests without forging a grammar fixture.
+/// This starts at CoreLexer allocation zero, without ByteLexer's live-owner Rc.
+#[doc(hidden)]
+pub fn numeric_diagnostic_observation(case: NumericDiagnosticProbe, limits: byte::ByteLexerLimits)
+    -> Result<NumericDiagnosticObservation, ByteLexFailure> {
+    let mut control: Control<'static, fn() -> bool, fn(byte::ResourceFailure)> = Control::unlimited();
+    control.limits = Some(limits);
+    let mut lexer = CoreLexer::new(b"", Mode::Module, TextSize::new(0), control)?;
+    let error = match case {
+        NumericDiagnosticProbe::RadixInteger => NumericDiagnostic::Integer(
+            u64::from_str_radix("", 16).err().ok_or(ByteLexFailure::InvalidState)?),
+        NumericDiagnosticProbe::DecimalUnderscore => NumericDiagnostic::InvalidSyntax,
+        NumericDiagnosticProbe::FloatConversion => NumericDiagnostic::InvalidDecimal,
+        NumericDiagnosticProbe::LeadingZeros => NumericDiagnostic::LeadingZeros,
+        NumericDiagnosticProbe::DecimalInteger => NumericDiagnostic::Integer(
+            "_".parse::<u64>().err().ok_or(ByteLexFailure::InvalidState)?),
+    };
+    let outcome = lexer.push_numeric_error(error, TextRange::empty(TextSize::new(0)));
+    let allocated = lexer.cursor.control.stats.allocated;
+    let diagnostics = lexer.errors.len();
+    let followup = if outcome.is_err() { Some(lexer.next_token()) } else { None };
+    Ok(NumericDiagnosticObservation { outcome, allocated, diagnostics, followup })
+}
+
 /// A lexer for Python source code.
 #[derive(Debug)]
 pub struct Lexer<'src> {
@@ -197,11 +252,31 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized, Observe: Fn(byte::ResourceFa
         Ok(TokenKind::Unknown)
     }
 
+    fn push_numeric_error(&mut self, error: NumericDiagnostic, location: TextRange) -> Result<TokenKind, ByteLexFailure> {
+        if self.cursor.control.limits.is_some_and(|limits| matches!(limits.checkpoint_policy, byte::CheckpointPolicy::Live { .. })) {
+            self.cursor.control.allocate(256)?;
+        }
+        // Construct ONLY after the practical precharge. Strict/unlimited already
+        // visited the historical token envelope and add no branch polls/debits.
+        let message = match error {
+            NumericDiagnostic::Integer(error) => format!("{error:?}").into_boxed_str(),
+            NumericDiagnostic::InvalidSyntax => "Invalid Syntax".to_string().into_boxed_str(),
+            NumericDiagnostic::InvalidDecimal => "Invalid decimal literal".to_string().into_boxed_str(),
+            NumericDiagnostic::LeadingZeros => "Invalid decimal integer literal".to_string().into_boxed_str(),
+        };
+        self.push_error(LexicalError::new(LexicalErrorType::OtherError(message), location))
+    }
+
     /// Lex the next token.
     fn next_token(&mut self) -> Result<TokenKind, ByteLexFailure> {
         self.cursor.control.work(1)?;
-        // Reserve a small envelope before any diagnostic payload is constructed.
-        self.cursor.control.allocate(256)?;
+        // Preserve strict/unlimited timing. Live avoids this unused reservation
+        // on successful tokens: inline errors need no heap payload and numeric
+        // heap messages precharge at construction above. push_error still charges
+        // actual diagnostic retention. No allocation refund or RSS bound is implied.
+        if !self.cursor.control.limits.is_some_and(|limits| matches!(limits.checkpoint_policy, byte::CheckpointPolicy::Live { .. })) {
+            self.cursor.control.allocate(256)?;
+        }
         if let Some(limit) = self.cursor.control.limits {
             if self.cursor.control.stats.tokens >= limit.tokens { return self.cursor.control.resource(byte::ResourceCause::Quota {
                 counter: byte::ResourceCounter::LexerTokens, used: self.cursor.control.stats.tokens, requested: 1, limit: limit.tokens }) }
@@ -1129,10 +1204,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized, Observe: Fn(byte::ResourceFa
         let value = match Int::from_str_radix(number.as_str()?, radix.as_u32(), token) {
             Ok(int) => int,
             Err(err) => {
-                return self.push_error(LexicalError::new(
-                    LexicalErrorType::OtherError(format!("{err:?}").into_boxed_str()),
-                    self.token_range(),
-                ));
+                return self.push_numeric_error(NumericDiagnostic::Integer(err), self.token_range());
             }
         };
         self.current_value = TokenValue::Int(value);
@@ -1157,10 +1229,10 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized, Observe: Fn(byte::ResourceFa
             number.push('.').map_err(|error| self.allocation_error(error))?;
 
             if self.cursor.eat_char('_')? {
-                return self.push_error(LexicalError::new(
-                    LexicalErrorType::OtherError("Invalid Syntax".to_string().into_boxed_str()),
+                return self.push_numeric_error(
+                    NumericDiagnostic::InvalidSyntax,
                     TextRange::new(self.offset() - TextSize::new(1), self.offset()),
-                ));
+                );
             }
 
             self.radix_run(&mut number, Radix::Decimal)?;
@@ -1191,12 +1263,7 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized, Observe: Fn(byte::ResourceFa
         Ok(if is_float {
             // Improvement: Use `Cow` instead of pushing to value text
             let Ok(value) = f64::from_str(number.as_str()?) else {
-                return self.push_error(LexicalError::new(
-                    LexicalErrorType::OtherError(
-                        "Invalid decimal literal".to_string().into_boxed_str(),
-                    ),
-                    self.token_range(),
-                ));
+                return self.push_numeric_error(NumericDiagnostic::InvalidDecimal, self.token_range());
             };
 
             // Parse trailing 'j':
@@ -1221,22 +1288,12 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized, Observe: Fn(byte::ResourceFa
                     Ok(value) => {
                         if start_is_zero && value.as_u8() != Some(0) {
                             // Leading zeros in decimal integer literals are not permitted.
-                            return self.push_error(LexicalError::new(
-                                LexicalErrorType::OtherError(
-                                    "Invalid decimal integer literal"
-                                        .to_string()
-                                        .into_boxed_str(),
-                                ),
-                                self.token_range(),
-                            ));
+                            return self.push_numeric_error(NumericDiagnostic::LeadingZeros, self.token_range());
                         }
                         value
                     }
                     Err(err) => {
-                        return self.push_error(LexicalError::new(
-                            LexicalErrorType::OtherError(format!("{err:?}").into_boxed_str()),
-                            self.token_range(),
-                        ));
+                        return self.push_numeric_error(NumericDiagnostic::Integer(err), self.token_range());
                     }
                 };
                 self.current_value = TokenValue::Int(value);
@@ -1616,6 +1673,71 @@ impl<'src, 'check, Check: FnMut() -> bool + ?Sized, Observe: Fn(byte::ResourceFa
         self.cursor.control.allocate(bytes)?;
         self.cursor.control.work(bytes)?;
         Ok(())
+    }
+
+    /// Practical snapshot representation, independent of the current token range.
+    /// Read the retained value even after a fault/re-lex/rewind; never infer its
+    /// ownership from the current kind or assume punctuation cleared it.
+    fn practical_checkpoint_bytes(&mut self) -> Result<usize, ByteLexFailure> {
+        fn buffer<T>(len: usize) -> Option<usize> {
+            // Empty Vec::try_reserve may round small buffers to four slots.
+            if len == 0 { Some(0) } else {
+                len.max(4).checked_mul(std::mem::size_of::<T>())?.checked_mul(2)
+            }
+        }
+        fn payload(len: usize) -> Option<usize> {
+            if len == 0 { Some(0) } else { len.max(16).checked_mul(2) }
+        }
+        struct Length(usize);
+        impl std::fmt::Write for Length {
+            fn write_str(&mut self, value: &str) -> std::fmt::Result {
+                self.0 = self.0.checked_add(value.len()).ok_or(std::fmt::Error)?;
+                Ok(())
+            }
+        }
+        self.cursor.control.work(1)?;
+        let value_len = match &self.current_value {
+            TokenValue::None | TokenValue::Float(_) | TokenValue::Complex { .. } => 0,
+            // CompactString::clone rebuilds heap names from their text, not their
+            // old spare capacity. Inline/static names are conservatively charged too.
+            TokenValue::Name(value) => value.len(),
+            TokenValue::String(value) | TokenValue::InterpolatedStringMiddle(value)
+                | TokenValue::IpyEscapeCommand { value, .. } => value.len(),
+            TokenValue::Int(value) => {
+                if value.as_u64().is_some() { 0 } else {
+                    // This Int's Big representation is Box<str>; Display forwards
+                    // that stored spelling to write_str, without conversion/copying.
+                    // Count it allocation-free, including any retained old value.
+                    let mut length = Length(0);
+                    if std::fmt::write(&mut length, format_args!("{value}")).is_err() {
+                        return self.cursor.control.resource(byte::ResourceCause::ArithmeticOverflow);
+                    }
+                    length.0
+                }
+            }
+        };
+        // Twice each cloned payload/buffer bounds requested clone storage and copy
+        // work, including Vec's small-buffer rounding. The fixed owner includes
+        // inline state plus a small allocation envelope; not an allocator/RSS claim.
+        let bytes = (|| {
+            std::mem::size_of::<byte::ByteLexerCheckpoint<'_>>().checked_add(64)?
+                .checked_add(payload(value_len)?)?
+                .checked_add(buffer::<Indentation>(self.indentations.len())?)?
+                .checked_add(buffer::<InterpolatedStringContext>(self.interpolated_strings.len())?)?
+                .checked_add(buffer::<LexicalError>(self.errors.len())?)
+        })();
+        let Some(mut bytes) = bytes else { return self.cursor.control.resource(byte::ResourceCause::ArithmeticOverflow) };
+        for error in &self.errors {
+            self.cursor.control.work(1)?;
+            // All other lexical/f-string diagnostic variants contain inline data.
+            if let LexicalErrorType::OtherError(message) = error.error() {
+                let Some(next) = payload(message.len()).and_then(|n| bytes.checked_add(n)) else {
+                    return self.cursor.control.resource(byte::ResourceCause::ArithmeticOverflow);
+                };
+                bytes = next;
+            }
+        }
+        Ok(bytes)
     }
 
     fn allocation_error(&mut self, error: ByteLexFailure) -> ByteLexFailure {

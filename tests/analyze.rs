@@ -21,7 +21,8 @@ fn extract_freezes_a_baseline_without_agent_helper_renderer_or_target_execution(
     assert_eq!(report["complete"], true);
     assert!(report["page"].is_object());
     let model = read_json(Path::new(report["viewModel"].as_str().unwrap()));
-    assert_eq!(model["schemaVersion"], "ideomancer.view-model.v1");
+    assert_eq!(model["schemaVersion"], "ideomancer.view-model.v3");
+    assert_eq!(model["relationshipObservations"], serde_json::json!([]));
     assert!(model["interpretation"].is_null());
     assert_eq!(model["input"]["snapshotId"], report["snapshotId"]);
     assert!(Path::new(report["viewReceipt"].as_str().unwrap()).is_file());

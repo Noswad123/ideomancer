@@ -2354,6 +2354,8 @@ fn observed_vendor_quotas_keep_actual_operands_and_continue_siblings() {
         ResourceCounter::LexerTokens,
         ResourceCounter::LexerDepth,
         ResourceCounter::LexerCheckpoints,
+        ResourceCounter::LexerLiveCheckpoints,
+        ResourceCounter::LexerSnapshotBytes,
         ResourceCounter::LexerDiagnostics,
         ResourceCounter::LexerBytes,
         ResourceCounter::ParserWork,
@@ -2401,6 +2403,22 @@ fn observed_vendor_quotas_keep_actual_operands_and_continue_siblings() {
             ResourceCounter::LexerCheckpoints => {
                 parse.lexer.checkpoints = 0;
                 NativeCounter::LexerCheckpoints
+            }
+            ResourceCounter::LexerLiveCheckpoints => {
+                parse.lexer.checkpoint_policy =
+                    ruff_python_parser::lexer::byte::CheckpointPolicy::Live {
+                        count: 0,
+                        bytes: 4 * 1024 * 1024,
+                    };
+                NativeCounter::LexerLiveCheckpoints
+            }
+            ResourceCounter::LexerSnapshotBytes => {
+                parse.lexer.checkpoint_policy =
+                    ruff_python_parser::lexer::byte::CheckpointPolicy::Live {
+                        count: 64,
+                        bytes: 0,
+                    };
+                NativeCounter::LexerSnapshotBytes
             }
             ResourceCounter::LexerDiagnostics => {
                 parse.lexer.diagnostics = 0;

@@ -27,6 +27,12 @@ mod byte_lexer_acceptance;
 mod byte_parser_tests;
 
 #[cfg(test)]
+mod byte_practical_tests;
+
+#[cfg(test)]
+mod byte_construction_tests;
+
+#[cfg(test)]
 mod byte_argument_tests;
 
 #[cfg(test)]

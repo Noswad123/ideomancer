@@ -1,0 +1,697 @@
+--- a/crates/ruff_python_parser/src/byte.rs
++++ b/crates/ruff_python_parser/src/byte.rs
+@@ -59,0 +60,104 @@
++/// Bounded synthetic stream controls for root regression tests, not parser API.
++#[doc(hidden)]
++#[derive(Clone, Copy, Debug)]
++pub enum TokenStreamAction {
++    Bump, Peek, Peek2, TakeValue, Current, Retained, Stats, Relex,
++    Checkpoint(usize), Rewind(usize), Release(usize),
++}
++
++#[doc(hidden)]
++#[derive(Debug)]
++pub enum TokenStreamObservation {
++    Kind(crate::TokenKind),
++    Kinds(crate::TokenKind, crate::TokenKind),
++    Current(crate::Token),
++    Value(crate::lexer::byte::ByteTokenValue),
++    Retained(Vec<crate::Token>),
++    Stats(ParserStats),
++    Fault(crate::lexer::byte::SourceFault),
++}
++
++/// At most two owned full checkpoints, plus the ordinary two-token lookahead.
++/// Observations use the same cumulative work/allocation ledgers as the stream.
++#[doc(hidden)]
++pub fn token_stream_observation(
++    source: &[u8], actions: &[TokenStreamAction], limits: ByteParseLimits,
++    check: &mut dyn FnMut() -> bool,
++) -> Result<Vec<TokenStreamObservation>, ByteParseFailure> {
++    fn run(source: &[u8], actions: &[TokenStreamAction], limits: ByteParseLimits,
++        check: &mut dyn FnMut() -> bool) -> PResult<Vec<TokenStreamObservation>> {
++        use TokenStreamAction as A;
++        use TokenStreamObservation as O;
++        let mut stream = crate::token_source::TokenSource::from_bytes(source, Mode::Module, limits, check)?;
++        let mut checkpoints = [None, None];
++        let mut observations = Vec::new();
++        for action in actions {
++            let result: PResult<Option<TokenStreamObservation>> = (|| {
++                stream.work(1)?;
++                stream.reserve(&mut observations, 1)?;
++                let observation = match *action {
++                    A::Bump => { stream.bump(stream.current_kind())?; None }
++                    A::Peek => match stream.peek() {
++                        Ok(kind) => Some(O::Kind(kind)),
++                        Err(ParserFailure::Input(ByteLexFailure::Source(fault))) => Some(O::Fault(fault)),
++                        Err(error) => return Err(error),
++                    },
++                    A::Peek2 => match stream.peek2() {
++                        Ok((first, second)) => Some(O::Kinds(first, second)),
++                        Err(ParserFailure::Input(ByteLexFailure::Source(fault))) => Some(O::Fault(fault)),
++                        Err(error) => return Err(error),
++                    },
++                    A::TakeValue => Some(O::Value(crate::lexer::byte::ByteTokenValue::from_legacy(stream.take_value()?))),
++                    A::Current => Some(O::Current(crate::Token::new(stream.current_kind(), stream.current_range(), stream.current_flags()))),
++                    A::Retained => Some(O::Retained(stream.copy_retained_tokens()?)),
++                    A::Stats => Some(O::Stats(stream.stats())),
++                    A::Relex => { stream.re_lex_logical_token()?; None }
++                    A::Checkpoint(slot) => {
++                        let target = checkpoints.get_mut(slot).ok_or(ByteLexFailure::InvalidState)?;
++                        *target = Some(stream.checkpoint()?);
++                        None
++                    }
++                    A::Rewind(slot) => {
++                        let saved = checkpoints.get_mut(slot).and_then(Option::take).ok_or(ByteLexFailure::InvalidState)?;
++                        stream.rewind(saved)?;
++                        None
++                    }
++                    A::Release(slot) => {
++                        *checkpoints.get_mut(slot).ok_or(ByteLexFailure::InvalidState)? = None;
++                        None
++                    }
++                };
++                Ok(observation)
++            })();
++            let observation = match result {
++                Ok(observation) => observation,
++                Err(error) => {
++                    if let ParserFailure::Input(expected @ (ByteLexFailure::Cancelled | ByteLexFailure::ResourceLimit)) = &error {
++                        // Verify one-shot cancellation/quota failures survive cache
++                        // hits, recovery and owned restoration, not just first exit.
++                        let verify = |result: PResult<()>| -> PResult<()> {
++                            match result {
++                                Err(ParserFailure::Input(actual)) if &actual == expected => Ok(()),
++                                _ => Err(ByteLexFailure::InvalidState.into()),
++                            }
++                        };
++                        verify(stream.peek().map(|_| ()))?;
++                        verify(stream.peek2().map(|_| ()))?;
++                        verify(stream.take_value().map(|_| ()))?;
++                        verify(stream.bump(stream.current_kind()))?;
++                        verify(stream.re_lex_logical_token())?;
++                        verify(stream.checkpoint().map(|_| ()))?;
++                        for checkpoint in checkpoints.into_iter().flatten() {
++                            verify(stream.rewind(checkpoint))?;
++                        }
++                    }
++                    return Err(error);
++                }
++            };
++            if let Some(observation) = observation { observations.push(observation); }
++        }
++        Ok(observations)
++    }
++    run(source, actions, limits, check).map_err(Into::into)
++}
++
+@@ -65 +169 @@
+-    /// Only seven audited whole-item families (call arguments, function/lambda
++    /// Seven audited whole-item families (call arguments, function/lambda
+@@ -92,0 +197,4 @@
++    /// Only the explicit practical profile adds an eighth whole-item family for
++    /// import aliases. Its baseline precedes the list and retains the entire
++    /// from-header and enclosing path; commas/internal dotted names never reset.
++    /// Strict/default imports retain their historical cumulative construction path.
+@@ -109,0 +218,13 @@
++    }
++}
++
++impl ByteParseLimits {
++    /// Practical native opt-in. Strict/default limits and their meanings are frozen.
++    /// Allocation and actual work remain conservative cumulative backstops.
++    pub fn practical() -> Self {
++        let mut limits = Self::default();
++        limits.lexer.checkpoint_policy = crate::lexer::byte::CheckpointPolicy::Live {
++            count: 64, bytes: 4 * 1024 * 1024,
++        };
++        limits.parser_work = 2_000_000;
++        limits
+@@ -194,0 +316,3 @@
++    pub token_history_events: usize,
++    pub token_history_restored: usize,
++    pub lookahead_hits: usize,
+@@ -221,0 +346,2 @@
++pub(crate) enum StreamEvent { History, Restore, CacheHit }
++
+@@ -222,0 +349,11 @@
++    pub(crate) fn stream_event(&self, event: StreamEvent) -> PResult<()> {
++        self.update_cause(|state, _| {
++            let counter = match event {
++                StreamEvent::History => &mut state.stats.token_history_events,
++                StreamEvent::Restore => &mut state.stats.token_history_restored,
++                StreamEvent::CacheHit => &mut state.stats.lookahead_hits,
++            };
++            *counter = counter.checked_add(1).ok_or(ResourceCause::ArithmeticOverflow)?;
++            Ok(())
++        })
++    }
+@@ -337,0 +475,4 @@
++    pub(crate) fn begin_import_aliases(&self) -> PResult<ImportAliasConstructionScope> {
++        Ok(ImportAliasConstructionScope(self.begin_sibling_construction()?))
++    }
++
+@@ -398,0 +540,9 @@
++
++/// Whole import aliases only: never resets a comma list or dotted-name prefix.
++#[derive(Debug)]
++pub(crate) struct ImportAliasConstructionScope(SiblingConstructionScope);
++
++impl ImportAliasConstructionScope {
++    pub(crate) fn next_alias(&mut self, budget: &ParserBudget) -> PResult<()> { self.0.next_sibling(budget) }
++    pub(crate) fn finish(&mut self, budget: &ParserBudget) -> PResult<()> { self.0.finish(budget) }
++}
+--- a/crates/ruff_python_parser/src/lexer.rs
++++ b/crates/ruff_python_parser/src/lexer.rs
+@@ -1620,0 +1621,65 @@
++    /// Practical snapshot representation, independent of the current token range.
++    /// Read the retained value even after a fault/re-lex/rewind; never infer its
++    /// ownership from the current kind or assume punctuation cleared it.
++    fn practical_checkpoint_bytes(&mut self) -> Result<usize, ByteLexFailure> {
++        fn buffer<T>(len: usize) -> Option<usize> {
++            // Empty Vec::try_reserve may round small buffers to four slots.
++            if len == 0 { Some(0) } else {
++                len.max(4).checked_mul(std::mem::size_of::<T>())?.checked_mul(2)
++            }
++        }
++        fn payload(len: usize) -> Option<usize> {
++            if len == 0 { Some(0) } else { len.max(16).checked_mul(2) }
++        }
++        struct Length(usize);
++        impl std::fmt::Write for Length {
++            fn write_str(&mut self, value: &str) -> std::fmt::Result {
++                self.0 = self.0.checked_add(value.len()).ok_or(std::fmt::Error)?;
++                Ok(())
++            }
++        }
++        self.cursor.control.work(1)?;
++        let value_len = match &self.current_value {
++            TokenValue::None | TokenValue::Float(_) | TokenValue::Complex { .. } => 0,
++            // CompactString::clone rebuilds heap names from their text, not their
++            // old spare capacity. Inline/static names are conservatively charged too.
++            TokenValue::Name(value) => value.len(),
++            TokenValue::String(value) | TokenValue::InterpolatedStringMiddle(value)
++                | TokenValue::IpyEscapeCommand { value, .. } => value.len(),
++            TokenValue::Int(value) => {
++                if value.as_u64().is_some() { 0 } else {
++                    // This Int's Big representation is Box<str>; Display forwards
++                    // that stored spelling to write_str, without conversion/copying.
++                    // Count it allocation-free, including any retained old value.
++                    let mut length = Length(0);
++                    if std::fmt::write(&mut length, format_args!("{value}")).is_err() {
++                        return self.cursor.control.resource(byte::ResourceCause::ArithmeticOverflow);
++                    }
++                    length.0
++                }
++            }
++        };
++        // Twice each cloned payload/buffer bounds requested clone storage and copy
++        // work, including Vec's small-buffer rounding. The fixed owner includes
++        // inline state plus a small allocation envelope; not an allocator/RSS claim.
++        let bytes = (|| {
++            std::mem::size_of::<byte::ByteLexerCheckpoint<'_>>().checked_add(64)?
++                .checked_add(payload(value_len)?)?
++                .checked_add(buffer::<Indentation>(self.indentations.len())?)?
++                .checked_add(buffer::<InterpolatedStringContext>(self.interpolated_strings.len())?)?
++                .checked_add(buffer::<LexicalError>(self.errors.len())?)
++        })();
++        let Some(mut bytes) = bytes else { return self.cursor.control.resource(byte::ResourceCause::ArithmeticOverflow) };
++        for error in &self.errors {
++            self.cursor.control.work(1)?;
++            // All other lexical/f-string diagnostic variants contain inline data.
++            if let LexicalErrorType::OtherError(message) = error.error() {
++                let Some(next) = payload(message.len()).and_then(|n| bytes.checked_add(n)) else {
++                    return self.cursor.control.resource(byte::ResourceCause::ArithmeticOverflow);
++                };
++                bytes = next;
++            }
++        }
++        Ok(bytes)
++    }
++
+--- a/crates/ruff_python_parser/src/lexer/byte.rs
++++ b/crates/ruff_python_parser/src/lexer/byte.rs
+@@ -24 +24 @@
+-    ParserDiagnostics, ParserBytes,
++    ParserDiagnostics, ParserBytes, LexerLiveCheckpoints, LexerSnapshotBytes,
+@@ -51 +51 @@
+-    fn from_legacy(value: crate::token::TokenValue) -> Self {
++    pub(crate) fn from_legacy(value: crate::token::TokenValue) -> Self {
+@@ -66,0 +67,8 @@
++pub enum CheckpointPolicy {
++    /// Frozen strict profile: the checkpoints field is a cumulative admission cap.
++    Cumulative,
++    /// Practical profile: actual work/allocation remain cumulative, ownership is live.
++    Live { count: usize, bytes: usize },
++}
++
++#[derive(Clone, Copy, Debug)]
+@@ -75,0 +84 @@
++    pub checkpoint_policy: CheckpointPolicy,
+@@ -82 +91 @@
+-            checkpoints: 1024, diagnostics: 10_000 }
++            checkpoints: 1024, diagnostics: 10_000, checkpoint_policy: CheckpointPolicy::Cumulative }
+@@ -236,0 +246,14 @@
++    snapshots: Option<std::rc::Rc<std::cell::Cell<(usize, usize)>>>,
++}
++
++#[derive(Debug)]
++struct SnapshotLease {
++    owned: std::rc::Rc<std::cell::Cell<(usize, usize)>>,
++    bytes: usize,
++}
++
++impl Drop for SnapshotLease {
++    fn drop(&mut self) {
++        let (count, bytes) = self.owned.get();
++        self.owned.set((count - 1, bytes - self.bytes));
++    }
+@@ -245,0 +269 @@
++    _lease: Option<SnapshotLease>,
+@@ -354,0 +379,4 @@
++        let snapshots = if matches!(limits.checkpoint_policy, CheckpointPolicy::Live { .. }) {
++            control.allocate(64)?;
++            Some(std::rc::Rc::new(std::cell::Cell::new((0, 0))))
++        } else { None };
+@@ -356 +384 @@
+-        Ok(Self { core, owner, initialized: false, source_fault: None })
++        Ok(Self { core, owner, initialized: false, source_fault: None, snapshots })
+@@ -457,0 +486,2 @@
++
++    pub(crate) fn reuse_lookahead(&self) -> bool { self.snapshots.is_some() }
+@@ -483 +513 @@
+-        if let Some(limit) = control.limits.filter(|limit| next > limit.checkpoints) { return control.resource(ResourceCause::Quota {
++        if let Some(limit) = control.limits.filter(|limit| matches!(limit.checkpoint_policy, CheckpointPolicy::Cumulative) && next > limit.checkpoints) { return control.resource(ResourceCause::Quota {
+@@ -485 +515,19 @@
+-        control.stats.checkpoints = next;
++        let practical = self.snapshots.is_some();
++        // The practical estimate follows owned clone payloads, never token ranges.
++        // The strict historical formula and cumulative backstop stay unchanged.
++        let bytes = if practical { self.core.practical_checkpoint_bytes()? } else { 0 };
++        let lease = if let Some(owned) = &self.snapshots {
++            let control = &mut self.core.cursor.control;
++            let (used_count, used_bytes) = owned.get();
++            if let CheckpointPolicy::Live { count, bytes: limit } = control.limits.unwrap().checkpoint_policy {
++                if used_count >= count { return control.resource(ResourceCause::Quota {
++                    counter: ResourceCounter::LexerLiveCheckpoints, used: used_count, requested: 1, limit: count }); }
++                if bytes > limit.saturating_sub(used_bytes) { return control.resource(ResourceCause::Quota {
++                    counter: ResourceCounter::LexerSnapshotBytes, used: used_bytes, requested: bytes, limit }); }
++            }
++            let Some(total) = used_bytes.checked_add(bytes) else { return control.resource(ResourceCause::ArithmeticOverflow) };
++            let Some(count) = used_count.checked_add(1) else { return control.resource(ResourceCause::ArithmeticOverflow) };
++            owned.set((count, total));
++            Some(SnapshotLease { owned: owned.clone(), bytes })
++        } else { None };
++        self.core.cursor.control.stats.checkpoints = next;
+@@ -487 +535,9 @@
+-        if let Err(error) = self.core.charge_checkpoint() { return self.core.cursor.control.fail(error) }
++        if practical {
++            self.core.cursor.control.allocate(bytes)?;
++            let mut remaining = bytes;
++            while remaining != 0 {
++                let count = remaining.min(256);
++                self.core.cursor.control.work(count)?;
++                remaining -= count;
++            }
++        } else if let Err(error) = self.core.charge_checkpoint() { return self.core.cursor.control.fail(error) }
+@@ -491,2 +547,4 @@
+-        let Some(bytes) = self.core.errors.len().checked_mul(256) else { return control.resource(ResourceCause::ArithmeticOverflow) };
+-        control.allocate(bytes)?;
++        if !practical {
++            let Some(bytes) = self.core.errors.len().checked_mul(256) else { return control.resource(ResourceCause::ArithmeticOverflow) };
++            control.allocate(bytes)?;
++        }
+@@ -497,3 +555,5 @@
+-                let Some(bytes) = message.len().checked_mul(2) else { return control.resource(ResourceCause::ArithmeticOverflow) };
+-                control.allocate(bytes)?;
+-                control.work(message.len())?;
++                if !practical {
++                    let Some(bytes) = message.len().checked_mul(2) else { return control.resource(ResourceCause::ArithmeticOverflow) };
++                    control.allocate(bytes)?;
++                    control.work(message.len())?;
++                }
+@@ -511 +571 @@
+-            initialized: self.initialized, source_fault: self.source_fault.clone(), errors, source: std::marker::PhantomData })
++            initialized: self.initialized, source_fault: self.source_fault.clone(), errors, source: std::marker::PhantomData, _lease: lease })
+@@ -516,0 +577,11 @@
++        // Restoration moves the incoming state, but dropping the displaced
++        // value/diagnostics/stacks also costs work. Poll bounded charge windows
++        // without consulting source_fault, which an owned rewind may clear.
++        if self.snapshots.is_some() {
++            let mut remaining = self.core.practical_checkpoint_bytes()?;
++            while remaining != 0 {
++                let count = remaining.min(256);
++                self.core.cursor.control.work(count)?;
++                remaining -= count;
++            }
++        }
+@@ -545,0 +617,6 @@
++    /// Live snapshot leases only. Adopted state remains covered by cumulative
++    /// allocation accounting after its lease is released on ownership transfer.
++    #[doc(hidden)]
++    pub fn snapshot_usage(&self) -> (usize, usize) {
++        self.snapshots.as_ref().map_or((0, 0), |owned| owned.get())
++    }
+--- a/crates/ruff_python_parser/src/parser/expression.rs
++++ b/crates/ruff_python_parser/src/parser/expression.rs
+@@ -281 +281,8 @@
+-            let Some(operator) = BinaryLikeOperator::try_from_tokens(current_token, self.peek()?)
++            // Only the two compound comparisons depend on the following token.
++            // Keep the legacy provider's eager lookahead/error timing unchanged.
++            let following = if self.tokens.is_legacy() || matches!(current_token, TokenKind::Is | TokenKind::Not) {
++                self.peek()?
++            } else {
++                TokenKind::EndOfFile
++            };
++            let Some(operator) = BinaryLikeOperator::try_from_tokens(current_token, following)
+@@ -1375 +1382,6 @@
+-            let Some(next_op) = helpers::token_kind_to_cmp_op([next_token, self.peek()?]) else {
++            let following = if self.tokens.is_legacy() || matches!(next_token, TokenKind::Is | TokenKind::Not) {
++                self.peek()?
++            } else {
++                TokenKind::EndOfFile
++            };
++            let Some(next_op) = helpers::token_kind_to_cmp_op([next_token, following]) else {
+--- a/crates/ruff_python_parser/src/parser/statement.rs
++++ b/crates/ruff_python_parser/src/parser/statement.rs
+@@ -300 +300,9 @@
+-                    let (first, second) = self.peek2()?;
++                    let (first, second) = if self.tokens.is_legacy() {
++                        self.peek2()?
++                    } else {
++                        let first = self.peek()?;
++                        let second = if first == TokenKind::Name || first.is_soft_keyword() {
++                            self.peek2()?.1
++                        } else { TokenKind::EndOfFile };
++                        (first, second)
++                    };
+@@ -581,2 +589,2 @@
+-        let names = self
+-            .parse_comma_separated_list_into_vec(RecoveryContextKind::ImportNames, |p| {
++        let names = if !self.tokens.reuse_lookahead() {
++            self.parse_comma_separated_list_into_vec(RecoveryContextKind::ImportNames, |p| {
+@@ -583,0 +592,10 @@
++            })?
++        } else {
++            let mut aliases = self.tokens.begin_import_aliases()?;
++            let mut names = Vec::new();
++            self.parse_comma_separated_list(RecoveryContextKind::ImportNames, |p| {
++                if let Some(scope) = &mut aliases { p.tokens.next_import_alias(scope)?; }
++                let alias = p.parse_alias(ImportStyle::Import)?;
++                p.reserve(&mut names, 1)?;
++                names.push(alias);
++                Ok(())
+@@ -584,0 +603,3 @@
++            if let Some(scope) = &mut aliases { self.tokens.finish_import_aliases(scope)?; }
++            names
++        };
+@@ -661,0 +683 @@
++        let mut aliases = self.tokens.begin_import_aliases()?;
+@@ -664,0 +687 @@
++                if let Some(scope) = &mut aliases { parser.tokens.next_import_alias(scope)?; }
+@@ -675,0 +699 @@
++        if let Some(scope) = &mut aliases { self.tokens.finish_import_aliases(scope)?; }
+@@ -2603 +2627,5 @@
+-            TokenKind::Newline if matches!(self.peek2()?, (TokenKind::Indent, TokenKind::Case)) => {
++            TokenKind::Newline if if self.tokens.is_legacy() {
++                matches!(self.peek2()?, (TokenKind::Indent, TokenKind::Case))
++            } else {
++                self.peek()? == TokenKind::Indent && self.peek2()?.1 == TokenKind::Case
++            } => {
+@@ -4033 +4061,7 @@
+-        let (first, second) = self.peek2()?;
++        let (first, second) = if self.tokens.is_legacy() {
++            self.peek2()?
++        } else {
++            let first = self.peek()?;
++            let second = if first == TokenKind::Not { self.peek2()?.1 } else { TokenKind::EndOfFile };
++            (first, second)
++        };
+--- a/crates/ruff_python_parser/src/token_source.rs
++++ b/crates/ruff_python_parser/src/token_source.rs
+@@ -23,0 +24,6 @@
++}
++
++impl std::fmt::Debug for LexerBankCheckpoint<'_> {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.write_str("LexerBankCheckpoint")
++    }
+@@ -126,0 +133 @@
++            if reserve != 0 { self.work(values.len())?; }
+@@ -260,0 +268,28 @@
++    future: [Option<FutureToken<'src>>; 2],
++    history: Vec<TokenEvent>,
++    version: usize,
++    leases: Option<std::rc::Rc<std::cell::Cell<usize>>>,
++}
++
++#[derive(Debug)]
++struct FutureToken<'src> {
++    token: Token,
++    trivia: Vec<Token>,
++    // Reuse the fully owned lexer representation rather than reconstructing
++    // state from offsets: it includes indentation, f-strings, one-shot values
++    // and diagnostics. Only two futures survive; snapshot copying is charged
++    // cumulatively and the practical lease bounds their owned snapshot storage.
++    // The bank itself always remains at the parser-visible current token.
++    state: LexerBankCheckpoint<'src>,
++}
++
++#[derive(Clone, Copy, Debug)]
++enum TokenMutation { Append(Token), Remove(Token) }
++
++#[derive(Clone, Copy, Debug)]
++struct TokenEvent { parent: usize, depth: usize, mutation: TokenMutation }
++
++struct HistoryLease(std::rc::Rc<std::cell::Cell<usize>>);
++
++impl Drop for HistoryLease {
++    fn drop(&mut self) { self.0.set(self.0.get() - 1); }
+@@ -273 +308,5 @@
+-        Ok(Self { bank, current, flags, tokens })
++        let leases = if bank.is_legacy() { None } else {
++            bank.allocate(64)?;
++            Some(std::rc::Rc::new(std::cell::Cell::new(0)))
++        };
++        Ok(Self { bank, current, flags, tokens, future: [None, None], history: Vec::new(), version: 0, leases })
+@@ -302,0 +342,79 @@
++    pub(crate) fn stats(&self) -> crate::byte::ParserStats {
++        match &self.bank {
++            TokenSourceBank::Legacy { .. } => crate::byte::ParserStats::default(),
++            TokenSourceBank::Bytes { lexer, budget, .. } => crate::byte::ParserStats { lexer: lexer.stats(), ..budget.stats() },
++        }
++    }
++    pub(crate) fn reuse_lookahead(&self) -> bool {
++        matches!(&self.bank, TokenSourceBank::Bytes { lexer, .. } if lexer.reuse_lookahead())
++    }
++
++    fn observe(&self, event: crate::byte::StreamEvent) -> PResult<()> {
++        if let TokenSourceBank::Bytes { budget, .. } = &self.bank { budget.stream_event(event)?; }
++        Ok(())
++    }
++
++    // Versions are indices in a flat arena, not an Rc chain. Checkpoints on
++    // divergent branches keep their ancestors alive without recursive destruction.
++    fn journal(&mut self, mutation: TokenMutation) -> PResult<()> {
++        if self.leases.as_ref().is_none_or(|leases| leases.get() == 0) {
++            self.history.clear();
++            self.version = 0;
++            return Ok(());
++        }
++        self.bank.work(1)?;
++        self.bank.reserve(&mut self.history, 1)?;
++        let depth = self.depth(self.version) + 1;
++        self.history.push(TokenEvent { parent: self.version, depth, mutation });
++        self.version = self.history.len();
++        self.observe(crate::byte::StreamEvent::History)?;
++        Ok(())
++    }
++
++    fn depth(&self, version: usize) -> usize {
++        if version == 0 { 0 } else { self.history[version - 1].depth }
++    }
++
++    fn retain(&mut self, token: Token) -> PResult<()> {
++        self.bank.reserve(&mut self.tokens, 1)?;
++        self.journal(TokenMutation::Append(token))?;
++        self.tokens.push(token);
++        Ok(())
++    }
++
++    fn restore_mutation(&mut self, mutation: TokenMutation, undo: bool) -> PResult<()> {
++        self.bank.work(1)?;
++        match (mutation, undo) {
++            (TokenMutation::Append(token), false) | (TokenMutation::Remove(token), true) => {
++                self.bank.reserve(&mut self.tokens, 1)?;
++                self.tokens.push(token);
++            }
++            (TokenMutation::Append(_), true) | (TokenMutation::Remove(_), false) => { self.tokens.pop(); }
++        }
++        self.observe(crate::byte::StreamEvent::Restore)
++    }
++
++    fn restore_version(&mut self, target: usize) -> PResult<()> {
++        let mut current = self.version;
++        let mut other = target;
++        let mut replay = Vec::new();
++        while current != other {
++            self.bank.work(1)?;
++            if self.depth(current) >= self.depth(other) {
++                let event = self.history[current - 1];
++                self.restore_mutation(event.mutation, true)?;
++                current = event.parent;
++            } else {
++                self.bank.work(1)?;
++                self.bank.reserve(&mut replay, 1)?;
++                replay.push(other);
++                other = self.history[other - 1].parent;
++            }
++        }
++        for version in replay.into_iter().rev() {
++            let event = self.history[version - 1];
++            self.restore_mutation(event.mutation, false)?;
++        }
++        self.version = target;
++        Ok(())
++    }
+@@ -636,0 +755,36 @@
++    pub(crate) fn begin_import_aliases(&mut self) -> PResult<Option<crate::byte::ImportAliasConstructionScope>> {
++        if !self.reuse_lookahead() { return Ok(None); }
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Ok(None),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                match budget.begin_import_aliases() {
++                    Ok(scope) => Ok(Some(scope)),
++                    Err(_) => lexer.budget_resource_limit(budget).map_err(Into::into),
++                }
++            }
++        }
++    }
++
++    pub(crate) fn next_import_alias(&mut self, scope: &mut crate::byte::ImportAliasConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.next_alias(budget).is_err() { return lexer.budget_resource_limit(budget).map_err(Into::into); }
++                Ok(())
++            }
++        }
++    }
++
++    pub(crate) fn finish_import_aliases(&mut self, scope: &mut crate::byte::ImportAliasConstructionScope) -> PResult<()> {
++        match &mut self.bank {
++            TokenSourceBank::Legacy { .. } => Err(ByteLexFailure::InvalidState.into()),
++            TokenSourceBank::Bytes { lexer, budget, .. } => {
++                lexer.parser_work(0)?;
++                if scope.finish(budget).is_err() { return lexer.budget_resource_limit(budget).map_err(Into::into); }
++                Ok(())
++            }
++        }
++    }
++
+@@ -905,0 +1060 @@
++        self.future = [None, None];
+@@ -921,0 +1077,2 @@
++                let token = *self.tokens.last().unwrap();
++                self.journal(TokenMutation::Remove(token))?;
+@@ -928,0 +1086,4 @@
++        if self.reuse_lookahead() {
++            self.fill_future(1)?;
++            return Ok(self.future[0].as_ref().unwrap().token.kind());
++        }
+@@ -938,0 +1100,4 @@
++        if self.reuse_lookahead() {
++            self.fill_future(2)?;
++            return Ok((self.future[0].as_ref().unwrap().token.kind(), self.future[1].as_ref().unwrap().token.kind()));
++        }
+@@ -951,2 +1116,10 @@
+-        self.bank.reserve(&mut self.tokens, 1)?;
+-        self.tokens.push(Token::new(kind, self.current_range(), self.current_flags()));
++        self.bank.work(0)?;
++        self.retain(Token::new(kind, self.current_range(), self.current_flags()))?;
++        if let Some(future) = self.future[0].take() {
++            self.bank.rewind(future.state)?;
++            for token in future.trivia { self.bank.work(1)?; self.retain(token)?; }
++            self.current = future.token;
++            self.flags = self.bank.current_flags()?;
++            self.future[0] = self.future[1].take();
++            return Ok(());
++        }
+@@ -956,2 +1129 @@
+-                self.bank.reserve(&mut self.tokens, 1)?;
+-                self.tokens.push(token);
++                self.retain(token)?;
+@@ -972,0 +1145,34 @@
++    fn fill_future(&mut self, count: usize) -> PResult<()> {
++        self.bank.work(1)?; // Includes cache-hit cancellation/sticky-failure polling.
++        if self.future[count - 1].is_some() {
++            self.observe(crate::byte::StreamEvent::CacheHit)?;
++            return Ok(());
++        }
++        let saved = self.bank.checkpoint()?;
++        let result = (|| {
++            let start = if let Some(mut first) = self.future[0].take() {
++                self.bank.rewind(first.state)?;
++                first.state = self.bank.checkpoint()?;
++                self.future[0] = Some(first);
++                1
++            } else { 0 };
++            for index in start..count {
++                let mut trivia = Vec::new();
++                let token = loop {
++                    let token = self.bank.next_token()?;
++                    if !token.kind().is_trivia() { break token; }
++                    self.bank.work(1)?;
++                    self.bank.reserve(&mut trivia, 1)?;
++                    trivia.push(token);
++                };
++                let state = self.bank.checkpoint()?;
++                self.future[index] = Some(FutureToken { token, trivia, state });
++            }
++            Ok(())
++        })();
++        let restored = self.bank.rewind(saved);
++        if result.is_err() { self.future = [None, None]; }
++        restored?;
++        result
++    }
++
+@@ -973,0 +1180 @@
++        self.future = [None, None];
+@@ -975,9 +1182,10 @@
+-        let tokens = if self.bank.is_legacy() {
+-            None
+-        } else {
+-            // Recovery re-lex can remove a prefix that predates this checkpoint.
+-            // Length-only truncation cannot restore it. Snapshot byte-lane history
+-            // with cumulative precharges; normal text retains upstream behavior.
+-            Some(self.copy_retained_tokens()?)
+-        };
+-        Ok(TokenSourceCheckpoint { lexer, current: self.current, flags: self.flags, tokens_position: self.tokens.len(), tokens })
++        let history = if let Some(leases) = &self.leases {
++            if leases.get() == 0 {
++                self.history.clear();
++                self.version = 0;
++            }
++            leases.set(leases.get() + 1);
++            Some(HistoryLease(leases.clone()))
++        } else { None };
++        Ok(TokenSourceCheckpoint { lexer, current: self.current, flags: self.flags,
++            tokens_position: self.tokens.len(), version: self.version, history })
+@@ -986,0 +1195 @@
++        self.future = [None, None];
+@@ -987,0 +1197 @@
++        if checkpoint.history.is_some() { self.restore_version(checkpoint.version)?; }
+@@ -990,3 +1200 @@
+-        if let Some(tokens) = checkpoint.tokens {
+-            self.tokens = tokens;
+-        } else {
++        if checkpoint.history.is_none() {
+@@ -1006,0 +1215 @@
++        self.future = [None, None];
+@@ -1021 +1230,2 @@
+-    tokens: Option<Vec<Token>>,
++    version: usize,
++    history: Option<HistoryLease>,

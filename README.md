@@ -38,8 +38,16 @@ One-time setup requires Node **24+** and
 `npm --prefix viewer ci --ignore-scripts --registry=https://registry.npmjs.org`
 (this replaces `viewer/node_modules`; do not rerun over user-owned work).
 Use the actual reported `catalogDirectory` if its name differs. Extraction is
-static and local; it saves a baseline `views/view-model/model.json` alongside
-unchanged v1 catalog/structural bundle artifacts. Python helper remains the default;
+static and local; it saves a baseline `views/view-model-v3/model.json`
+(`ideomancer.view-model.v3` / `view-model-3`) alongside unchanged v1 catalog/
+structural bundle artifacts. Python relationship observations sit outside the
+frozen `ideomancer.explorer.v1` bundle; existing v1 view documents remain readable
+and v1/v2 portable documents, canonical producers and old slots are retained without
+rewrite. V3 adds resolved **static class-callee references** from saved Python calls,
+not inferred instance types; unannotated fields remain `UNKNOWN`. No new extractor,
+re-extraction, runtime execution or AI is needed when the saved proof suffices.
+See the [v3 contract and limits](docs/pipeline-contract.md#static-class-callee-references-v3).
+Python helper remains the default;
 JS/TS requires explicit `--lang js`. The Rust `explore` command starts trusted Node
 with `--no-build` and the **current executable**, not a checkout rebuild. The
 advanced npm launcher builds the trusted checkout offline by default instead.
@@ -74,8 +82,13 @@ remote-outcome reconciliation and explicit `--retry`; execution stops at first f
 The viewer separates source completeness, processed available targets and actual
 annotation counts. Mixed partial checkpoints retain baseline labels for unprocessed
 targets; remaining work returns nonzero. All available targets can be processed
-successfully while source remains partial. New V2 runs coexist with unchanged
-outer view-model v1 and old V1 run/single-manifest readers; no in-place migration.
+successfully while source remains partial. Fresh directory-backed runs use outer
+view-model v3. Existing single/batched v1/v2-baseline runs pin and reground their old
+version against verified saved inputs without rewriting SHAs, packets or requests.
+Old drafts gain no new edges or automatic rebase; draft labels on a new v3 baseline
+require a new explicit interpretation run, never an automatic provider call.
+Resume compatibility requires the unchanged old input tree: publishing a new
+derived slot changes its full-tree fingerprint even when old files are preserved.
 See [batch limits/recovery](docs/interpretation-batching.md).
 
 Current UI row/diagram/source laziness and semantic batching are **not lazy parsing**.

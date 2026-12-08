@@ -101,6 +101,16 @@ impl<'src, 'check> Parser<'src, 'check> {
         Ok(Self::from_tokens(tokens, TextSize::new(0), options))
     }
 
+    pub(crate) fn new_bytes_profiled(
+        source: &'src [u8], options: ParseOptions, limits: ByteParseLimits,
+        check: &'check mut dyn FnMut() -> bool,
+        observe: Option<&'check dyn Fn(crate::lexer::byte::ResourceFailure)>,
+        depth_observe: Option<&'check dyn Fn(crate::byte::DepthFailure)>,
+    ) -> PResult<Self> {
+        let tokens = TokenSource::from_bytes_profiled(source, options.mode, limits, check, observe, depth_observe)?;
+        Ok(Self::from_tokens(tokens, TextSize::new(0), options))
+    }
+
     fn from_tokens(tokens: TokenSource<'src, 'check>, start_offset: TextSize, options: ParseOptions) -> Self {
         Self {
             options,
@@ -539,13 +549,22 @@ impl<'src, 'check> Parser<'src, 'check> {
         self.tokens.debug_text(leading, expression, trailing)
     }
 
+    #[track_caller]
     pub(crate) fn enter_parse(&mut self) -> PResult<ParseGuard> {
         self.tokens.enter_parse()
     }
 
     /// Keep reduction depth alive for the whole chain, not just one iteration.
+    #[track_caller]
     fn extend_parse(&mut self, guard: &mut ParseGuard) -> PResult<()> {
         guard.absorb(self.enter_parse()?)
+    }
+
+    #[track_caller]
+    fn extend_adoption_parse(&mut self, guard: &mut ParseGuard, scope: &mut Option<crate::byte::AdoptionScope>) -> PResult<()> {
+        if scope.is_none() { return self.extend_parse(guard); }
+        let mut next = self.enter_parse()?;
+        self.tokens.pay_adoption_guard(scope, &mut next)
     }
 
     fn charge_work(&mut self, count: usize) -> PResult<()> {
@@ -635,7 +654,7 @@ impl<'src, 'check> Parser<'src, 'check> {
     fn parse_comma_separated_list_into_vec<T>(
         &mut self,
         recovery_context_kind: RecoveryContextKind,
-        parse_element: impl Fn(&mut Parser<'src, 'check>) -> PResult<T>,
+        mut parse_element: impl FnMut(&mut Parser<'src, 'check>) -> PResult<T>,
     ) -> PResult<Vec<T>> {
         let _guard = self.enter_parse()?;
         let mut elements = Vec::new();

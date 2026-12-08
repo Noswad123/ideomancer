@@ -1,6 +1,6 @@
 import type { Bundle, Entity, Member } from './model';
 import { label, MAX_NODES, MAX_EDGES, validateDiagram } from './diagram';
-import { classContext, entityView, memberView, relationshipView } from './view-model';
+import { allRelationships, classContext, entityView, memberView, relationshipView } from './view-model';
 
 export type ViewMode = 'class' | 'inheritance' | 'relationships' | 'folder';
 export type SourceScope = { kind: 'project' | 'folder' | 'file'; path: string };
@@ -83,7 +83,7 @@ export function projectClassView(bundle: Bundle, selectedId: string, mode: Exclu
   if (!selected) return empty('Class', 'Selected class is not present in this snapshot.');
   const context = classContext(selected);
   const relationIds = new Set(mode === 'class' ? [] : mode === 'inheritance' ? context.inheritanceIds : context.relationshipIds);
-  const observations = bundle.relationships.filter(relation => relationIds.has(relation.id));
+  const observations = allRelationships(bundle).filter(relation => relationIds.has(relation.id));
   const warnings: string[] = [];
   const candidates = new Map<string, Entity>([[selectedId, selected]]);
   for (const relation of observations) {
@@ -137,7 +137,7 @@ export function projectSourceView(bundle: Bundle, scope: SourceScope): Projectio
     ? path === scope.path : path.startsWith(`${scope.path}/`));
   const classes = ordered(bundle.entities.filter(entity => entity.kind === 'class' && inside(entity.source.path)));
   const entityIds = new Set(bundle.entities.filter(entity => inside(entity.source.path)).map(entity => entity.id));
-  const count = bundle.relationships.filter(relation => entityIds.has(relation.sourceId) &&
+  const count = allRelationships(bundle).filter(relation => entityIds.has(relation.sourceId) &&
     relation.targetId !== null && entityIds.has(relation.targetId)).length;
   if (scope.kind === 'file') {
     if (!classes.length) return empty(title, 'No class declarations in this exact file.', count);

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import { Buffer } from 'node:buffer';
-import { fixture, viewFixture } from '../fixture';
+import { fixture, viewFixture, relationshipViewFixture, classCalleeViewFixture } from '../fixture';
 import type { ViewDocument } from '../../src/view-model';
 
 const TOKEN = 'b4'.repeat(32);
@@ -101,6 +101,181 @@ async function importBundle(page: Page, bundle: Bundle) {
 
 test.afterEach(async ({ page }) => {
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+});
+
+for (const version of ['v2', 'v3'] as const) test(`${version} relationships use producer IDs, boundary metadata and explicit authenticated citations with Back and sidebar state`, async ({ page }) => {
+  const document = version === 'v3' ? classCalleeViewFixture() : relationshipViewFixture(), requests: string[] = [];
+  const originalJSON = JSON.stringify(document);
+  await page.route('**/__ideomancer/bundle', async route => {
+    expect(route.request().headers().authorization).toBe(`Bearer ${TOKEN}`);
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(document) });
+  });
+  await page.route('**/__ideomancer/source?*', async route => {
+    expect(route.request().headers().authorization).toBe(`Bearer ${TOKEN}`);
+    requests.push(new URL(route.request().url()).search);
+    const query = new URL(route.request().url()).searchParams;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(context(document.bundle,
+      { file: Number(query.get('file')), line: Number(query.get('line')), endLine: Number(query.get('endLine')) }, rawSource())) });
+  });
+  await page.goto(`/#session=${TOKEN}`);
+  await expect(page.getByRole('heading', { name: 'Alpha', exact: true, level: 2 })).toBeVisible();
+  await page.getByLabel('View mode', { exact: true }).selectOption('relationships');
+  await page.getByRole('button', { name: 'Show diagram', exact: true }).click();
+  const svg = page.locator('.diagram-canvas svg');
+  await expect(svg).toContainText('Beta');
+  await expect(svg).toContainText('absent.Missing: missing extraction');
+  if (version === 'v3') {
+    await expect(svg).toContainText(/static\s*class-callee\s*reference/);
+    await expect(svg).not.toContainText('creates');
+  }
+  await expect(svg.locator('g[role="button"]')).toHaveCount(2);
+  await expect(svg.locator('[data-entity-id="class2"]')).toHaveCount(0);
+  const missing = page.locator('article.observation').filter({ hasText: 'Missing attribute annotation' });
+  await expect(missing).toContainText('MissingAlias');
+  await expect(missing).toContainText('absent.Missing');
+  await expect(missing).toContainText('missing_extraction');
+  await expect(missing).toContainText('sample.py:5');
+  await expect(missing.locator('button[data-entity-id="class2"]')).toHaveCount(0);
+  const evidence = property(page, version === 'v3' ? 'created' : 'dependency');
+  const label = version === 'v3' ? 'created: UNKNOWN' : 'dependency: ImportedAlias';
+  const preview = page.getByRole('region', { name: `Related evidence for ${label}`, exact: true });
+  await expect(evidence).not.toHaveAttribute('open', '');
+  await expect(evidence.locator('summary')).toContainText(label);
+  await expect(preview).toBeVisible();
+  await expect(preview.getByText(version === 'v3' ? 'static class-callee reference' : 'Stores supplied parameter', { exact: true })).toBeVisible();
+  const previewTarget = preview.getByRole('button', { name: 'Inspect related class Beta', exact: true });
+  await expect(previewTarget).toHaveText('Beta');
+  await expect(previewTarget).toHaveAttribute('data-entity-id', 'class1');
+  await page.getByRole('button', { name: 'Hide source tree', exact: true }).click();
+  await previewTarget.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Beta', exact: true, level: 2 })).toBeVisible();
+  await expect(entry(page, 'class1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel(page)).toHaveCount(0);
+  await page.getByRole('navigation', { name: 'Navigation context', exact: true }).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Alpha', exact: true, level: 2 })).toBeVisible();
+  await expect(page.getByLabel('View mode', { exact: true })).toHaveValue('relationships');
+  await expect(page.getByRole('button', { name: 'Show source tree', exact: true })).toBeVisible();
+  await expect(evidence.locator('summary')).toContainText(label);
+  await expect(preview).toBeVisible();
+  await expect(svg).toContainText('absent.Missing: missing extraction');
+  expect(requests).toEqual([]);
+  await page.getByRole('button', { name: 'Show source tree', exact: true }).click();
+  await evidence.locator('summary').click();
+  await expect(preview).toBeHidden();
+  await expect(page.locator('.property-record').filter({ has: evidence }).getByRole('button', { name: 'Inspect related class Beta', exact: true })).toHaveCount(1);
+  await expect(evidence).toContainText(version === 'v3' ? 'ImportedAlias()' : 'self.dependency = dependency');
+  if (version === 'v3') {
+    await expect(evidence.locator('pre')).toHaveText('created: UNKNOWN');
+    await expect(evidence).toContainText('static class-callee reference');
+    await expect(evidence).toContainText('do not establish a type or runtime implementation');
+    await expect(evidence.locator('[data-relationship-id]')).toHaveCount(1);
+    await expect(evidence.getByRole('button', { name: 'Inspect related class Beta', exact: true })).toHaveAttribute('data-entity-id', 'class1');
+  }
+  expect(requests).toEqual([]);
+  await evidence.getByRole('button', { name: 'View relationship source', exact: true }).click();
+  await expect(panel(page)).toContainText('Hash verified');
+  expect(requests).toEqual([version === 'v3' ? '?file=0&line=6&endLine=6' : '?file=0&line=4&endLine=4']);
+  await expect(panel(page).locator('.source-path')).toHaveText(version === 'v3' ? 'sample.py:6-6' : 'sample.py:4-4');
+  await page.getByRole('button', { name: 'Hide source tree', exact: true }).click();
+  await evidence.getByRole('button', { name: 'Inspect related class Beta', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Beta', exact: true, level: 2 })).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+  await page.getByRole('navigation', { name: 'Navigation context', exact: true }).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Alpha', exact: true, level: 2 })).toBeVisible();
+  await expect(page.getByLabel('View mode', { exact: true })).toHaveValue('relationships');
+  await expect(page.getByRole('button', { name: 'Show source tree', exact: true })).toBeVisible();
+  await expect(svg).toContainText('absent.Missing: missing extraction');
+  await page.getByRole('button', { name: 'Interpretation details', exact: true }).click();
+  const provenance = page.getByRole('region', { name: 'View input provenance', exact: true });
+  await expect(provenance).toContainText(`ideomancer.view-model.${version}`);
+  await expect(provenance).toContainText(version === 'v3' ? 'view-model-3' : 'view-model-2');
+  await page.getByRole('navigation', { name: 'Interpretation navigation', exact: true }).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByLabel('View mode', { exact: true })).toHaveValue('relationships');
+  await expect(page.getByRole('button', { name: 'Show source tree', exact: true })).toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(JSON.stringify(document)).toBe(originalJSON);
+});
+
+test('collapsed property previews preserve producer order, boundaries and exact IDs with bounded expansion and pagination', async ({ page }) => {
+  const bundle = observations();
+  const seed = bundle.relationships.find(row => row.id === 'property-target')!;
+  const rows = Array.from({ length: 32 }, (_, index) => ({ ...seed, id: `preview-${index}`,
+    targetId: index === 0 ? null : index === 2 ? 'class3' : 'class1' }));
+  bundle.relationships.push(...rows);
+  bundle.coverage.relationships = bundle.relationships.length;
+  const ids = rows.map(row => row.id);
+  const { requests } = await managed(page, bundle, undefined, document => {
+    document.presentation.members.find(row => row.entityId === 'class0' && row.memberIndex === 1)!.relationshipIds = ids;
+    for (const [index, row] of rows.entries()) {
+      const presentation = document.presentation.relationships.find(value => value.relationshipId === row.id)!;
+      presentation.label = `Producer caption ${index}`;
+      presentation.boundaryLabel = index === 0 ? 'Producer boundary: Beta unavailable, not a type claim' : null;
+    }
+  });
+  const details = property(page, 'dependency');
+  const record = page.locator('.property-record').filter({ has: details });
+  const preview = record.getByRole('region', { name: 'Related evidence for dependency: Beta', exact: true });
+  await expect(record.locator(':scope > details.property-evidence')).toHaveCount(1);
+  await expect(record.locator(':scope > section.property-evidence-preview')).toHaveCount(1);
+  await expect(details).not.toHaveAttribute('open', '');
+  await expect(preview.getByText(/^Producer caption \d+$/)).toHaveText(['Producer caption 0', 'Producer caption 1', 'Producer caption 2']);
+  await expect(preview.getByText('Producer boundary: Beta unavailable, not a type claim', { exact: true })).toBeVisible();
+  await expect(preview.getByRole('button', { name: /^Inspect related class / })).toHaveCount(2);
+  await expect(preview.getByRole('button', { name: 'Inspect related class Beta', exact: true })).toHaveAttribute('data-entity-id', 'class1');
+  await expect(preview.getByRole('button', { name: 'Inspect related class Type 3', exact: true })).toHaveAttribute('data-entity-id', 'class3');
+  await expect(preview.locator('[data-entity-id="class2"]')).toHaveCount(0);
+  await preview.getByRole('button', { name: 'Inspect related class Beta', exact: true }).click();
+  await expect(entry(page, 'class1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(entry(page, 'class2')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('navigation', { name: 'Navigation context', exact: true }).getByRole('button', { name: 'Back', exact: true }).click();
+  const showAll = preview.getByRole('button', { name: 'Show all 32 evidence observations', exact: true });
+  await showAll.focus();
+  await page.keyboard.press('Enter');
+  await expect(details).toHaveAttribute('open', '');
+  await expect(details.locator('summary')).toBeFocused();
+  await expect(preview).toBeHidden();
+  await expect(details.locator('[data-relationship-id]')).toHaveCount(30);
+  expect(await details.locator('[data-relationship-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-relationship-id')))).toEqual(ids.slice(0, 30));
+  await expect(details).toContainText('do not establish a type or runtime implementation');
+  await details.getByRole('button', { name: 'Next property observations', exact: true }).click();
+  await expect(details.locator('[data-relationship-id]')).toHaveCount(2);
+  expect(await details.locator('[data-relationship-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-relationship-id')))).toEqual(ids.slice(30));
+  await expect(details.getByRole('button', { name: 'Next property observations', exact: true })).toBeDisabled();
+  await details.getByRole('button', { name: 'Previous property observations', exact: true }).click();
+  await expect(details.locator('[data-relationship-id]')).toHaveCount(30);
+  await details.locator('summary').click();
+  await expect(preview).toBeVisible();
+  await expect(preview.getByText(/^Producer caption \d+$/)).toHaveText(['Producer caption 0', 'Producer caption 1', 'Producer caption 2']);
+  await expect(panel(page)).toHaveCount(0);
+  expect(requests).toEqual([]);
+});
+
+test('unlinked collapsed properties report missing links without inferring a class or absence of a type', async ({ page }) => {
+  const { requests } = await managed(page);
+  const details = property(page, 'uncited');
+  const preview = page.getByRole('region', { name: 'Related evidence for uncited: Beta', exact: true });
+  await expect(details).not.toHaveAttribute('open', '');
+  await expect(details.locator('summary')).toContainText('uncited: Beta');
+  await expect(preview.getByText('No linked class evidence in this snapshot.', { exact: true })).toBeVisible();
+  await expect(preview.getByRole('button')).toHaveCount(0);
+  await expect(preview).not.toContainText(/no (?:property )?type|has no type|untyped/i);
+  await expect(panel(page)).toHaveCount(0);
+  expect(requests).toEqual([]);
+});
+
+test('narrow property previews wrap long producer captions without horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const caption = `Producer caption ${'long_unbroken_observation_'.repeat(16)}`;
+  const { requests } = await managed(page, observations(), undefined, document => {
+    document.presentation.relationships.find(row => row.relationshipId === 'property-target')!.label = caption;
+  });
+  const preview = page.getByRole('region', { name: 'Related evidence for dependency: Beta', exact: true });
+  await expect(preview.getByText(caption, { exact: true })).toBeVisible();
+  await expect(preview.getByRole('button', { name: 'Inspect related class Beta', exact: true })).toHaveAttribute('data-entity-id', 'class1');
+  expect(await preview.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(requests).toEqual([]);
 });
 
 test('source is lazy, escaped, hash-badged and highlighted only at the cited lines', async ({ page }) => {

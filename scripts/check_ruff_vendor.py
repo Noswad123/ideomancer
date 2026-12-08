@@ -6,6 +6,7 @@ detects snapshot drift, not a malicious party able to rewrite the checker too.
 """
 
 import argparse
+import difflib
 import hashlib
 import json
 import os
@@ -19,7 +20,57 @@ import tomllib
 COMMIT = "87f0feb21a1af67195bebf94d811770393f9f447"
 ARCHIVE_SHA256 = "e4613ad9fe6f7293510586649aab788e10610ab80fe9dd509ba7ac2364413631"
 LOCK_SHA256 = "ccc843838d16f203d18a3410dd120e72e750a89ee42164145ae9cbf181fb6f47"
-PROVENANCE_SHA256 = "713408121904bafe752f107dd8d1636e6cfeb46bb1eb4a291f65ef784242333e"
+PROVENANCE_SHA256 = "5677f6a15463bca1e183d86be067af3451bc6e6e489b2ef009d3d5eee22c1a31"
+PRACTICAL_CONSTRUCTION_PATCH = "patches/practical-construction-experiment.patch"
+PRACTICAL_CONSTRUCTION_PATCH_SHA256 = "df1df720d122e90f9ba8ef3424aefcdb9c60f968fe5c0c62480c5a75de63393f"
+PRACTICAL_CONSTRUCTION_FILES = tuple(f"crates/ruff_python_parser/src/{name}" for name in (
+    "byte.rs", "lexer.rs", "parser/expression.rs", "parser/mod.rs", "parser/statement.rs", "token_source.rs"))
+# Frozen dirty completed schema 22, not schema 21 at Git HEAD.
+SCHEMA_22_PROVENANCE = {
+    "bytes": 48891, "sha256": "3794d204bbcdbb4e5449fb5c3199e910af8decbc2575782a90eb5190a0023db7"}
+SCHEMA_22_README = {
+    "bytes": 39903, "sha256": "02415cee40f1d701e457cc99dba16899bfd14b26fcfb186a0dfe79046536072c"}
+PRACTICAL_CONSTRUCTION_PREDECESSORS = dict(zip(PRACTICAL_CONSTRUCTION_FILES, (
+    {"bytes": 49517, "sha256": "820c045b771f417dcf21a0b6cec5ebd1e15ede5542c1fba0b5f225c1c49efb09"},
+    {"bytes": 107547, "sha256": "70b6bca180ffd695ad89bbe42ee66ae8ce9d1dc6cb98db14a116c2bbac0bc7b5"},
+    {"bytes": 127832, "sha256": "0f5838af96a698ea9a84ca5639e78d8a3599ba6972efa0addbb9a14d67f9834f"},
+    {"bytes": 62692, "sha256": "f8e35b42446fb19946f97bf167f2c0cf8bf787d4e606cb7e944e4a00e45e2194"},
+    {"bytes": 162798, "sha256": "96a5d44dd086cf3bdc07523069f86bb6f73665f369905180a46d0f484aca57a5"},
+    {"bytes": 52398, "sha256": "0c9ee1c78bf5dc97af264f153a122c25a38501f8f25aed112d8daef43a6f16b8"},
+), strict=True))
+PRACTICAL_CONSTRUCTION_OUTPUTS = dict(zip(PRACTICAL_CONSTRUCTION_FILES, (
+    {"bytes": 71749, "sha256": "ad5cb32c681afeb5a50cb98ffbb9e4d71a7c740f281354aac7974f8dae8c4d4e"},
+    {"bytes": 110981, "sha256": "ad176113acf94127c71d9352d3ce5433a2138b0bbac8f28aa807b8d897769a6a"},
+    {"bytes": 137578, "sha256": "a48e7621ac42b33299a0b33179982bdc0702498ad8657742a36b44e0c28e8758"},
+    {"bytes": 63588, "sha256": "1b352f8319cb024649dc5386270b193c1b599f6e080012e42d061f1008aad346"},
+    {"bytes": 166736, "sha256": "5f3707dc65027c0b62dba5c60b6dfadedbcbd095d0c2e432ee98777c8d0f6c0b"},
+    {"bytes": 57461, "sha256": "9ad93de7ece253a25f7d4764e779b2273334e10f5334bf7fddf6e60d8e5ce496"},
+), strict=True))
+NATIVE_PARSER_REUSE_PATCH = "patches/native-parser-reuse-experiment.patch"
+NATIVE_PARSER_REUSE_PATCH_SHA256 = "beac9914649b2a8f5c062e435740424933cc65d9011e3476e997846a7e643316"
+NATIVE_PARSER_REUSE_FILES = tuple(f"crates/ruff_python_parser/src/{name}" for name in (
+    "byte.rs", "lexer.rs", "lexer/byte.rs", "parser/expression.rs", "parser/statement.rs", "token_source.rs"))
+# Exact schema-21 bytes at actual e5986d33be3886a8e8447c84147f4ee09c1787d2.
+SCHEMA_21_PROVENANCE = {
+    "bytes": 47026, "sha256": "713408121904bafe752f107dd8d1636e6cfeb46bb1eb4a291f65ef784242333e"}
+SCHEMA_21_README = {
+    "bytes": 37740, "sha256": "8124862b35b0ccb72feaf9488c68cf4ed013e58344a9ada29259e370dec9a444"}
+NATIVE_PARSER_REUSE_PREDECESSORS = dict(zip(NATIVE_PARSER_REUSE_FILES, (
+    {"bytes": 42198, "sha256": "c02457eb3d107bd2782ba144a5d2e97a402be7bff765a5e2652161ecd129d30e"},
+    {"bytes": 103976, "sha256": "3a0a734bea0aef449d6694135d70c4fd63bf4c750080c67fc433bdc7291da997"},
+    {"bytes": 27986, "sha256": "7f9de1888234952a0c1e5e00917448f6a5305944f758fe71b1a77fb2cc35baab"},
+    {"bytes": 127243, "sha256": "4b5aeddde2247b575fc3af96110adfbdcfeb109922919b10b186ea19ee8f4509"},
+    {"bytes": 161120, "sha256": "bf53443b3cf1c115fa4d7ccbc5bc85da4acc9ec6389ce71a41c4a79783c8b185"},
+    {"bytes": 43894, "sha256": "d0a202ea904d60ae62648e156f6228773f40393c102b9bfdd266ebc8eac82e6c"},
+), strict=True))
+NATIVE_PARSER_REUSE_OUTPUTS = dict(zip(NATIVE_PARSER_REUSE_FILES, (
+    {"bytes": 49517, "sha256": "820c045b771f417dcf21a0b6cec5ebd1e15ede5542c1fba0b5f225c1c49efb09"},
+    {"bytes": 107547, "sha256": "70b6bca180ffd695ad89bbe42ee66ae8ce9d1dc6cb98db14a116c2bbac0bc7b5"},
+    {"bytes": 31901, "sha256": "f3aa0f169897fab3be7edb8b4787702f25531c73530bf4060307f1b37c28fbf2"},
+    {"bytes": 127832, "sha256": "0f5838af96a698ea9a84ca5639e78d8a3599ba6972efa0addbb9a14d67f9834f"},
+    {"bytes": 162798, "sha256": "96a5d44dd086cf3bdc07523069f86bb6f73665f369905180a46d0f484aca57a5"},
+    {"bytes": 52398, "sha256": "0c9ee1c78bf5dc97af264f153a122c25a38501f8f25aed112d8daef43a6f16b8"},
+), strict=True))
 NESTED_STAR_EXPRESSION_PATCH = "patches/nested-star-expression-compatibility-experiment.patch"
 NESTED_STAR_EXPRESSION_PATCH_SHA256 = "9e016ec9734ae8576c5f8be0ed3522fd64b98e4ae688b39de88ed95043d84d2a"
 NESTED_STAR_EXPRESSION_SOURCE = "crates/ruff_python_parser/src/parser/expression.rs"
@@ -366,7 +417,7 @@ def safe_path(name):
 
 
 def validate_records(records):
-    require(isinstance(records, dict) and 0 < len(records) <= 106, "invalid inventory size")
+    require(isinstance(records, dict) and 0 < len(records) <= 108, "invalid inventory size")
     total = 0
     for name, item in records.items():
         safe_path(name)
@@ -398,8 +449,10 @@ def parse_provenance(data):
         "statement_production_compatibility_experiment",
         "grouping_precedence_compatibility_experiment",
         "nested_star_expression_compatibility_experiment",
+        "native_parser_reuse_experiment",
+        "practical_construction_experiment",
     }, "unknown or missing provenance fields")
-    require(type(value["schema_version"]) is int and value["schema_version"] == 21, "unknown schema version")
+    require(type(value["schema_version"]) is int and value["schema_version"] == 23, "unknown schema version")
     require(value["upstream"] == {
         "repository": "https://github.com/astral-sh/ruff", "tag": "0.12.0",
         "commit": COMMIT,
@@ -416,7 +469,14 @@ def parse_provenance(data):
     ), "unexpected pristine source membership")
     canonical = json.dumps(pristine, sort_keys=True, separators=(",", ":")).encode()
     require(digest(canonical) == PRISTINE_SHA256, "pristine source reference changed")
-    current_files = value["files"]
+    # Restore all six layer-23 overlaps before comparing ANY historical map.
+    schema22_files = {**value["files"], **{
+        name: record for name, record in PRACTICAL_CONSTRUCTION_PREDECESSORS.items()
+        if name in value["files"]}}
+    # Older maps must compare against frozen schema-21 outputs, not layer 22/23.
+    current_files = {**schema22_files, **{
+        name: record for name, record in NATIVE_PARSER_REUSE_PREDECESSORS.items()
+        if name in value["files"]}}
     # Historical mappings describe historical outputs, never the moving inventory.
     files = {**current_files, **BARRY_PREDECESSORS, **RESOURCE_PREDECESSORS,
              PATTERN_PRODUCTION_SOURCE: PATTERN_PRODUCTION_PREDECESSOR,
@@ -568,7 +628,7 @@ def parse_provenance(data):
     for name, expected in ((BYTE_SOURCE, RESOURCE_BYTE_SOURCE_SHA256),
                            (BYTE_PARSER_SOURCE, RESOURCE_PARSER_SOURCE_SHA256)):
         require(name in files, f"missing local source inventory: {name}")
-        metadata = {**files[name], "origin": "Ideomancer-authored", "license": "MIT"}
+        metadata = {**value["files"][name], "origin": "Ideomancer-authored", "license": "MIT"}
         if name == BYTE_SOURCE:
             metadata["previous_sha256"] = F1_BYTE_SOURCE_SHA256
         else:
@@ -668,7 +728,34 @@ def parse_provenance(data):
             "nested_star_expression_compatibility_experiment hash mapping changed")
     require(current_files[NESTED_STAR_EXPRESSION_SOURCE]["sha256"] == NESTED_STAR_EXPRESSION_OUTPUT_SHA256,
             "reviewed nested-star expression source hash changed")
-    files = current_files
+    files = schema22_files
+    mappings = value["native_parser_reuse_experiment"]
+    require(isinstance(mappings, dict) and tuple(mappings) == NATIVE_PARSER_REUSE_FILES,
+            "unexpected native parser reuse files/order")
+    for name in NATIVE_PARSER_REUSE_FILES:
+        require(name in files, f"missing native parser reuse inventory: {name}")
+        before = NATIVE_PARSER_REUSE_PREDECESSORS[name]
+        require(mappings[name] == {
+            "original_bytes": before["bytes"], "original_sha256": before["sha256"],
+            "patched_sha256": NATIVE_PARSER_REUSE_OUTPUTS[name]["sha256"],
+        } and type(mappings[name].get("original_bytes")) is int,
+                f"native parser reuse hash mapping changed: {name}")
+        require(files[name] == NATIVE_PARSER_REUSE_OUTPUTS[name],
+                f"reviewed native parser reuse output changed: {name}")
+    files = value["files"]
+    mappings = value["practical_construction_experiment"]
+    require(isinstance(mappings, dict) and tuple(mappings) == PRACTICAL_CONSTRUCTION_FILES,
+            "unexpected practical construction files/order")
+    for name in PRACTICAL_CONSTRUCTION_FILES:
+        require(name in files, f"missing practical construction inventory: {name}")
+        before = PRACTICAL_CONSTRUCTION_PREDECESSORS[name]
+        require(mappings[name] == {
+            "original_bytes": before["bytes"], "original_sha256": before["sha256"],
+            "patched_sha256": PRACTICAL_CONSTRUCTION_OUTPUTS[name]["sha256"],
+        } and type(mappings[name].get("original_bytes")) is int,
+                f"practical construction hash mapping changed: {name}")
+        require(files[name] == PRACTICAL_CONSTRUCTION_OUTPUTS[name],
+                f"reviewed practical construction output changed: {name}")
     require({name for name in files if "/src/" in name} == set(pristine) | set(local), "source set changed")
     require({name for name in pristine if files[name] != pristine[name]}
             == set(POLICY_FILES) | set(BYTE_LEXER_FILES) | set(BYTE_PARSER_FILES), "modified upstream source set changed")
@@ -692,9 +779,11 @@ def parse_provenance(data):
                                      (PATTERN_PRODUCTION_PATCH, PATTERN_PRODUCTION_PATCH_SHA256),
                                       (STATEMENT_PRODUCTION_PATCH, STATEMENT_PRODUCTION_PATCH_SHA256),
                                        (GROUPING_PRECEDENCE_PATCH, GROUPING_PRECEDENCE_PATCH_SHA256),
-                                       (NESTED_STAR_EXPRESSION_PATCH, NESTED_STAR_EXPRESSION_PATCH_SHA256)):
+                                        (NESTED_STAR_EXPRESSION_PATCH, NESTED_STAR_EXPRESSION_PATCH_SHA256),
+                                         (NATIVE_PARSER_REUSE_PATCH, NATIVE_PARSER_REUSE_PATCH_SHA256),
+                                         (PRACTICAL_CONSTRUCTION_PATCH, PRACTICAL_CONSTRUCTION_PATCH_SHA256)):
         require(name in files and files[name]["sha256"] == expected, f"reviewed patch hash changed: {name}")
-    require(len(files) == 106, "unexpected reviewed file count")
+    require(len(files) == 108, "unexpected reviewed file count")
     # Pin the whole reviewed inventory, not hashes supplied by a mutable sidecar.
     require(digest(data) == PROVENANCE_SHA256, "reviewed provenance digest changed")
     return value
@@ -702,7 +791,7 @@ def parse_provenance(data):
 
 def validate_inventory(root, records):
     """Reject extra/missing files AND directories, links and special entries."""
-    # The separately pinned sidecar is not one of the 106 inventory records.
+    # The separately pinned sidecar is not one of the 108 inventory records.
     validate_records({name: item for name, item in records.items() if name != "provenance.json"})
     if "provenance.json" in records:
         validate_records({"provenance.json": records["provenance.json"]})
@@ -1203,6 +1292,60 @@ def reverse_grouping_precedence_patch(patch, sources, mappings):
     return restored
 
 
+def reverse_native_parser_reuse_patch(patch, sources, mappings):
+    """Reverse layer 22 FIRST, with independent input/output and canonical anchors."""
+    require(set(sources) == set(NATIVE_PARSER_REUSE_FILES)
+            and tuple(mappings) == NATIVE_PARSER_REUSE_FILES,
+            "unexpected native parser reuse source files/order")
+    for name in NATIVE_PARSER_REUSE_FILES:
+        before = NATIVE_PARSER_REUSE_PREDECESSORS[name]
+        after = NATIVE_PARSER_REUSE_OUTPUTS[name]
+        require(mappings[name] == {
+            "original_bytes": before["bytes"], "original_sha256": before["sha256"],
+            "patched_sha256": after["sha256"],
+        } and type(mappings[name].get("original_bytes")) is int,
+                f"native parser reuse output or predecessor mapping mismatch: {name}")
+        require({"bytes": len(sources[name]), "sha256": digest(sources[name])} == after,
+                f"native parser reuse output mismatch: {name}")
+    restored = reverse_policy_patch(patch, sources)
+    for name, content in restored.items():
+        require({"bytes": len(content), "sha256": digest(content)} == NATIVE_PARSER_REUSE_PREDECESSORS[name],
+                f"native parser reuse schema-21 predecessor mismatch: {name}")
+    canonical = "".join("".join(difflib.unified_diff(
+        restored[name].decode("utf-8").splitlines(True), sources[name].decode("utf-8").splitlines(True),
+        fromfile=f"a/{name}", tofile=f"b/{name}", n=0)) for name in NATIVE_PARSER_REUSE_FILES)
+    require(patch == canonical and digest(patch.encode("utf-8")) == NATIVE_PARSER_REUSE_PATCH_SHA256,
+            "native parser reuse canonical patch/order mismatch")
+    return restored
+
+
+def reverse_practical_construction_patch(patch, sources, mappings):
+    """Restore ALL six schema-22 paths before any historical check/reversal."""
+    require(set(sources) == set(PRACTICAL_CONSTRUCTION_FILES)
+            and tuple(mappings) == PRACTICAL_CONSTRUCTION_FILES,
+            "unexpected practical construction source files/order")
+    for name in PRACTICAL_CONSTRUCTION_FILES:
+        before = PRACTICAL_CONSTRUCTION_PREDECESSORS[name]
+        after = PRACTICAL_CONSTRUCTION_OUTPUTS[name]
+        require(mappings[name] == {
+            "original_bytes": before["bytes"], "original_sha256": before["sha256"],
+            "patched_sha256": after["sha256"],
+        } and type(mappings[name].get("original_bytes")) is int,
+                f"practical construction output or predecessor mapping mismatch: {name}")
+        require({"bytes": len(sources[name]), "sha256": digest(sources[name])} == after,
+                f"practical construction output mismatch: {name}")
+    restored = reverse_policy_patch(patch, sources)
+    for name, content in restored.items():
+        require({"bytes": len(content), "sha256": digest(content)} == PRACTICAL_CONSTRUCTION_PREDECESSORS[name],
+                f"practical construction schema-22 predecessor mismatch: {name}")
+    canonical = "".join("".join(difflib.unified_diff(
+        restored[name].decode("utf-8").splitlines(True), sources[name].decode("utf-8").splitlines(True),
+        fromfile=f"a/{name}", tofile=f"b/{name}", n=0)) for name in PRACTICAL_CONSTRUCTION_FILES)
+    require(patch == canonical and digest(patch.encode("utf-8")) == PRACTICAL_CONSTRUCTION_PATCH_SHA256,
+            "practical construction canonical patch/order mismatch")
+    return restored
+
+
 def check_vendor(root):
     root = Path(root)
     require(not root.is_symlink() and not root.parent.is_symlink(), "symlink vendor boundary")
@@ -1214,9 +1357,25 @@ def check_vendor(root):
     files = {**provenance["files"], "provenance.json": {"bytes": len(data), "sha256": digest(data)}}
     validate_inventory(root, files)
     pristine = provenance["pristine_sources"]
+    schema22 = reverse_practical_construction_patch(
+        (root / PRACTICAL_CONSTRUCTION_PATCH).read_bytes().decode("utf-8"),
+        {name: (root / name).read_bytes() for name in PRACTICAL_CONSTRUCTION_FILES},
+        provenance["practical_construction_experiment"])
+
+    def schema22_source(name):
+        return schema22[name] if name in schema22 else (root / name).read_bytes()
+
+    schema21 = reverse_native_parser_reuse_patch(
+        (root / NATIVE_PARSER_REUSE_PATCH).read_bytes().decode("utf-8"),
+        {name: schema22_source(name) for name in NATIVE_PARSER_REUSE_FILES},
+        provenance["native_parser_reuse_experiment"])
+
+    def schema21_source(name):
+        return schema21[name] if name in schema21 else schema22_source(name)
+
     nested_star_expression_inputs = reverse_nested_star_expression_patch(
         (root / NESTED_STAR_EXPRESSION_PATCH).read_bytes().decode("utf-8"),
-        {NESTED_STAR_EXPRESSION_SOURCE: (root / NESTED_STAR_EXPRESSION_SOURCE).read_bytes()},
+        {NESTED_STAR_EXPRESSION_SOURCE: schema21_source(NESTED_STAR_EXPRESSION_SOURCE)},
         provenance["nested_star_expression_compatibility_experiment"])
     grouping_precedence_inputs = reverse_grouping_precedence_patch(
         (root / GROUPING_PRECEDENCE_PATCH).read_bytes().decode("utf-8"),
@@ -1224,30 +1383,30 @@ def check_vendor(root):
         provenance["grouping_precedence_compatibility_experiment"])
     statement_production_inputs = reverse_statement_production_patch(
         (root / STATEMENT_PRODUCTION_PATCH).read_bytes().decode("utf-8"),
-        {STATEMENT_PRODUCTION_SOURCE: (root / STATEMENT_PRODUCTION_SOURCE).read_bytes()},
+        {STATEMENT_PRODUCTION_SOURCE: schema21_source(STATEMENT_PRODUCTION_SOURCE)},
         provenance["statement_production_compatibility_experiment"])
     pattern_production_inputs = reverse_pattern_production_patch(
         (root / PATTERN_PRODUCTION_PATCH).read_bytes().decode("utf-8"),
-        {PATTERN_PRODUCTION_SOURCE: (root / PATTERN_PRODUCTION_SOURCE).read_bytes()},
+        {PATTERN_PRODUCTION_SOURCE: schema21_source(PATTERN_PRODUCTION_SOURCE)},
         provenance["pattern_production_compatibility_experiment"])
     named_expression_target_inputs = reverse_named_expression_target_patch(
         (root / NAMED_EXPRESSION_TARGET_PATCH).read_bytes().decode("utf-8"),
         {name: grouping_precedence_inputs[name] if name in grouping_precedence_inputs
-         else (root / name).read_bytes() for name in NAMED_EXPRESSION_TARGET_FILES},
+         else schema21_source(name) for name in NAMED_EXPRESSION_TARGET_FILES},
         provenance["named_expression_target_compatibility_experiment"])
     barry_inputs = reverse_barry_patch(
         (root / BARRY_PATCH).read_bytes().decode("utf-8"),
         {name: named_expression_target_inputs[name] if name in named_expression_target_inputs
          else statement_production_inputs[name] if name in statement_production_inputs
-         else (root / name).read_bytes() for name in BARRY_FILES},
+         else schema21_source(name) for name in BARRY_FILES},
         provenance["barry_compatibility_experiment"])
     indentation_inputs = reverse_indentation_patch(
         (root / INDENTATION_PATCH).read_bytes().decode("utf-8"),
-        {INDENTATION_SOURCE: (root / INDENTATION_SOURCE).read_bytes()},
+        {INDENTATION_SOURCE: schema21_source(INDENTATION_SOURCE)},
         provenance["indentation_compatibility_experiment"])
     resource_inputs = reverse_resource_patch(
         (root / RESOURCE_PATCH).read_bytes().decode("utf-8"),
-        {name: barry_inputs[name] if name in barry_inputs else (root / name).read_bytes()
+        {name: barry_inputs[name] if name in barry_inputs else schema21_source(name)
          for name in RESOURCE_FILES},
         provenance["resource_origin_experiment"])
 
@@ -1258,7 +1417,7 @@ def check_vendor(root):
             return indentation_inputs[name]
         if name in resource_inputs:
             return resource_inputs[name]
-        return barry_inputs[name] if name in barry_inputs else (root / name).read_bytes()
+        return barry_inputs[name] if name in barry_inputs else schema21_source(name)
 
     f3c9 = reverse_class_field_patch(
         (root / CLASS_FIELD_PATCH).read_bytes().decode("utf-8"),
@@ -1320,7 +1479,7 @@ def check_vendor(root):
     originals.update(reverse_policy_patch(
         (root / "patches/byte-lexer-experiment.patch").read_bytes().decode("utf-8"), byte_patched))
     for name, expected in pristine.items():
-        content = originals[name] if name in originals else (root / name).read_bytes()
+        content = originals[name] if name in originals else schema21_source(name)
         require(len(content) == expected["bytes"] and digest(content) == expected["sha256"], f"pristine source mismatch: {name}")
     for name in LOCAL:
         crate = root / "crates" / name

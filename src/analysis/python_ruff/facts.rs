@@ -788,6 +788,15 @@ impl Default for NativeLimits {
     }
 }
 
+impl NativeLimits {
+    pub(super) fn practical() -> Self {
+        Self {
+            parse: ruff_python_parser::byte::ByteParseLimits::practical(),
+            ..Self::default()
+        }
+    }
+}
+
 #[allow(
     clippy::result_large_err,
     reason = "fixed-size primary and cleanup causes must remain reportable without allocating"
@@ -1073,7 +1082,14 @@ fn extract_lane_context<'a, F: FnMut(Checkpoint) -> bool>(
         diagnostics: Vec::new(),
     };
     if matches!(lane, FactLane::Bytes) {
-        report.identity.policy = if native.is_some() {
+        report.identity.policy = if native.is_some_and(|context| {
+            matches!(
+                context.limits.parse.lexer.checkpoint_policy,
+                ruff_python_parser::lexer::byte::CheckpointPolicy::Live { .. }
+            )
+        }) {
+            "python-native-practical-controls-2"
+        } else if native.is_some() {
             "python-native-target-312-v1-private-controls-5"
         } else {
             "python-ruff-private-byte-facts-22"
@@ -1363,7 +1379,16 @@ fn extract_lane_context<'a, F: FnMut(Checkpoint) -> bool>(
     if native.is_some_and(|context| context.control.terminal().is_some()) {
         return Err(FrontEndError::ReportLimit);
     }
-    let final_result = sink.finalize(&mut || cancel.at(Checkpoint::Final));
+    let final_result = if native.is_some_and(|context| {
+        matches!(
+            context.limits.parse.lexer.checkpoint_policy,
+            ruff_python_parser::lexer::byte::CheckpointPolicy::Live { .. }
+        )
+    }) {
+        sink.finalize_compact(&mut || cancel.at(Checkpoint::Final))
+    } else {
+        sink.finalize(&mut || cancel.at(Checkpoint::Final))
+    };
     if let Some(context) = native {
         record_native_sink(context.control, &sink, None);
         if final_result.is_err() && context.control.terminal().is_none() {

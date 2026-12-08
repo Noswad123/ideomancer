@@ -21,7 +21,7 @@ pub enum ResourceStage { Lexer, Parser, SourceView, Finish }
 pub enum ResourceCounter {
     InputBytes, LexerWork, LexerTokens, LexerDepth, LexerCheckpoints,
     LexerDiagnostics, LexerBytes, ParserWork, ParserDepth, ConstructionDepth,
-    ParserDiagnostics, ParserBytes,
+    ParserDiagnostics, ParserBytes, LexerLiveCheckpoints, LexerSnapshotBytes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +48,7 @@ pub enum ByteTokenValue {
 }
 
 impl ByteTokenValue {
-    fn from_legacy(value: crate::token::TokenValue) -> Self {
+    pub(crate) fn from_legacy(value: crate::token::TokenValue) -> Self {
         use crate::token::TokenValue;
         match value {
             TokenValue::None => Self::None,
@@ -64,6 +64,14 @@ impl ByteTokenValue {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub enum CheckpointPolicy {
+    /// Frozen strict profile: the checkpoints field is a cumulative admission cap.
+    Cumulative,
+    /// Practical profile: actual work/allocation remain cumulative, ownership is live.
+    Live { count: usize, bytes: usize },
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct ByteLexerLimits {
     pub input_bytes: usize,
     pub work: usize,
@@ -73,13 +81,14 @@ pub struct ByteLexerLimits {
     pub working: usize,
     pub checkpoints: usize,
     pub diagnostics: usize,
+    pub checkpoint_policy: CheckpointPolicy,
 }
 
 impl Default for ByteLexerLimits {
     fn default() -> Self {
         Self { input_bytes: 2 * 1024 * 1024, work: 32 * 1024 * 1024,
             tokens: 200_000, depth: 256, working: 32 * 1024 * 1024,
-            checkpoints: 1024, diagnostics: 10_000 }
+            checkpoints: 1024, diagnostics: 10_000, checkpoint_policy: CheckpointPolicy::Cumulative }
     }
 }
 
@@ -234,6 +243,20 @@ pub struct ByteLexer<'src, 'check> {
     owner: u64,
     initialized: bool,
     source_fault: Option<ByteLexFailure>,
+    snapshots: Option<std::rc::Rc<std::cell::Cell<(usize, usize)>>>,
+}
+
+#[derive(Debug)]
+struct SnapshotLease {
+    owned: std::rc::Rc<std::cell::Cell<(usize, usize)>>,
+    bytes: usize,
+}
+
+impl Drop for SnapshotLease {
+    fn drop(&mut self) {
+        let (count, bytes) = self.owned.get();
+        self.owned.set((count - 1, bytes - self.bytes));
+    }
 }
 
 pub struct ByteLexerCheckpoint<'src> {
@@ -243,6 +266,7 @@ pub struct ByteLexerCheckpoint<'src> {
     source_fault: Option<ByteLexFailure>,
     errors: Vec<LexicalError>,
     source: std::marker::PhantomData<&'src [u8]>,
+    _lease: Option<SnapshotLease>,
 }
 
 /// Parser-owned continuation of the original lexical control session.
@@ -352,8 +376,12 @@ impl<'src, 'check> ByteLexer<'src, 'check> {
             .map_err(|_| control.resource_error(ResourceCause::IdentityExhausted))?;
         control.poll()?;
         control.depth(usize::from(mode == Mode::ParenthesizedExpression))?;
+        let snapshots = if matches!(limits.checkpoint_policy, CheckpointPolicy::Live { .. }) {
+            control.allocate(64)?;
+            Some(std::rc::Rc::new(std::cell::Cell::new((0, 0))))
+        } else { None };
         let core = CoreLexer::new(source, mode, TextSize::new(0), control)?;
-        Ok(Self { core, owner, initialized: false, source_fault: None })
+        Ok(Self { core, owner, initialized: false, source_fault: None, snapshots })
     }
 
     fn ready(&self) -> Result<(), ByteLexFailure> {
@@ -456,6 +484,8 @@ impl<'src, 'check> ByteLexer<'src, 'check> {
 
     pub fn original_bytes(&self) -> &'src [u8] { self.core.source }
 
+    pub(crate) fn reuse_lookahead(&self) -> bool { self.snapshots.is_some() }
+
     pub fn source_bytes(&self, range: TextRange) -> Result<&'src [u8], ByteViewError> {
         self.core.source.get(range.start().to_usize()..range.end().to_usize()).ok_or(ByteViewError::InvalidRange)
     }
@@ -480,23 +510,53 @@ impl<'src, 'check> ByteLexer<'src, 'check> {
         self.core.cursor.control.poll()?;
         let control = &mut self.core.cursor.control;
         let Some(next) = control.stats.checkpoints.checked_add(1) else { return control.resource(ResourceCause::ArithmeticOverflow) };
-        if let Some(limit) = control.limits.filter(|limit| next > limit.checkpoints) { return control.resource(ResourceCause::Quota {
+        if let Some(limit) = control.limits.filter(|limit| matches!(limit.checkpoint_policy, CheckpointPolicy::Cumulative) && next > limit.checkpoints) { return control.resource(ResourceCause::Quota {
             counter: ResourceCounter::LexerCheckpoints, used: control.stats.checkpoints, requested: 1, limit: limit.checkpoints }) }
-        control.stats.checkpoints = next;
+        let practical = self.snapshots.is_some();
+        // The practical estimate follows owned clone payloads, never token ranges.
+        // The strict historical formula and cumulative backstop stay unchanged.
+        let bytes = if practical { self.core.practical_checkpoint_bytes()? } else { 0 };
+        let lease = if let Some(owned) = &self.snapshots {
+            let control = &mut self.core.cursor.control;
+            let (used_count, used_bytes) = owned.get();
+            if let CheckpointPolicy::Live { count, bytes: limit } = control.limits.unwrap().checkpoint_policy {
+                if used_count >= count { return control.resource(ResourceCause::Quota {
+                    counter: ResourceCounter::LexerLiveCheckpoints, used: used_count, requested: 1, limit: count }); }
+                if bytes > limit.saturating_sub(used_bytes) { return control.resource(ResourceCause::Quota {
+                    counter: ResourceCounter::LexerSnapshotBytes, used: used_bytes, requested: bytes, limit }); }
+            }
+            let Some(total) = used_bytes.checked_add(bytes) else { return control.resource(ResourceCause::ArithmeticOverflow) };
+            let Some(count) = used_count.checked_add(1) else { return control.resource(ResourceCause::ArithmeticOverflow) };
+            owned.set((count, total));
+            Some(SnapshotLease { owned: owned.clone(), bytes })
+        } else { None };
+        self.core.cursor.control.stats.checkpoints = next;
         // Precharge cloned values and both stacks before the legacy snapshot clones.
-        if let Err(error) = self.core.charge_checkpoint() { return self.core.cursor.control.fail(error) }
+        if practical {
+            self.core.cursor.control.allocate(bytes)?;
+            let mut remaining = bytes;
+            while remaining != 0 {
+                let count = remaining.min(256);
+                self.core.cursor.control.work(count)?;
+                remaining -= count;
+            }
+        } else if let Err(error) = self.core.charge_checkpoint() { return self.core.cursor.control.fail(error) }
         // Preserve diagnostics even if snapshots are restored in non-LIFO order.
         let mut errors = Vec::new();
         let control = &mut self.core.cursor.control;
-        let Some(bytes) = self.core.errors.len().checked_mul(256) else { return control.resource(ResourceCause::ArithmeticOverflow) };
-        control.allocate(bytes)?;
+        if !practical {
+            let Some(bytes) = self.core.errors.len().checked_mul(256) else { return control.resource(ResourceCause::ArithmeticOverflow) };
+            control.allocate(bytes)?;
+        }
         if errors.try_reserve(self.core.errors.len()).is_err() { return control.resource(ResourceCause::Allocation) }
         for error in &self.core.errors {
             control.work(1)?;
             if let crate::error::LexicalErrorType::OtherError(message) = error.error() {
-                let Some(bytes) = message.len().checked_mul(2) else { return control.resource(ResourceCause::ArithmeticOverflow) };
-                control.allocate(bytes)?;
-                control.work(message.len())?;
+                if !practical {
+                    let Some(bytes) = message.len().checked_mul(2) else { return control.resource(ResourceCause::ArithmeticOverflow) };
+                    control.allocate(bytes)?;
+                    control.work(message.len())?;
+                }
             }
             errors.push(error.clone());
         }
@@ -508,12 +568,23 @@ impl<'src, 'check> ByteLexer<'src, 'check> {
             }
         };
         Ok(ByteLexerCheckpoint { owner: self.owner, state,
-            initialized: self.initialized, source_fault: self.source_fault.clone(), errors, source: std::marker::PhantomData })
+            initialized: self.initialized, source_fault: self.source_fault.clone(), errors, source: std::marker::PhantomData, _lease: lease })
     }
 
     pub fn rewind(&mut self, checkpoint: ByteLexerCheckpoint<'src>) -> Result<(), ByteLexFailure> {
         if checkpoint.owner != self.owner { return Err(ByteLexFailure::ForeignCheckpoint) }
         self.core.cursor.control.poll()?;
+        // Restoration moves the incoming state, but dropping the displaced
+        // value/diagnostics/stacks also costs work. Poll bounded charge windows
+        // without consulting source_fault, which an owned rewind may clear.
+        if self.snapshots.is_some() {
+            let mut remaining = self.core.practical_checkpoint_bytes()?;
+            while remaining != 0 {
+                let count = remaining.min(256);
+                self.core.cursor.control.work(count)?;
+                remaining -= count;
+            }
+        }
         self.core.rewind(checkpoint.state);
         self.core.errors = checkpoint.errors;
         self.initialized = checkpoint.initialized;
@@ -543,6 +614,12 @@ impl<'src, 'check> ByteLexer<'src, 'check> {
     }
 
     pub fn lexical_errors(&self) -> &[LexicalError] { &self.core.errors }
+    /// Live snapshot leases only. Adopted state remains covered by cumulative
+    /// allocation accounting after its lease is released on ownership transfer.
+    #[doc(hidden)]
+    pub fn snapshot_usage(&self) -> (usize, usize) {
+        self.snapshots.as_ref().map_or((0, 0), |owned| owned.get())
+    }
     pub fn stats(&self) -> ByteLexerStats { self.core.cursor.control.stats }
 
     pub fn finish(mut self) -> Result<Vec<LexicalError>, ByteLexFailure> {

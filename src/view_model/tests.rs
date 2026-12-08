@@ -26,7 +26,7 @@ fn bundle(mut entities: Vec<Value>, relationships: Vec<Value>) -> Value {
 }
 
 fn document(bundle: Value, receivers: presentation::Receivers) -> Value {
-    json!({"schemaVersion":VERSION,"producerVersion":POLICY,
+    json!({"schemaVersion":LEGACY_VERSION,"producerVersion":LEGACY_POLICY,
         "input":{"snapshotId":bundle["snapshotId"],"extractorVersion":bundle["extractorVersion"],
             "catalogSha256":"b".repeat(64),"evidenceSha256":"c".repeat(64),"bundleSha256":hash(&encoded(&bundle).unwrap())},
         "presentation":presentation::build(&bundle,&receivers).unwrap(),"bundle":bundle,"interpretation":null})
@@ -347,10 +347,13 @@ fn underscore_function_and_method_labels_roundtrip_without_becoming_empty() {
 }
 
 fn saved_catalog() -> (tempfile::TempDir, std::path::PathBuf) {
+    saved_catalog_with_evidence(evidence())
+}
+
+fn saved_catalog_with_evidence(evidence: Evidence) -> (tempfile::TempDir, std::path::PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("catalog");
     std::fs::create_dir(&path).unwrap();
-    let evidence = evidence();
     let catalog = crate::catalog::build(&evidence, "/synthetic/project").unwrap();
     let catalog_bytes = serde_json::to_vec_pretty(&catalog).unwrap();
     let evidence_bytes = serde_json::to_vec_pretty(&evidence).unwrap();
@@ -406,7 +409,7 @@ fn store_cache_reuses_grounded_structure_and_still_rejects_rehashed_forgery() {
             .with(|count| assert_eq!(count.get(), 2, "one structural build per lock/Store"));
         assert_eq!(
             report["viewModelSha256"],
-            hash(&std::fs::read(path.join("views/view-model/model.json")).unwrap())
+            hash(&std::fs::read(path.join("views/view-model-v3/model.json")).unwrap())
         );
     }
     crate::explorer::model::STRUCTURAL_BUILDS.with(|count| count.set(0));
@@ -421,8 +424,8 @@ fn store_cache_reuses_grounded_structure_and_still_rejects_rehashed_forgery() {
     }
     assert!(baseline_for_store(&store, &"0".repeat(64), &evidence_sha).is_err());
     crate::explorer::model::STRUCTURAL_BUILDS.with(|count| assert_eq!(count.get(), 1));
-    let model_path = path.join("views/view-model/model.json");
-    let receipt_path = path.join("views/view-model/receipt.json");
+    let model_path = path.join("views/view-model-v3/model.json");
+    let receipt_path = path.join("views/view-model-v3/receipt.json");
     let mut forged: Value = serde_json::from_slice(&std::fs::read(&model_path).unwrap()).unwrap();
     forged["presentation"]["entities"][0]["label"] = json!("Forged label");
     let bytes = encoded(&forged).unwrap();
@@ -1067,4 +1070,831 @@ fn saved_evidence_build_and_ambiguous_receiver_abstention() {
     let catalog = crate::catalog::build(&evidence, "/synthetic/project").unwrap();
     let value = build(&catalog, &evidence, &"b".repeat(64), &"c".repeat(64)).unwrap();
     assert_eq!(value["presentation"]["groups"][0]["kind"], "file");
+}
+
+fn observation(kind: &str, target: Option<&str>, member: Option<&str>) -> Value {
+    let citation = if matches!(kind, "parameter_type" | "return_type") {
+        source("method-annotation", 9)
+    } else {
+        source("annotation", 8)
+    };
+    let mut row = json!({"sourceId":"a","targetId":target,"kind":kind,"label":"B",
+        "sources":[citation],"expression":"B","targetSymbol":"app.routes.B",
+        "memberName":member,"unresolvedReason":if target.is_some() {Value::Null} else {json!("target_not_declared")}});
+    row["id"] = json!(python_references::identity(&row).unwrap());
+    row
+}
+
+fn reproject_v2(model: &mut Value) {
+    let effective: Vec<_> = rows(&model["bundle"], "relationships")
+        .unwrap()
+        .iter()
+        .chain(rows(model, "relationshipObservations").unwrap())
+        .cloned()
+        .collect();
+    model["input"]["bundleSha256"] = json!(hash(&encoded(&model["bundle"]).unwrap()));
+    model["presentation"] =
+        presentation::build_with_relationships(&model["bundle"], &BTreeMap::new(), &effective)
+            .unwrap();
+}
+
+fn observations_document() -> Value {
+    let mut a = entity("a", "class", "A", None, 1);
+    a["members"] = json!([
+        {"name":"value","kind":"field","signature":"value: B","source":source("field", 7)},
+        {"name":"run","kind":"method","signature":"run(value: B) -> B","source":source("method", 9)}
+    ]);
+    let mut model = document(
+        bundle(
+            vec![
+                a,
+                entity("b", "class", "B", None, 20),
+                entity("fn", "callable", "run", None, 30),
+            ],
+            vec![],
+        ),
+        BTreeMap::new(),
+    );
+    model["schemaVersion"] = json!(V2_VERSION);
+    model["producerVersion"] = json!(V2_POLICY);
+    model["relationshipObservations"] = json!([
+        observation("attribute_type", Some("b"), Some("value")),
+        observation("parameter_type", Some("b"), Some("value")),
+        observation("return_type", None, None)
+    ]);
+    reproject_v2(&mut model);
+    model
+}
+
+fn reproject_v3(model: &mut Value) {
+    let effective: Vec<_> = rows(&model["bundle"], "relationships")
+        .unwrap()
+        .iter()
+        .chain(rows(model, "relationshipObservations").unwrap())
+        .cloned()
+        .collect();
+    model["input"]["bundleSha256"] = json!(hash(&encoded(&model["bundle"]).unwrap()));
+    model["presentation"] =
+        presentation::build_v3(&model["bundle"], &BTreeMap::new(), &effective).unwrap();
+}
+
+fn callee_document() -> Value {
+    let mut model = observations_document();
+    model["schemaVersion"] = json!(VERSION);
+    model["producerVersion"] = json!(POLICY);
+    model["bundle"]["entities"][0]["members"][0]["signature"] = json!("value");
+    model["relationshipObservations"] =
+        json!([observation("class_callee", Some("b"), Some("value"))]);
+    reproject_v3(&mut model);
+    model
+}
+
+#[test]
+fn v3_class_callee_roundtrips_without_changing_the_embedded_bundle_or_inferring_a_type() {
+    let model = callee_document();
+    validate_document(&model).unwrap();
+    assert!(baseline_version(&model).unwrap() == BaselineVersion::V3);
+    assert_eq!(model["bundle"]["relationships"], json!([]));
+    assert_eq!(model["bundle"]["coverage"]["relationships"], 0);
+    assert_eq!(
+        model["bundle"]["entities"][0]["members"][0]["signature"],
+        "value"
+    );
+    let row = &model["relationshipObservations"][0];
+    assert_eq!(row.as_object().unwrap().len(), 10);
+    assert_eq!(row["id"], python_references::identity(row).unwrap());
+    assert_eq!(
+        model["presentation"]["relationships"][0]["arrow"],
+        "dependency"
+    );
+    assert_eq!(
+        model["presentation"]["relationships"][0]["label"],
+        "static class-callee reference"
+    );
+    assert_eq!(
+        model["presentation"]["members"][0]["relationshipIds"],
+        json!([row["id"]])
+    );
+    let classes = index(rows(&model["presentation"], "classes").unwrap(), "entityId").unwrap();
+    for id in ["a", "b"] {
+        assert_eq!(classes[id]["relationshipIds"], json!([row["id"]]));
+        assert_eq!(classes[id]["inheritanceIds"], json!([]));
+        assert_eq!(classes[id]["baseIds"], json!([]));
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("model.json");
+    let manifest = batch_manifest(&model, &["a"]);
+    let interpreted = compose(&model, &manifest, &"d".repeat(64), &"e".repeat(64)).unwrap();
+    assert_eq!(interpreted["bundle"], model["bundle"]);
+    assert_eq!(
+        interpreted["relationshipObservations"],
+        model["relationshipObservations"]
+    );
+    for document in [model, interpreted] {
+        let bytes = serde_json::to_vec_pretty(&document).unwrap();
+        std::fs::write(&path, &bytes).unwrap();
+        assert_eq!(read_view_capture(&path).unwrap(), (document, hash(&bytes)));
+    }
+}
+
+#[test]
+fn class_callee_is_v3_only_resolved_and_links_only_an_explicit_matching_field() {
+    for member in [Value::Null, json!("value"), json!("other"), json!("run")] {
+        let mut model = callee_document();
+        let row = &mut model["relationshipObservations"][0];
+        row["memberName"] = member.clone();
+        row["id"] = json!(python_references::identity(row).unwrap());
+        let id = row["id"].clone();
+        reproject_v3(&mut model);
+        validate_document(&model).unwrap();
+        assert_eq!(
+            model["presentation"]["members"][0]["relationshipIds"],
+            if member == "value" {
+                json!([id])
+            } else {
+                json!([])
+            }
+        );
+        assert_eq!(
+            model["presentation"]["members"][1]["relationshipIds"],
+            json!([])
+        );
+    }
+    for (version, policy) in [(LEGACY_VERSION, LEGACY_POLICY), (V2_VERSION, V2_POLICY)] {
+        let mut old = callee_document();
+        old["schemaVersion"] = json!(version);
+        old["producerVersion"] = json!(policy);
+        reproject_v2(&mut old);
+        assert!(validate_document(&old).is_err(), "{version}");
+    }
+    for (key, value) in [
+        ("kind", json!("unknown_callee")),
+        ("targetId", Value::Null),
+        ("targetId", json!("fn")),
+        ("targetId", json!("missing")),
+        ("targetSymbol", json!("app.routes.Other")),
+        ("unresolvedReason", json!("target_not_declared")),
+    ] {
+        let mut invalid = callee_document();
+        let row = &mut invalid["relationshipObservations"][0];
+        row[key] = value;
+        if row["targetId"].is_null() {
+            row["unresolvedReason"] = json!("target_not_declared");
+        }
+        row["id"] = json!(python_references::identity(row).unwrap());
+        reproject_v3(&mut invalid);
+        assert!(validate_document(&invalid).is_err(), "{key}");
+    }
+}
+
+#[test]
+fn v3_requires_exact_policy_closed_fields_and_bounded_observations() {
+    for policy in [LEGACY_POLICY, V2_POLICY, "view-model-unknown"] {
+        let mut invalid = callee_document();
+        invalid["producerVersion"] = json!(policy);
+        assert!(validate_document(&invalid).is_err(), "{policy}");
+    }
+    for key in ["interpretation", "relationshipObservations"] {
+        let mut invalid = callee_document();
+        invalid.as_object_mut().unwrap().remove(key);
+        assert!(validate_document(&invalid).is_err(), "{key}");
+    }
+    for mutation in ["document", "row", "missing-member", "count", "language"] {
+        let mut invalid = callee_document();
+        match mutation {
+            "document" => invalid["extra"] = Value::Null,
+            "row" => invalid["relationshipObservations"][0]["extra"] = Value::Null,
+            "missing-member" => {
+                invalid["relationshipObservations"][0]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("memberName");
+            }
+            "count" => invalid["relationshipObservations"] = json!(vec![Value::Null; 65_537]),
+            _ => invalid["bundle"]["language"] = json!("javascript-typescript"),
+        }
+        assert!(validate_document(&invalid).is_err(), "{mutation}");
+    }
+}
+
+#[test]
+fn v2_observations_roundtrip_and_exhaust_effective_adjacency() {
+    let model = observations_document();
+    validate_document(&model).unwrap();
+    assert_eq!(model.as_object().unwrap().len(), 7);
+    assert_eq!(model["bundle"]["relationships"], json!([]));
+    let projected = &model["presentation"];
+    assert_eq!(rows(projected, "relationships").unwrap().len(), 3);
+    assert_eq!(
+        projected["relationships"][0]["label"],
+        "declared attribute type"
+    );
+    assert_eq!(projected["relationships"][0]["arrow"], "dependency");
+    assert!(text(&projected["relationships"][2], "boundaryLabel").contains("app.routes.B"));
+    let classes = index(rows(projected, "classes").unwrap(), "entityId").unwrap();
+    assert_eq!(rows(classes["a"], "relationshipIds").unwrap().len(), 3);
+    assert_eq!(rows(classes["b"], "relationshipIds").unwrap().len(), 2);
+    assert_eq!(
+        rows(&projected["members"][0], "relationshipIds")
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        rows(&projected["members"][1], "relationshipIds")
+            .unwrap()
+            .len(),
+        2
+    );
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("model.json");
+    let raw = serde_json::to_vec_pretty(&model).unwrap();
+    std::fs::write(&path, &raw).unwrap();
+    assert_eq!(read_view_capture(&path).unwrap(), (model, hash(&raw)));
+}
+
+#[test]
+fn v2_observation_text_bounds_count_utf8_bytes_after_reidentification() {
+    for text in ["x".repeat(4096), "\u{e9}".repeat(2048)] {
+        for extra in ["", "x"] {
+            for field in ["memberName", "factId"] {
+                let mut model = observations_document();
+                let row = &mut model["relationshipObservations"][0];
+                let value = format!("{text}{extra}");
+                assert_eq!(value.len(), 4096 + extra.len());
+                if field == "factId" {
+                    row["sources"][0]["factId"] = json!(value);
+                } else {
+                    row[field] = json!(value);
+                }
+                row["id"] = json!(python_references::identity(row).unwrap());
+                reproject_v2(&mut model);
+                assert_eq!(
+                    validate_document(&model).is_ok(),
+                    extra.is_empty(),
+                    "{field}"
+                );
+                if extra.is_empty() {
+                    let manifest = batch_manifest(&model, &["a"]);
+                    let composed =
+                        compose(&model, &manifest, &"d".repeat(64), &"e".repeat(64)).unwrap();
+                    validate_document(&composed).unwrap();
+                    assert_eq!(
+                        composed["relationshipObservations"],
+                        model["relationshipObservations"]
+                    );
+                }
+            }
+        }
+    }
+    // Labels are strings, not a separately capped observation field in JS.
+    let mut model = observations_document();
+    let row = &mut model["relationshipObservations"][0];
+    row["label"] = json!("x".repeat(4097));
+    row["id"] = json!(python_references::identity(row).unwrap());
+    reproject_v2(&mut model);
+    validate_document(&model).unwrap();
+}
+
+#[test]
+fn method_parameter_type_arguments_do_not_link_same_named_fields_without_stores() {
+    let mut model = observations_document();
+    let mut row = observation("type_argument", Some("b"), None);
+    row["sources"] = json!([source("method-annotation", 9)]);
+    row["expression"] = json!("list[B]");
+    row["id"] = json!(python_references::identity(&row).unwrap());
+    model["relationshipObservations"] = json!([row]);
+    reproject_v2(&mut model);
+    validate_document(&model).unwrap();
+    assert_eq!(
+        model["bundle"]["entities"][0]["members"][0]["name"],
+        "value"
+    );
+    assert_eq!(
+        model["presentation"]["members"][0]["relationshipIds"],
+        json!([])
+    );
+    assert_eq!(
+        model["presentation"]["members"][1]["relationshipIds"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn v2_effective_inventory_keeps_frozen_bundle_edges_and_new_observations() {
+    let mut model = observations_document();
+    model["bundle"]["relationships"] = json!([{"id":"legacy-base","sourceId":"a","targetId":"b",
+        "kind":"extends","label":"B","sources":[source("base", 1)]}]);
+    model["bundle"]["coverage"]["relationships"] = json!(1);
+    reproject_v2(&mut model);
+    validate_document(&model).unwrap();
+    let classes = index(rows(&model["presentation"], "classes").unwrap(), "entityId").unwrap();
+    assert_eq!(classes["a"]["inheritanceIds"], json!(["legacy-base"]));
+    assert_eq!(classes["a"]["baseIds"], json!(["b"]));
+    assert_eq!(rows(classes["a"], "relationshipIds").unwrap().len(), 3);
+    assert_eq!(
+        rows(&model["presentation"], "relationships").unwrap().len(),
+        4
+    );
+    assert_eq!(
+        model["presentation"]["relationships"][0]["relationshipId"],
+        "legacy-base"
+    );
+    let mut forged = model;
+    forged["presentation"]["relationships"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    assert!(validate_document(&forged).is_err());
+}
+
+#[test]
+fn v2_observation_contract_rejects_reidentified_invalid_claims() {
+    let model = observations_document();
+    for (key, invalid) in [
+        ("sourceId", json!("fn")),
+        ("targetId", json!("fn")),
+        ("sourceId", json!("unknown")),
+        ("targetId", json!("unknown")),
+        ("targetSymbol", json!("wrong.symbol")),
+        ("targetSymbol", json!("")),
+        ("expression", json!("x".repeat(4097))),
+        ("kind", json!("unknown")),
+        ("unresolvedReason", json!("target_not_declared")),
+        ("memberName", json!(false)),
+    ] {
+        let mut forged = model.clone();
+        let row = &mut forged["relationshipObservations"][0];
+        row[key] = invalid;
+        row["id"] = json!(python_references::identity(row).unwrap());
+        reproject_v2(&mut forged);
+        assert!(validate_document(&forged).is_err(), "{key}");
+    }
+    for reason in [Value::Null, json!("unknown")] {
+        let mut forged = model.clone();
+        let row = &mut forged["relationshipObservations"][2];
+        row["unresolvedReason"] = reason;
+        row["id"] = json!(python_references::identity(row).unwrap());
+        reproject_v2(&mut forged);
+        assert!(validate_document(&forged).is_err());
+    }
+    let mut forged = model.clone();
+    forged["relationshipObservations"][0]["id"] = json!("pyref_bad");
+    assert!(validate_document(&forged).is_err());
+    let mut forged = model.clone();
+    let duplicate = forged["relationshipObservations"][0].clone();
+    forged["relationshipObservations"]
+        .as_array_mut()
+        .unwrap()
+        .push(duplicate);
+    reproject_v2(&mut forged);
+    assert!(validate_document(&forged).is_err());
+    let mut forged = model.clone();
+    forged["bundle"]["relationships"] = json!([{
+        "id":forged["relationshipObservations"][0]["id"],"sourceId":"a","targetId":"b",
+        "kind":"extends","label":"B","sources":[source("annotation", 8)]}]);
+    forged["bundle"]["coverage"]["relationships"] = json!(1);
+    reproject_v2(&mut forged);
+    assert!(validate_document(&forged).is_err());
+    let mut forged = model;
+    forged["bundle"]["language"] = json!("javascript-typescript");
+    reproject_v2(&mut forged);
+    assert!(validate_document(&forged).is_err());
+}
+
+#[test]
+fn view_versions_require_exact_closed_shapes_and_observation_count_limits() {
+    let model = observations_document();
+    let mut forged = model.clone();
+    forged
+        .as_object_mut()
+        .unwrap()
+        .remove("relationshipObservations");
+    assert!(validate_document(&forged).is_err());
+    let mut forged = model.clone();
+    forged["producerVersion"] = json!(LEGACY_POLICY);
+    assert!(validate_document(&forged).is_err());
+    let mut forged = model.clone();
+    forged["relationshipObservations"][0]["unknown"] = Value::Null;
+    assert!(validate_document(&forged).is_err());
+    let mut forged = model.clone();
+    forged["relationshipObservations"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("memberName");
+    assert!(validate_document(&forged).is_err());
+    let mut forged = model;
+    forged["relationshipObservations"] = json!(vec![Value::Null; 65_537]);
+    assert!(validate_document(&forged)
+        .unwrap_err()
+        .contains("65536 items"));
+    let mut legacy = document(bundle(vec![], vec![]), BTreeMap::new());
+    legacy["relationshipObservations"] = json!([]);
+    assert!(validate_document(&legacy).is_err());
+}
+
+#[test]
+fn v2_citations_share_the_bundle_file_allowlist_and_global_fact_identity() {
+    let model = observations_document();
+    for sources in [
+        json!([]),
+        json!(vec![source("annotation", 8); 33]),
+        json!([source("annotation", 8), source("annotation", 8)]),
+        json!([source("a", 8)]),
+        json!([source("method-annotation", 8)]),
+        json!([{"factId":"proof","path":"unknown.py","line":8,"endLine":8}]),
+    ] {
+        let mut forged = model.clone();
+        let row = &mut forged["relationshipObservations"][0];
+        row["sources"] = sources;
+        row["id"] = json!(python_references::identity(row).unwrap());
+        reproject_v2(&mut forged);
+        assert!(validate_document(&forged).is_err());
+    }
+}
+
+#[test]
+fn v2_all_kinds_and_unresolved_reasons_are_producer_presented() {
+    for kind in &[
+        "parameter_type",
+        "return_type",
+        "attribute_type",
+        "base_type",
+        "type_argument",
+        "stores_parameter",
+    ] {
+        for reason in python_references::REASONS {
+            let mut model = observations_document();
+            let mut row = observation(kind, None, None);
+            row["unresolvedReason"] = json!(reason);
+            row["id"] = json!(python_references::identity(&row).unwrap());
+            model["relationshipObservations"] = json!([row]);
+            reproject_v2(&mut model);
+            validate_document(&model).unwrap();
+            assert_eq!(
+                model["presentation"]["relationships"][0]["category"],
+                "relationship"
+            );
+            assert_eq!(
+                model["presentation"]["relationships"][0]["arrow"],
+                if *kind == "stores_parameter" {
+                    "association"
+                } else {
+                    "dependency"
+                }
+            );
+            if *reason == "missing_extraction" {
+                assert!(
+                    text(&model["presentation"]["relationships"][0], "boundaryLabel")
+                        .contains("Declaration unavailable: source extraction failed")
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn all_versions_baseline_and_interpreted_portable_readers_preserve_exact_documents() {
+    let legacy = document(
+        bundle(vec![entity("a", "class", "A", None, 1)], vec![]),
+        BTreeMap::new(),
+    );
+    assert_eq!(legacy.as_object().unwrap().len(), 6);
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("model.json");
+    for baseline in [legacy.clone(), observations_document(), callee_document()] {
+        let mut manifest = batch_manifest(&baseline, &["a"]);
+        if baseline["schemaVersion"] != LEGACY_VERSION {
+            manifest["entityOverrides"][0]["evidenceIds"] = json!(["annotation"]);
+        }
+        let interpreted = compose(&baseline, &manifest, &"d".repeat(64), &"e".repeat(64)).unwrap();
+        assert_eq!(interpreted["bundle"], baseline["bundle"]);
+        assert_eq!(
+            interpreted["relationshipObservations"],
+            baseline["relationshipObservations"]
+        );
+        assert_eq!(
+            interpreted["presentation"]["relationships"],
+            baseline["presentation"]["relationships"]
+        );
+        for model in [baseline, interpreted] {
+            let raw = serde_json::to_vec_pretty(&model).unwrap();
+            std::fs::write(&path, &raw).unwrap();
+            assert_eq!(read_view_capture(&path).unwrap(), (model, hash(&raw)));
+        }
+    }
+    let manifest = batch_manifest(&legacy, &["a"]);
+    let mut upgraded = legacy;
+    upgraded["schemaVersion"] = json!(VERSION);
+    upgraded["producerVersion"] = json!(POLICY);
+    upgraded["relationshipObservations"] = json!([]);
+    reproject_v3(&mut upgraded);
+    validate_document(&upgraded).unwrap();
+    assert!(compose(&upgraded, &manifest, &"d".repeat(64), &"e".repeat(64)).is_err());
+}
+
+#[test]
+fn v3_export_preserves_explorer_v1_v2_bytes_receipts_and_mtimes() {
+    let (_temp, path) = saved_catalog();
+    crate::explorer::export(&path).unwrap();
+    let store = crate::discovery::load(&path).unwrap();
+    let mut previous = Vec::new();
+    for (name, version) in [
+        ("view-model", BaselineVersion::V1),
+        ("view-model-v2", BaselineVersion::V2),
+    ] {
+        let canonical = canonical_version(
+            &store.catalog,
+            &store.evidence,
+            &hash(&std::fs::read(path.join("catalog.json")).unwrap()),
+            &hash(&std::fs::read(path.join("evidence.json")).unwrap()),
+            store.explorer.as_ref(),
+            version,
+        )
+        .unwrap();
+        let slot = path.join("views").join(name);
+        std::fs::create_dir_all(&slot).unwrap();
+        std::fs::write(slot.join("model.json"), &canonical.bytes).unwrap();
+        std::fs::write(
+            slot.join("receipt.json"),
+            storage::receipt(&canonical.document, &canonical.bytes).unwrap(),
+        )
+        .unwrap();
+        previous.push((slot, canonical));
+    }
+    assert!(crate::discovery::load(&path).unwrap().view_model.is_none());
+    let old: Vec<_> = [
+        "views/explorer/bundle.json",
+        "views/explorer/receipt.json",
+        "views/view-model/model.json",
+        "views/view-model/receipt.json",
+        "views/view-model-v2/model.json",
+        "views/view-model-v2/receipt.json",
+    ]
+    .into_iter()
+    .map(|name| {
+        let file = path.join(name);
+        (
+            file.clone(),
+            std::fs::read(&file).unwrap(),
+            std::fs::metadata(file).unwrap().modified().unwrap(),
+        )
+    })
+    .collect();
+    let mut current = None;
+    for reused in [false, true] {
+        let report = serde_json::to_value(export(&path).unwrap()).unwrap();
+        assert_eq!(report["reused"], reused);
+        assert_eq!(
+            report["viewModel"],
+            json!(path.join("views/view-model-v3/model.json"))
+        );
+        let store = crate::discovery::load(&path).unwrap();
+        assert_eq!(
+            store.view_model.as_ref().unwrap().document["schemaVersion"],
+            VERSION
+        );
+        for (file, bytes, modified) in &old {
+            assert_eq!(&std::fs::read(file).unwrap(), bytes);
+            assert_eq!(
+                &std::fs::metadata(file).unwrap().modified().unwrap(),
+                modified
+            );
+        }
+        let state: Vec<_> = ["model.json", "receipt.json"]
+            .into_iter()
+            .map(|name| {
+                let file = path.join("views/view-model-v3").join(name);
+                (
+                    std::fs::read(&file).unwrap(),
+                    std::fs::metadata(file).unwrap().modified().unwrap(),
+                )
+            })
+            .collect();
+        if let Some(previous) = &current {
+            assert_eq!(&state, previous);
+        }
+        current = Some(state);
+    }
+    let newest = read_view(&path.join("views/view-model-v3/model.json")).unwrap();
+    let newest_bytes = encoded(&newest).unwrap();
+    for (slot, canonical) in &previous {
+        let mut forged = canonical.document.clone();
+        forged["presentation"]["entities"][0]["label"] = json!("Forged historical label");
+        let bytes = encoded(&forged).unwrap();
+        for (model, bytes) in [(&forged, &bytes), (&newest, &newest_bytes)] {
+            std::fs::write(slot.join("model.json"), bytes).unwrap();
+            let receipt = storage::receipt(model, bytes).unwrap();
+            std::fs::write(slot.join("receipt.json"), &receipt).unwrap();
+            assert!(crate::discovery::load(&path).is_err());
+            assert!(export(&path).is_err());
+            assert_eq!(std::fs::read(slot.join("model.json")).unwrap(), *bytes);
+            assert_eq!(std::fs::read(slot.join("receipt.json")).unwrap(), receipt);
+        }
+        std::fs::write(slot.join("model.json"), &canonical.bytes).unwrap();
+        std::fs::write(
+            slot.join("receipt.json"),
+            storage::receipt(&canonical.document, &canonical.bytes).unwrap(),
+        )
+        .unwrap();
+        crate::discovery::load(&path).unwrap();
+    }
+    // Valid historical bytes cannot occupy the new slot either.
+    for (_, canonical) in previous {
+        let slot = path.join("views/view-model-v3");
+        std::fs::write(slot.join("model.json"), &canonical.bytes).unwrap();
+        std::fs::write(
+            slot.join("receipt.json"),
+            storage::receipt(&canonical.document, &canonical.bytes).unwrap(),
+        )
+        .unwrap();
+        assert!(crate::discovery::load(&path).is_err());
+        assert!(export(&path).is_err());
+    }
+}
+
+#[test]
+fn saved_python_observations_are_derived_and_regrounded_not_just_rehashed() {
+    let mut evidence = evidence();
+    evidence.facts[0].value = "app.routes".into();
+    for (id, kind, symbol, line, end_line, value) in [
+        ("class-a", "class", "app.routes.A", 30, 40, "A"),
+        ("class-b", "class", "app.routes.B", 50, 60, "B"),
+        ("method-a", "function", "app.routes.A.run", 31, 35, "run"),
+        (
+            "parameter-a",
+            "parameter",
+            "app.routes.A.run.value",
+            31,
+            31,
+            "value",
+        ),
+        (
+            "type-a",
+            "parameter_annotation",
+            "app.routes.A.run.value",
+            31,
+            31,
+            "B",
+        ),
+    ] {
+        evidence.facts.push(Fact {
+            id: id.into(),
+            kind: kind.into(),
+            path: "app/routes.py".into(),
+            symbol: symbol.into(),
+            line,
+            end_line,
+            value: value.into(),
+        });
+    }
+    let (_temp, path) = saved_catalog_with_evidence(evidence);
+    let report = serde_json::to_value(export(&path).unwrap()).unwrap();
+    let model_path = std::path::Path::new(report["viewModel"].as_str().unwrap());
+    let receipt_path = std::path::Path::new(report["viewReceipt"].as_str().unwrap());
+    let mut model = read_view(model_path).unwrap();
+    assert_eq!(model["schemaVersion"], VERSION);
+    let observations = rows(&model, "relationshipObservations").unwrap();
+    assert_eq!(observations.len(), 1);
+    assert_eq!(observations[0]["kind"], "parameter_type");
+    assert_eq!(observations[0]["targetSymbol"], "app.routes.B");
+    assert!(observations[0]["targetId"].is_string());
+    assert_eq!(observations[0]["memberName"], "value");
+    let id = observations[0]["id"].clone();
+    assert!(rows(&model["presentation"], "members")
+        .unwrap()
+        .iter()
+        .any(|m| m["relationshipIds"].as_array().unwrap().contains(&id)));
+    let row = &mut model["relationshipObservations"][0];
+    row["expression"] = json!("ForgedShape");
+    row["id"] = json!(python_references::identity(row).unwrap());
+    // Preserve real API receiver claims while rebuilding the effective graph.
+    let evidence = crate::discovery::load(&path).unwrap();
+    let receivers = presentation::receivers(&evidence.catalog, &evidence.evidence).unwrap();
+    let effective: Vec<_> = rows(&model["bundle"], "relationships")
+        .unwrap()
+        .iter()
+        .chain(rows(&model, "relationshipObservations").unwrap())
+        .cloned()
+        .collect();
+    model["presentation"] =
+        presentation::build_v3(&model["bundle"], &receivers, &effective).unwrap();
+    validate_document(&model).unwrap(); // Portable consistency is not authenticity.
+    let bytes = encoded(&model).unwrap();
+    std::fs::write(model_path, &bytes).unwrap();
+    std::fs::write(receipt_path, storage::receipt(&model, &bytes).unwrap()).unwrap();
+    assert!(crate::discovery::load(&path).is_err());
+    assert!(export(&path).is_err());
+}
+
+#[test]
+fn v3_reidentified_callee_expression_member_and_proofs_require_saved_fact_grounding() {
+    let mut evidence = evidence();
+    evidence.facts.clear();
+    for (id, kind, symbol, line, end_line, value) in [
+        ("module", "module", "app.routes", 1, 1, "app.routes"),
+        ("target", "class", "app.routes.B", 2, 4, "B"),
+        ("owner", "class", "app.routes.A", 10, 90, "A"),
+        ("method", "function", "app.routes.A.run", 12, 80, "run"),
+        (
+            "signature",
+            "signature",
+            "app.routes.A.run",
+            12,
+            80,
+            r#"{"positional":["self"],"keywordOnly":[],"positionalOnly":0}"#,
+        ),
+        ("self", "parameter", "app.routes.A.run.self", 12, 12, "self"),
+        ("call", "call", "app.routes.A.run", 20, 20, "B()"),
+        (
+            "store",
+            "binding",
+            "app.routes.A.run",
+            20,
+            20,
+            r#"{"source":"B()","target":"self.value"}"#,
+        ),
+    ] {
+        evidence.facts.push(Fact {
+            id: id.into(),
+            kind: kind.into(),
+            path: "app/routes.py".into(),
+            symbol: symbol.into(),
+            line,
+            end_line,
+            value: value.into(),
+        });
+    }
+    let (_temp, path) = saved_catalog_with_evidence(evidence);
+    let report = serde_json::to_value(export(&path).unwrap()).unwrap();
+    let model_path = std::path::Path::new(report["viewModel"].as_str().unwrap());
+    let receipt_path = std::path::Path::new(report["viewReceipt"].as_str().unwrap());
+    let baseline = read_view(model_path).unwrap();
+    let store = crate::discovery::load(&path).unwrap();
+    let catalog_sha = hash(&std::fs::read(path.join("catalog.json")).unwrap());
+    let evidence_sha = hash(&std::fs::read(path.join("evidence.json")).unwrap());
+    for version in [BaselineVersion::V1, BaselineVersion::V2] {
+        let historical = build_version(
+            &store.catalog,
+            &store.evidence,
+            &catalog_sha,
+            &evidence_sha,
+            version,
+        )
+        .unwrap();
+        assert!(baseline_version(&historical).unwrap() == version);
+        assert_eq!(historical["bundle"], baseline["bundle"]);
+        assert_eq!(historical["input"], baseline["input"]);
+        if version == BaselineVersion::V1 {
+            assert!(historical.get("relationshipObservations").is_none());
+        } else {
+            assert!(rows(&historical, "relationshipObservations")
+                .unwrap()
+                .iter()
+                .all(|row| row["kind"] != "class_callee"));
+        }
+    }
+    let position = rows(&baseline, "relationshipObservations")
+        .unwrap()
+        .iter()
+        .position(|row| row["kind"] == "class_callee")
+        .expect("saved direct class call must produce a v3 observation");
+    assert_eq!(
+        baseline["relationshipObservations"][position]["memberName"],
+        "value"
+    );
+    assert!(
+        rows(&baseline["relationshipObservations"][position], "sources")
+            .unwrap()
+            .len()
+            > 1
+    );
+    let original_model = std::fs::read(model_path).unwrap();
+    let original_receipt = std::fs::read(receipt_path).unwrap();
+    for mutation in ["expression", "memberName", "proofs"] {
+        let mut forged = baseline.clone();
+        let row = &mut forged["relationshipObservations"][position];
+        match mutation {
+            "expression" => row["expression"] = json!("Other()"),
+            "memberName" => row["memberName"] = json!("other"),
+            _ => row["sources"] = json!([row["sources"][0]]),
+        }
+        row["id"] = json!(python_references::identity(row).unwrap());
+        reproject_v3(&mut forged);
+        validate_document(&forged).unwrap();
+        let bytes = encoded(&forged).unwrap();
+        let receipt = storage::receipt(&forged, &bytes).unwrap();
+        std::fs::write(model_path, &bytes).unwrap();
+        std::fs::write(receipt_path, &receipt).unwrap();
+        assert!(crate::discovery::load(&path).is_err(), "{mutation}");
+        assert!(export(&path).is_err(), "{mutation}");
+        assert_eq!(std::fs::read(model_path).unwrap(), bytes);
+        assert_eq!(std::fs::read(receipt_path).unwrap(), receipt);
+        std::fs::write(model_path, &original_model).unwrap();
+        std::fs::write(receipt_path, &original_receipt).unwrap();
+        crate::discovery::load(&path).unwrap();
+    }
 }

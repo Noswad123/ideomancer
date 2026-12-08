@@ -1,12 +1,190 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { getView, installView, MAX_BYTES, memberView, parseViewDocument } from '../src/view-model';
+import { allRelationships, getView, installView, MAX_BYTES, memberView, parseViewDocument, relationshipView } from '../src/view-model';
 import type { InterpretationBatch, InterpretationBatchesManifest, InterpretationManifest, ViewDocument } from '../src/view-model';
 import { observedCalls } from '../src/model';
-import { canonicalJSON, fixture, presented, viewFixture } from './fixture';
+import { canonicalJSON, fixture, presented, viewFixture, relationshipViewFixture, classCalleeViewFixture } from './fixture';
 
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 const hashJSON = (value: unknown) => createHash('sha256').update(canonicalJSON(value)).digest('hex');
+
+describe('versioned producer relationship inventory', () => {
+  it.each([false, true])('parses portable v3 baseline/interpreted=%s with old and class-callee references', async interpreted => {
+    const document = classCalleeViewFixture(), baselineSha256 = hashJSON(document);
+    if (interpreted) {
+      const row = document.presentation.entities.find(e => e.entityId === 'class0')!;
+      row.description = 'Synthetic explanation, not runtime verification.';
+      document.interpretation = { status: 'draft', requestSha256: 'b'.repeat(64), packetSha256: 'c'.repeat(64), manifest: {
+        schemaVersion: 'ideomancer.interpretation.v1', baselineSha256,
+        entityOverrides: [{ entityId: row.entityId, label: row.label, secondaryLabel: row.secondaryLabel, description: row.description,
+          evidenceIds: [document.relationshipObservations[3].sources[0].factId], rationale: 'Saved class-callee citation only.' }],
+        groupOverrides: [], uncertainties: []
+      } };
+    }
+    const before = canonicalJSON(document.bundle), bundle = await parseViewDocument(encode(document));
+    expect(getView(bundle).schemaVersion).toBe('ideomancer.view-model.v3');
+    expect(canonicalJSON(bundle)).toBe(before);
+    expect(allRelationships(bundle)).toHaveLength(4);
+    expect(allRelationships(bundle).map(r => r.kind)).toEqual(['parameter_type', 'attribute_type', 'stores_parameter', 'class_callee']);
+    expect(relationshipView(allRelationships(bundle)[3])).toMatchObject({ label: 'static class-callee reference', arrow: 'dependency' });
+    expect(memberView(bundle.entities[0].members[1]).relationshipIds).toEqual([allRelationships(bundle)[3].id]);
+    expect(bundle.entities[0].members[1].signature).toBe('created: UNKNOWN');
+    expect(Object.isFrozen(allRelationships(bundle)[3])).toBe(true);
+  });
+
+  it('accepts a v3 class-callee without a member binding', async () => {
+    const document = classCalleeViewFixture(), row = document.relationshipObservations[3];
+    row.memberName = null;
+    const { id: _id, ...preimage } = row;
+    const previous = row.id; row.id = `pyref_${hashJSON(preimage)}`;
+    document.presentation.relationships.find(r => r.relationshipId === previous)!.relationshipId = row.id;
+    document.presentation.classes.forEach(c => { c.relationshipIds = c.relationshipIds.map(id => id === previous ? row.id : id); });
+    document.presentation.members.find(m => m.memberIndex === 1)!.relationshipIds = [];
+    await expect(parseViewDocument(encode(document))).resolves.toBeDefined();
+  });
+
+  it.each<[string, (d: ReturnType<typeof classCalleeViewFixture>) => void]>([
+    ['class-callee under v2', d => { Object.assign(d, { schemaVersion: 'ideomancer.view-model.v2', producerVersion: 'view-model-2' }); }],
+    ['v3 with v2 policy', d => { Object.assign(d, { producerVersion: 'view-model-2' }); }],
+    ['v2 with v3 policy', d => { Object.assign(d, { schemaVersion: 'ideomancer.view-model.v2' }); }],
+    ['unknown schema', d => { Object.assign(d, { schemaVersion: 'ideomancer.view-model.v4' }); }],
+    ['missing observations', d => { Reflect.deleteProperty(d, 'relationshipObservations'); }],
+    ['unknown document property', d => { Object.assign(d, { extra: true }); }],
+    ['unknown observation property', d => { Object.assign(d.relationshipObservations[3], { instanceType: 'peer.Beta' }); }],
+    ['unresolved class-callee', d => { Object.assign(d.relationshipObservations[3], { targetId: null, unresolvedReason: 'missing_extraction' }); }],
+    ['null class-callee target and reason', d => { d.relationshipObservations[3].targetId = null; }],
+    ['missing class target', d => { d.relationshipObservations[3].targetId = 'missing'; }],
+    ['non-class target', d => {
+      d.bundle.entities[1].kind = 'module'; d.bundle.coverage.classes--; d.bundle.coverage.modules++;
+    }],
+    ['class-callee reason', d => { d.relationshipObservations[3].unresolvedReason = 'missing_extraction'; }],
+    ['class-callee symbol mismatch', d => { d.relationshipObservations[3].targetSymbol = 'other.Beta'; }]
+  ])('rejects v3 contract mismatch: %s', (_name, mutate) => {
+    const document = classCalleeViewFixture(); mutate(document);
+    expect(() => installView(document)).toThrow();
+  });
+
+  it('hash-verifies v3 class-callee metadata and citations with the same identity preimage as v2', async () => {
+    for (const field of ['expression', 'memberName', 'sources'] as const) {
+      const document = classCalleeViewFixture(), row = document.relationshipObservations[3];
+      if (field === 'sources') row.sources[0].factId = 'changed-citation';
+      else row[field] = 'changed';
+      // The citation is shared with the property source; keep only the observation digest stale.
+      document.input.bundleSha256 = hashJSON(document.bundle);
+      expect(() => installView(structuredClone(document))).not.toThrow();
+      await expect(parseViewDocument(encode(document))).rejects.toThrow(/identity hash mismatch/);
+    }
+  });
+
+  it('preserves exact v1 fields, canonical bytes, legacy inventory and presentation', async () => {
+    const document = viewFixture(fixture());
+    const before = canonicalJSON(document), bundleHash = hashJSON(document.bundle);
+    const bundle = await parseViewDocument(encode(document));
+    expect(Object.keys(getView(bundle)).sort()).toEqual(['schemaVersion', 'producerVersion', 'input', 'bundle', 'presentation', 'interpretation'].sort());
+    expect(canonicalJSON(getView(bundle))).toBe(before);
+    expect(hashJSON(bundle)).toBe(bundleHash);
+    expect(allRelationships(bundle)).toEqual(bundle.relationships);
+    expect(relationshipView(allRelationships(bundle)[0])).toEqual(document.presentation.relationships[0]);
+  });
+
+  it('hash-verifies v2 rows outside an unchanged frozen legacy bundle and registers actual objects', async () => {
+    const document = relationshipViewFixture(), before = canonicalJSON(document.bundle);
+    const bundle = await parseViewDocument(encode(document));
+    const saved = getView(bundle);
+    if (saved.schemaVersion !== 'ideomancer.view-model.v2') throw new Error('Expected v2');
+    expect(canonicalJSON(bundle)).toBe(before);
+    expect(hashJSON(bundle)).toBe(document.input.bundleSha256);
+    expect(bundle.coverage.relationships).toBe(0);
+    expect(bundle.relationships).toEqual([]);
+    expect(allRelationships(bundle)).toHaveLength(3);
+    expect(allRelationships(bundle)[0]).toBe(saved.relationshipObservations[0]);
+    expect(relationshipView(saved.relationshipObservations[2]).arrow).toBe('association');
+    expect(Object.isFrozen(saved.relationshipObservations[0])).toBe(true);
+    expect(Object.isFrozen(allRelationships(bundle))).toBe(true);
+  });
+
+  it('combines both actual inventories without changing legacy coverage or presentation', async () => {
+    const document = relationshipViewFixture();
+    const legacy = { id: 'legacy', sourceId: 'class1', targetId: 'class2', kind: 'creates', label: 'Legacy construction', sources: [] };
+    document.bundle.relationships.push(legacy); document.bundle.coverage.relationships = 1;
+    document.input.bundleSha256 = hashJSON(document.bundle);
+    const supplied = { relationshipId: legacy.id, category: 'relationship' as const, arrow: 'dependency' as const,
+      label: 'Supplied legacy caption', boundaryLabel: null };
+    document.presentation.relationships.push(supplied);
+    document.presentation.classes.filter(c => ['class1', 'class2'].includes(c.entityId)).forEach(c => c.relationshipIds.push(legacy.id));
+    const bundle = await parseViewDocument(new TextEncoder().encode(canonicalJSON(document)));
+    expect(allRelationships(bundle)).toHaveLength(4);
+    expect(allRelationships(bundle)[0]).toBe(bundle.relationships[0]);
+    expect(relationshipView(bundle.relationships[0])).toEqual(supplied);
+    expect(bundle.coverage.relationships).toBe(1);
+  });
+
+  it('checks row digests only on the async byte entry point, including metadata and citation changes', async () => {
+    for (const mutate of [
+      (d: ReturnType<typeof relationshipViewFixture>) => { d.relationshipObservations[0].expression = 'ChangedAlias'; },
+      (d: ReturnType<typeof relationshipViewFixture>) => { d.relationshipObservations[0].sources[0].line = 2; }
+    ]) {
+      const document = relationshipViewFixture(); mutate(document);
+      expect(() => installView(structuredClone(document))).not.toThrow();
+      await expect(parseViewDocument(encode(document))).rejects.toThrow(/identity hash mismatch/);
+    }
+  });
+
+  it.each<[string, (d: ReturnType<typeof relationshipViewFixture>) => void]>([
+    ['unknown document property', d => { Object.assign(d, { extra: true }); }],
+    ['wrong producer', d => { Object.assign(d, { producerVersion: 'view-model-1' }); }],
+    ['schema/policy mismatch', d => { Object.assign(d, { schemaVersion: 'ideomancer.view-model.v3' }); }],
+    ['unknown row property', d => { Object.assign(d.relationshipObservations[0], { extra: true }); }],
+    ['bad row ID', d => { d.relationshipObservations[0].id = 'pyref_invalid'; }],
+    ['duplicate row ID', d => { d.relationshipObservations[1].id = d.relationshipObservations[0].id; }],
+    ['cross-inventory ID collision', d => {
+      const { id, sourceId, targetId, kind, label, sources } = d.relationshipObservations[0];
+      d.bundle.relationships.push({ id, sourceId, targetId, kind, label, sources }); d.bundle.coverage.relationships++;
+    }],
+    ['non-class source', d => { d.relationshipObservations[0].sourceId = 'unknown'; }],
+    ['missing target', d => { d.relationshipObservations[0].targetId = 'missing'; }],
+    ['symbol mismatch', d => { d.relationshipObservations[0].targetSymbol = 'other.Beta'; }],
+    ['resolved reason', d => { d.relationshipObservations[0].unresolvedReason = 'missing_extraction'; }],
+    ['missing unresolved reason', d => { d.relationshipObservations[1].unresolvedReason = null; }],
+    ['unknown unresolved reason', d => { Object.assign(d.relationshipObservations[1], { unresolvedReason: 'unknown' }); }],
+    ['unknown kind', d => { Object.assign(d.relationshipObservations[0], { kind: 'guessed' }); }],
+    ['empty expression', d => { d.relationshipObservations[0].expression = ''; }],
+    ['oversized expression', d => { d.relationshipObservations[0].expression = 'x'.repeat(4097); }],
+    ['oversized UTF-8 symbol', d => { d.relationshipObservations[1].targetSymbol = 'é'.repeat(2049); }],
+    ['non-string member', d => { Object.assign(d.relationshipObservations[0], { memberName: 1 }); }],
+    ['oversized member', d => { d.relationshipObservations[0].memberName = 'x'.repeat(4097); }],
+    ['empty citations', d => { d.relationshipObservations[0].sources = []; }],
+    ['non-Python observations', d => { d.bundle.language = 'javascript-typescript'; }],
+    ['duplicate citation', d => { const r = d.relationshipObservations[0]; r.sources.push({ ...r.sources[0] }); }],
+    ['conflicting citation', d => { d.relationshipObservations[1].sources = [{ ...d.relationshipObservations[0].sources[0], line: 2 }]; }],
+    ['unknown citation property', d => { Object.assign(d.relationshipObservations[0].sources[0], { extra: true }); }],
+    ['unknown citation path', d => { d.relationshipObservations[0].sources[0].path = 'unknown.py'; }],
+    ['invalid citation range', d => { d.relationshipObservations[0].sources[0].endLine = 0; }],
+    ['too many citations', d => { d.relationshipObservations[0].sources = Array.from({ length: 33 }, (_, i) => ({ factId: `cite-${i}`, path: 'sample.py', line: 1, endLine: 1 })); }],
+    ['too many observations', d => { d.relationshipObservations = Array(65537).fill(d.relationshipObservations[0]); }],
+    ['missing presentation', d => { d.presentation.relationships.pop(); }],
+    ['missing class adjacency', d => { d.presentation.classes.find(c => c.entityId === 'class0')!.relationshipIds.pop(); }],
+    ['foreign member adjacency', d => {
+      const row = d.relationshipObservations[2]; row.sourceId = 'class2'; row.targetId = null; row.unresolvedReason = 'target_not_declared';
+    }]
+  ])('rejects %s', (_name, mutate) => {
+    const document = relationshipViewFixture(); mutate(document);
+    expect(() => installView(document)).toThrow();
+  });
+
+  it('requires the seventh field only in v2 and rejects it in v1', () => {
+    const v2 = relationshipViewFixture(); Reflect.deleteProperty(v2, 'relationshipObservations');
+    expect(() => installView(v2)).toThrow();
+    const v1 = viewFixture(fixture()); Object.assign(v1, { relationshipObservations: [] });
+    expect(() => installView(v1)).toThrow();
+  });
+
+  it('rejects duplicate JSON observation properties before parsing discards them', async () => {
+    const document = relationshipViewFixture();
+    const raw = JSON.stringify(document).replace('"expression":"ImportedAlias"', '"expression":"Forged","expression":"ImportedAlias"');
+    await expect(parseViewDocument(new TextEncoder().encode(raw))).rejects.toThrow(/duplicate object property/);
+  });
+});
 
 function aggregateFixture(statuses: InterpretationBatch['status'][] = ['draft', 'pending', 'failed'], raw = fixture(), annotate = true) {
   const document = viewFixture(raw), baselineSha256 = hashJSON(document);

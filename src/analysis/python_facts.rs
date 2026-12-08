@@ -942,6 +942,113 @@ impl FactSink {
         result
     }
 
+    fn compact_finalize_scratch(len: usize) -> Option<usize> {
+        // Double the exact vector payloads, cover minimum capacities and leave a
+        // fixed envelope for their headers/allocator bookkeeping. Not an RSS bound.
+        len.max(4)
+            .checked_mul(std::mem::size_of::<usize>() + std::mem::size_of::<bool>())?
+            .checked_mul(2)?
+            .checked_add(256)
+    }
+
+    /// Practical-only ID deduplication with bounded index/flag scratch. As with
+    /// finalize, any error invalidates the entire run; no partial publication.
+    pub(super) fn finalize_compact(
+        &mut self,
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<(), Failure> {
+        let scratch = Self::compact_finalize_scratch(self.facts.len())
+            .ok_or_else(|| self.fail(SinkOperation::Finalize, SinkCause::Invariant))?;
+        self.charge_for(SinkOperation::Finalize, scratch, check)?;
+        let result = (|| {
+            let mut indices = Vec::new();
+            let mut keep = Vec::new();
+            indices
+                .try_reserve_exact(self.facts.len())
+                .map_err(|_| self.fail(SinkOperation::Finalize, SinkCause::Allocation))?;
+            keep.try_reserve_exact(self.facts.len())
+                .map_err(|_| self.fail(SinkOperation::Finalize, SinkCause::Allocation))?;
+            let first_failure = &mut self.first_failure;
+            let mut checked = || {
+                let cancelled = check();
+                if cancelled {
+                    first_failure.get_or_insert(SinkFailureDetail {
+                        operation: SinkOperation::Finalize,
+                        cause: SinkCause::Cancelled,
+                    });
+                }
+                cancelled
+            };
+            let check = &mut checked;
+            for index in 0..self.facts.len() {
+                checkpoint(check)?;
+                indices.push(index);
+                keep.push(true);
+            }
+            heap_sort(&mut indices, check, |&a, &b, check| {
+                let order = compare_text(&self.facts[a].id, &self.facts[b].id, check)?;
+                // Conflicting records with equal IDs still retain the first seen.
+                Ok(order.then_with(|| a.cmp(&b)))
+            })?;
+            for pair in indices.windows(2) {
+                checkpoint(check)?;
+                if compare_text(&self.facts[pair[0]].id, &self.facts[pair[1]].id, check)?.is_eq() {
+                    keep[pair[1]] = false;
+                }
+            }
+            drop(indices);
+            let mut keep = keep.into_iter();
+            let mut cancelled = false;
+            self.facts.retain(|_| {
+                cancelled |= check();
+                let retain = keep.next().unwrap();
+                cancelled || retain
+            });
+            if cancelled {
+                return Err(Failure::Cancelled);
+            }
+            heap_sort(&mut self.facts, check, |a, b, check| {
+                let order = compare_text(&a.path, &b.path, check)?;
+                if !order.is_eq() {
+                    return Ok(order);
+                }
+                let order = (a.line, a.end_line).cmp(&(b.line, b.end_line));
+                if !order.is_eq() {
+                    return Ok(order);
+                }
+                for (a, b) in [
+                    (&a.kind, &b.kind),
+                    (&a.symbol, &b.symbol),
+                    (&a.value, &b.value),
+                    (&a.id, &b.id),
+                ] {
+                    let order = compare_text(a, b, check)?;
+                    if !order.is_eq() {
+                        return Ok(order);
+                    }
+                }
+                Ok(Ordering::Equal)
+            })?;
+            heap_sort(&mut self.warnings, check, |a, b, check| {
+                for (a, b) in [
+                    (a.path.as_str(), b.path.as_str()),
+                    (a.code, b.code),
+                    (a.message.as_str(), b.message.as_str()),
+                ] {
+                    let order = compare_text(a, b, check)?;
+                    if !order.is_eq() {
+                        return Ok(order);
+                    }
+                }
+                Ok(Ordering::Equal)
+            })
+        })();
+        // Both temporary vectors have dropped, including on early error. Retained
+        // fact/warning capacity and any caller-owned working charges stay debited.
+        self.release(scratch);
+        result
+    }
+
     pub(super) fn into_records(self) -> (Vec<Fact>, Vec<Warning>) {
         (self.facts, self.warnings)
     }
@@ -1027,6 +1134,269 @@ fn heap_sort<T, C: FnMut() -> bool>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn compact_fixture() -> FactSink {
+        let mut sink = FactSink::new(SinkLimits::default());
+        sink.module_baseline("sample.py", "sample", &mut || false)
+            .unwrap();
+        sink.module_baseline("sample.py", "conflicting module", &mut || false)
+            .unwrap();
+        for (line, value, id) in [
+            (9, "z()", "z"),
+            (2, "first", "same"),
+            (7, "a()", "a"),
+            (2, "conflicting", "same"),
+            (3, "b()", "b"),
+            (2, "aaa sorts before first", "same"),
+            (2, "first", "same"),
+        ] {
+            emit(&mut sink, line, value).unwrap();
+            // Exercise chunked ID comparison and first-observed retention without
+            // relying on the absence of real digest collisions.
+            sink.facts.last_mut().unwrap().id = format!("{}{id}", "x".repeat(513));
+        }
+        for (path, code, message) in [
+            ("z.py", "a", "a"),
+            ("a.py", "b", "b"),
+            ("a.py", "a", "z"),
+            ("a.py", "a", "z"),
+            ("a.py", "a", "a"),
+        ] {
+            sink.warn(code, path, message.into(), &mut || false)
+                .unwrap();
+        }
+        sink.charge(7, &mut || false).unwrap();
+        sink
+    }
+
+    #[test]
+    fn compact_finalize_matches_legacy_records_first_ids_and_warning_order() {
+        let mut legacy = compact_fixture();
+        let mut compact = compact_fixture();
+        let before = (
+            compact.storage,
+            compact.used,
+            compact.fact_slots,
+            compact.warning_slots,
+        );
+        legacy.finalize(&mut || false).unwrap();
+        compact.finalize_compact(&mut || false).unwrap();
+        assert_eq!(compact.facts(), legacy.facts());
+        assert_eq!(compact.warnings(), legacy.warnings());
+        assert_eq!(compact.facts().len(), 5);
+        assert_eq!(compact.facts()[0].value, "sample");
+        assert_eq!(compact.facts()[1].value, "first");
+        assert_eq!(compact.warnings().len(), 5);
+        assert_eq!(compact.warnings()[1], compact.warnings()[2]);
+        assert_eq!(compact.working(), 7);
+        assert_eq!(compact.failure_detail(), None);
+        assert_eq!(
+            (
+                compact.storage,
+                compact.used,
+                compact.fact_slots,
+                compact.warning_slots,
+            ),
+            before
+        );
+    }
+
+    #[test]
+    fn compact_finalize_empty_singleton_and_canonical_tie_breaks_match_legacy() {
+        for count in [0, 1, 128] {
+            let make = || {
+                let mut sink = FactSink::new(SinkLimits::default());
+                for index in (0..count).rev() {
+                    emit(&mut sink, 2, "same").unwrap();
+                    let fact = sink.facts.last_mut().unwrap();
+                    fact.id = format!("id{index:02}");
+                    fact.path = format!("{}.py", index / 64 % 2);
+                    fact.end_line = 2 + index / 32 % 2;
+                    fact.kind = format!("kind{}", index / 16 % 2);
+                    fact.symbol = format!("symbol{}", index / 8 % 2);
+                    fact.value = format!("value{}", index / 4 % 2);
+                }
+                sink
+            };
+            let mut legacy = make();
+            let mut compact = make();
+            legacy.finalize(&mut || false).unwrap();
+            compact.finalize_compact(&mut || false).unwrap();
+            assert_eq!(compact.into_records(), legacy.into_records());
+        }
+    }
+
+    #[test]
+    fn compact_finalize_large_synthetic_rows_fit_where_hash_scratch_does_not() {
+        let count = 4096;
+        let scratch = FactSink::compact_finalize_scratch(count).unwrap();
+        let make = || {
+            let mut sink = FactSink::new(SinkLimits::default());
+            for line in (1..=count).rev() {
+                emit(&mut sink, line, "f()").unwrap();
+            }
+            sink.charge(7, &mut || false).unwrap();
+            sink.limits.working = sink.storage + 7 + scratch;
+            sink
+        };
+        let mut legacy = make();
+        let mut compact = make();
+        let storage = compact.storage;
+        let used = compact.used;
+        let hash_scratch = count * (4 * (std::mem::size_of::<&str>() + 64) + 1);
+        assert!(scratch < hash_scratch);
+        assert_eq!(legacy.finalize(&mut || false), Err(Failure::WorkingLimit));
+        assert_eq!(
+            legacy.failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Finalize,
+                cause: SinkCause::Quota {
+                    counter: SinkCounter::Working,
+                    debit: SinkDebit {
+                        used: storage + 7,
+                        requested: hash_scratch,
+                        limit: compact.limits.working,
+                    },
+                },
+            })
+        );
+        compact.finalize_compact(&mut || false).unwrap();
+        assert_eq!(compact.facts().len(), count);
+        assert!(compact
+            .facts()
+            .iter()
+            .enumerate()
+            .all(|(i, fact)| fact.line == i + 1));
+        assert_eq!(
+            (compact.storage, compact.used, compact.working()),
+            (storage, used, 7)
+        );
+        assert_eq!(legacy.working(), 7);
+    }
+
+    #[test]
+    fn compact_finalize_exact_scratch_boundary_preserves_actual_debit_and_balances() {
+        let mut exact = compact_fixture();
+        let mut below = compact_fixture();
+        let scratch = FactSink::compact_finalize_scratch(exact.facts.len()).unwrap();
+        assert_eq!(
+            scratch,
+            2 * exact.facts.len().max(4)
+                * (std::mem::size_of::<usize>() + std::mem::size_of::<bool>())
+                + 256
+        );
+        let used = exact.storage + exact.working();
+        exact.limits.working = used + scratch;
+        below.limits.working = used + scratch - 1;
+        let before = (
+            below.facts.clone(),
+            below.warnings.clone(),
+            below.used,
+            below.storage,
+        );
+        assert_eq!(
+            below.finalize_compact(&mut || false),
+            Err(Failure::WorkingLimit)
+        );
+        assert_eq!(
+            below.failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Finalize,
+                cause: SinkCause::Quota {
+                    counter: SinkCounter::Working,
+                    debit: SinkDebit {
+                        used,
+                        requested: scratch,
+                        limit: used + scratch - 1,
+                    },
+                },
+            })
+        );
+        assert_eq!(
+            (below.facts, below.warnings, below.used, below.storage),
+            before
+        );
+        assert_eq!(below.working, 7);
+        exact.finalize_compact(&mut || false).unwrap();
+        assert_eq!(exact.working(), 7);
+        assert_eq!(exact.storage + exact.working(), used);
+    }
+
+    #[test]
+    fn compact_finalize_every_observed_poll_cancels_and_preserves_primary_and_balance() {
+        let mut successful = compact_fixture();
+        let mut polls = 0;
+        successful
+            .finalize_compact(&mut || {
+                polls += 1;
+                false
+            })
+            .unwrap();
+        assert!(polls > 100);
+        for primary in [
+            None,
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Fact,
+                cause: SinkCause::Allocation,
+            }),
+        ] {
+            for cancel_at in 1..=polls {
+                let mut sink = compact_fixture();
+                sink.first_failure = primary;
+                let storage = sink.storage;
+                let used = sink.used;
+                let mut observed = 0;
+                assert_eq!(
+                    sink.finalize_compact(&mut || {
+                        observed += 1;
+                        observed == cancel_at
+                    }),
+                    Err(Failure::Cancelled),
+                    "cancel_at={cancel_at}"
+                );
+                assert!(observed >= cancel_at);
+                assert_eq!(
+                    sink.failure_detail(),
+                    primary.or(Some(SinkFailureDetail {
+                        operation: SinkOperation::Finalize,
+                        cause: SinkCause::Cancelled,
+                    }))
+                );
+                assert_eq!(
+                    (sink.working(), sink.storage, sink.used),
+                    (7, storage, used)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn compact_finalize_checked_scratch_arithmetic_and_live_ledger_invariant() {
+        assert!(FactSink::compact_finalize_scratch(0).is_some());
+        assert_eq!(FactSink::compact_finalize_scratch(usize::MAX), None);
+        let width = 2 * (std::mem::size_of::<usize>() + std::mem::size_of::<bool>());
+        let largest = (usize::MAX - 256) / width;
+        assert_eq!(
+            FactSink::compact_finalize_scratch(largest),
+            Some(largest * width + 256)
+        );
+        assert_eq!(FactSink::compact_finalize_scratch(largest + 1), None);
+        let mut sink = compact_fixture();
+        sink.storage = usize::MAX;
+        assert_eq!(
+            sink.finalize_compact(&mut || false),
+            Err(Failure::WorkingLimit)
+        );
+        assert_eq!(
+            sink.failure_detail(),
+            Some(SinkFailureDetail {
+                operation: SinkOperation::Finalize,
+                cause: SinkCause::Invariant,
+            })
+        );
+        assert_eq!(sink.working(), 7);
+        assert_eq!(sink.storage, usize::MAX);
+    }
 
     #[test]
     fn detailed_counts_baselines_and_first_failure_are_sticky() {

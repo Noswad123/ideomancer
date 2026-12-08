@@ -40,7 +40,7 @@ fn check_packet(f: &Fixture, saved: &Path) -> Value {
     let baseline = read_json(&f.out.join("baseline.json"));
     let packet = f.packet();
     let state = f.batch_state();
-    assert_eq!(baseline["schemaVersion"], "ideomancer.view-model.v1");
+    assert_eq!(baseline["schemaVersion"], "ideomancer.view-model.v3");
     assert!(baseline["interpretation"].is_null());
     assert_eq!(
         packet["schemaVersion"],

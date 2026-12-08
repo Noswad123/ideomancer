@@ -166,7 +166,7 @@ test('normal one-command launch uses the executable reported by its guarded Carg
     const token = new URLSearchParams(url.hash.slice(1)).get('session')!;
     const response = await request.get(`${url.origin}/__ideomancer/bundle`, { headers: { Authorization: `Bearer ${token}` } });
     expect(response.status()).toBe(200);
-    expect((await response.json()).schemaVersion).toBe('ideomancer.view-model.v1');
+    expect((await response.json()).schemaVersion).toBe('ideomancer.view-model.v3');
   } finally { expect(await launcher.stop()).toBe(143); }
 });
 
@@ -326,12 +326,12 @@ test('opens an actual Rust-exported bundle and renders its class and call views'
   await expect(page.locator('.diagram-canvas svg')).toHaveCount(1);
 });
 
-test('browse without renderer, reveal real SVG, invalidate on selection and show diagnostics', async ({ page }) => {
+test('browse without renderer, reveal real SVG, invalidate on selection and show diagnostics', async ({ page, baseURL }) => {
   const rendererRequests: string[] = [];
   const external: string[] = [];
   page.on('request', request => {
     const url = new URL(request.url());
-    if (url.origin !== 'http://127.0.0.1:4173') external.push(request.url());
+    if (url.origin !== new URL(baseURL!).origin) external.push(request.url());
     if (/DiagramCanvas|mermaid|classDiagram|flowDiagram/i.test(url.pathname)) rendererRequests.push(url.pathname);
   });
   await page.goto('/');
@@ -467,10 +467,10 @@ test('interpretation details invalidates pending rendering and Back restores the
   await expect(page.locator('.render-staging')).toHaveCount(0);
 });
 
-test('rejects invalid imports and treats private labels as text', async ({ page }) => {
+test('rejects invalid imports and treats private labels as text', async ({ page, baseURL }) => {
   const external: string[] = [];
   page.on('request', request => {
-    if (new URL(request.url()).origin !== 'http://127.0.0.1:4173') external.push(request.url());
+    if (new URL(request.url()).origin !== new URL(baseURL!).origin) external.push(request.url());
   });
   await page.goto('/');
   await openBundle(page, { schemaVersion: 'unknown' });
@@ -498,12 +498,12 @@ for (const [name, source] of [
   ['init directive', '%%{init: {"securityLevel":"loose"}}%%\nclassDiagram'],
   ['edge budget', 'classDiagram\nclass A\nclass B\n' + 'A ..> B : creates\n'.repeat(201)]
 ]) {
-  test(`inert imported ${name} cannot override generated class views and is refused as a draft`, async ({ page }) => {
+  test(`inert imported ${name} cannot override generated class views and is refused as a draft`, async ({ page, baseURL }) => {
     const rendererRequests: string[] = [];
     const external: string[] = [];
     page.on('request', request => {
       const url = new URL(request.url());
-      if (url.origin !== 'http://127.0.0.1:4173') external.push(request.url());
+      if (url.origin !== new URL(baseURL!).origin) external.push(request.url());
       if (/DiagramCanvas|mermaid|classDiagram|flowDiagram/i.test(url.pathname)) rendererRequests.push(url.pathname);
     });
     const bundle = fixture();

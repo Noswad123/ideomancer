@@ -8,9 +8,14 @@ the Rust CLI starts the trusted Node launcher with `--no-build` and its own
 executable. It never builds/rescans the target application or calls an agent.
 The npm checkout launcher remains an advanced build-by-default entry point.
 
-The Svelte 5 client now reads **`ideomancer.view-model.v1` / `view-model-1`**:
-an unchanged embedded `ideomancer.explorer.v1` structural bundle plus explicit
-producer presentation and optional draft interpretation. Raw legacy JSON is no
+The Svelte 5 client reads the current default **`ideomancer.view-model.v3` /
+`view-model-3`**, frozen **`ideomancer.view-model.v2` / `view-model-2`** and original
+**`ideomancer.view-model.v1` / `view-model-1`**.
+All retain the unchanged embedded `ideomancer.explorer.v1` structural bundle,
+explicit producer presentation and optional draft interpretation. V2 adds a seventh
+outer field, `relationshipObservations`, retained by v3 with the same ten-field
+rows; v1 keeps exactly its original six fields,
+canonical hashes and legacy overlays. Raw explorer JSON is no
 longer a browser input. Open an existing saved catalog through `explore` to use
 the producer adapter, without source re-extraction. See the
 [pipeline contract](../docs/pipeline-contract.md) and [explorer guide](../docs/explorer.md).
@@ -44,7 +49,8 @@ arbitrary failures cannot. Existing servers are never reused/stopped.
 
 `--export` prints `ideomancer.view-export.v1` with catalog/bundle/receipt paths,
 `viewModel`, `viewReceipt`, snapshot/completeness/reuse/warnings. Catalog export
-writes sibling `views/view-model/model.json` and receipt while retaining the
+writes sibling `views/view-model-v3/model.json` and `receipt.json`, preserving the
+old v1 `views/view-model/` and v2 `views/view-model-v2/` slots/canonical producers and retaining the
 unchanged `views/explorer/bundle.json` and receipt. Portable-file export validates
 the file and reports null catalog/legacy/receipt paths. It does not launch a UI.
 The [legacy bundle schema](../docs/explorer.schema.json) describes the embedded
@@ -78,7 +84,7 @@ Absolute roots remain private; missing/unsafe roots disable source only.
    not runtime ownership. API group titles use the producer's validated enclosing
    class/function chain, with receiver/file provenance secondary.
 2. Node captures the immutable document after report/receipt/hash checks. The
-   browser validates it and registers supplied presentation against exact bundle
+    browser validates it and registers supplied presentation against exact bundle
    objects. Missing contracts fail; the UI does not humanize missing labels, guess
    lexical parents, resolve handlers/property types, classify relationships or
    invent router groups. Lexical containment, source relationship basis and
@@ -128,6 +134,44 @@ direct supplied neighbors, not transitive runtime ownership. Folder mode shows
 containers/counts or exact-file declarations, not architecture. Known-base members
 remain grouped by declaring class, without MRO flattening/override merging.
 Property-related observations are exact supplied links, not resolved property types.
+Collapsed direct-member rows preview at most three producer-labelled observations,
+including exact related-class navigation or explicit unresolved-boundary labels.
+The count includes every supplied link; **Show all** opens the full paginated
+evidence and focuses the disclosure summary. Target buttons are outside that toggle.
+Saved signatures, including `UNKNOWN`, are not replaced with inferred types. Both
+declared-type evidence and class-callee evidence retain their supplied captions;
+multiple targets are not reconciled into a guessed best type or union. No linked
+evidence is not a claim of no type. Previews share document-scoped mechanical lookup
+indexes and map only the first three links while closed; source actions stay explicit.
+This works with existing v1/v2/v3 documents without regeneration or a schema change.
+V2/v3 relationship views use the effective inventory: legacy `bundle.relationships`
+plus outer `relationshipObservations`. The frozen embedded bundle is never extended
+or mutated, and `bundle.coverage.relationships` remains the legacy count. Static
+parameter, return, attribute, base and type-argument observations use supplied
+dependency arrows; stored parameters use supplied association arrows. Captions and
+unresolved boundaries are producer labels, not browser interpretations. Resolved
+targets must be existing class IDs with matching `targetSymbol`; missing targets
+stay nonclickable even when an unrelated class has a matching display name.
+Expression, target symbol, unresolved reason and source citations remain visible
+in relationship metadata. The browser does not parse annotations, resolve imports,
+derive class IDs or add missing entities. No observation is inferred when the
+producer inventory is empty. Source citations trigger reads only on explicit action.
+V3 additionally accepts `class_callee` only with a real known class target and null
+unresolved reason, using the supplied **static class-callee reference** caption and
+dependency arrow. There are no presumed-class unresolved rows. Optional
+`memberName` links an existing matching field through producer-supplied assignment
+shape evidence, not inferred type; unannotated fields remain `UNKNOWN`.
+
+The producer requires known local/imported simple/dotted call heads and unique
+direct class/method ownership. Method-body lookup skips class namespace and honors
+recorded whole-scope local shadowing, including later writes. Conservative body
+anchors separate class headers; headers/defaults/decorators, unsupported nesting,
+ambiguity, opaque/clipped/dynamic/unknown calls abstain while raw calls remain.
+Optional member proof requires the strict receiver/signature, exact direct
+`self.field` RHS, ranges and scope; same-line competing bindings or no exact
+multiline match suppress the member link. Saved facts lack columns and may be
+deduplicated, so this never establishes unique AST occurrences or instance types.
+The browser validates/uses supplied records, never re-derives that proof.
 Observed-call groups retain source sites (30-row paging), not execution order;
 callable/API diagrams show at most 40 observed call boundaries.
 
@@ -143,7 +187,7 @@ resets it. Source/model data cannot install Mermaid callbacks or links.
 
 ### Saved interpretation coverage
 
-The unchanged outer view-model v1 accepts version-dispatched
+All three outer view-model versions accept version-dispatched
 `ideomancer.interpretation-batches.v1` and older single manifests. Batch metadata
 separates source `sourceComplete`, available-target processing `coverage.complete`
 (entity/group and batch totals/statuses), and actual annotation counts. Successful
@@ -156,6 +200,12 @@ Only the explicit CLI resumes work: pending batches need no `--retry`; failed or
 uncertain work needs remote-outcome reconciliation and explicit `--retry`. The UI
 does not dispatch agents, parse source or infer missing meaning. See
 [current batching](../docs/interpretation-batching.md).
+
+Old single/batched v1/v2 runs pin and reground their old baseline without changing
+SHAs, packets, requests or drafts. Resume requires the unchanged old input tree:
+publishing the new derived slot changes its full-tree fingerprint even though old
+files are preserved. A new v3 draft requires a new explicit interpretation run;
+the protocol/envelopes are unchanged and the viewer never rebases old drafts.
 
 Lazy rows/diagrams and explicit source-context reads are **not lazy extraction**.
 [File-incremental and on-demand producer extraction](../docs/lazy-extraction.md)
@@ -173,6 +223,19 @@ or semantic inference. Missing/in-progress proof is not evidence of absence.
   exact coverage and one million aggregate container entries are enforced. Overflow
   fails rather than dropping inventory. Browser text rejects unpaired surrogates;
   JSON Schema alone does not express all cross-record or serialized-byte checks.
+- V2/v3 have at most **65,536 combined relationship observations**, with **1 to 32** unique,
+  consistent old-format source citations per observation. IDs are unique across
+  both inventories. Each `pyref_` ID binds SHA-256 of the canonical row excluding
+  `id`; the async byte parser verifies these digests before registration. Expression
+  and target symbol are nonempty and at most 4096 UTF-8 bytes; optional member names
+  are at most 4096 bytes. Resolved targets require a null reason; boundaries require
+  a known unresolved reason. Presentation and class adjacency must exhaust the
+  effective inventory. These remain static observations, not runtime ownership or
+  business-composition proof. The existing one-hop rendering limits still apply.
+- Producer derivation retains 32 MiB saved-string/input and 200,000 combined input
+  record backstops. V3 runs frozen v2 plus a separate class-callee pass, each capped
+  at 8,000,000 visits (16,000,000 total), sharing the 65,536-row and 32 MiB row-output
+  limits. This is separate from the outer 32 MiB document cap; no truncation is allowed.
 - Raw legacy explorer bundles are rejected; use `explore SAVEDDIR --export` and
   import its `viewModel`. Manual file-picker/drop imports stay memory-only and have
   no managed source authority. Embedded bundle per-kind arrays/total members remain
@@ -280,6 +343,13 @@ Production build/preview is `npm --prefix viewer run build` then
 `npm --prefix viewer run preview`; follow validation storage guidance first.
 
 ## Validation Ownership
+
+For IDE-0007, see the [synthetic example and check plan](../docs/pipeline-contract.md#check-plan-not-a-validation-receipt).
+Check v3-only resolved rows, caption/dependency rendering, exact existing-field
+links with `UNKNOWN` unchanged, abstention/raw-call preservation, and v1/v2 portable,
+canonical and unchanged-tree interpretation compatibility. This documentation
+records the contract while implementation is under development, not test results.
+Saved-evidence export needs no new extractor, re-extraction, runtime or AI.
 
 Main owns core/server/browser/end-to-end validation. These usage instructions are
 not a new PASS receipt. Documentation work runs no tests/builds/installations or

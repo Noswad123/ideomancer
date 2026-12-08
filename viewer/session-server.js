@@ -14,7 +14,9 @@ export function createSessionMiddleware(bundleBytes, token, { sourceRoot } = {})
   const authorization = Buffer.from(`Bearer ${token}`, 'ascii');
   let document;
   try { document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { /* Opaque bytes have no source capability. */ }
-  const bundle = document?.schemaVersion === 'ideomancer.view-model.v1' && document.producerVersion === 'view-model-1'
+  const bundle = ((document?.schemaVersion === 'ideomancer.view-model.v1' && document.producerVersion === 'view-model-1')
+    || (document?.schemaVersion === 'ideomancer.view-model.v2' && document.producerVersion === 'view-model-2' && Array.isArray(document.relationshipObservations))
+    || (document?.schemaVersion === 'ideomancer.view-model.v3' && document.producerVersion === 'view-model-3' && Array.isArray(document.relationshipObservations)))
     ? document.bundle : undefined;
   const readSource = createSourceReader({ root: sourceRoot, bundle });
 
