@@ -21,7 +21,7 @@ default-replacement gates are unchanged and are not claimed passed.
 ## API / Interfaces
 
 - `extract SOURCE --python-backend native [--out BASE]` saves static evidence,
-  catalog and baseline `views/view-model-v3/model.json`, with no agent or renderer.
+  catalog and baseline `views/view-model-v4/model.json`, with no agent or renderer.
   The default output container is `.ideomancer/extractions` relative to invocation
   cwd; use the reported application-named `catalogDirectory` afterward.
 - `explore SAVEDDIR --list`, `--kind class|api`, or `--entry ID --view services|network`
@@ -52,8 +52,8 @@ Native evidence uses `ideomancer.evidence.v2`, extractor
 
 `pythonVersion` is omitted; the CPython reference is not a fabricated runtime version.
 
-The current outer view contract is `ideomancer.view-model.v3` / `view-model-3`;
-the embedded `ideomancer.explorer.v1` / `explorer-1` stays frozen. V1/v2 portable
+The current outer view contract is `ideomancer.view-model.v4` / `view-model-4`;
+the embedded `ideomancer.explorer.v1` / `explorer-1` stays frozen. V1–v3 portable
 readers, canonical producers and managed slots remain preserved. This presentation
 version does not change the native extractor or evidence identity.
 
@@ -82,10 +82,30 @@ the raw calls remain. No new extractor, re-extraction, runtime or AI is required
 when existing saved facts suffice. See the [full v3 proof rules, synthetic example,
 check plan and limits](pipeline-contract.md#static-class-callee-references-v3).
 
-The two derivation passes each allow 8,000,000 visits (16,000,000 total); saved
+V4 inherits the frozen v3 relationship inventory and adds `propertyTypeEvidence`
+plus `presentation.properties`, derived only from saved class-body
+`attribute_annotation` facts with exact unique class-only ownership proof. Primitive/
+generic declarations need no class target. Declaration-only properties appear in
+additional paginated UI, never as invented bundle fields. Unique existing-field
+labels can show declared shapes in details/graph while bundle signatures remain
+unchanged. Assignment class-callee candidates coexist separately and never infer
+instance types; method-local/`self.field` annotations are not preserved or recovered,
+and this slice adds no annotated-parameter/store propagation. Raw saved shapes,
+opaque/clipped status and multiple declarations retain uncertainty. See the
+[v4 architecture and synthetic cases](pipeline-contract.md#saved-property-type-evidence-v4).
+
+The two relationship derivation passes each allow 8,000,000 visits (16,000,000 total); saved
 input retains 32 MiB / 200,000 combined records, combined output 65,536 rows /
 32 citations per row / 32 MiB, and the outer document 32 MiB. Overflow is fatal.
-Interpretation protocols/envelopes are unchanged. Old v1/v2 runs retain their
+Property derivation separately allows 8M work units, 200K input records including
+members / 32 MiB exact supplied strings, 65,536 properties plus declarations
+combined, 32 citations/declaration, 32 MiB output and depth 64. Scan/copy charges
+use fixed 64-byte blocks, with logarithmic ordered-key comparison charges; validation
+and presentation are separately bounded. The 24M combined derivation allowances
+are not a whole-pipeline, deadline or RSS bound. Managed production regrounds saved
+facts; portable validation establishes consistency/global citation agreement only.
+Interpretation protocols/envelopes and property override authority are unchanged
+(naming only, no property overrides). Old v1–v3 runs retain their
 baseline only on an unchanged input tree; publishing the new derived sibling slot
 changes its full-tree fingerprint and never rebases an old draft.
 
@@ -213,3 +233,5 @@ let report = v1::discover(&DiscoverRequest {
 - `src/analysis.rs`, `src/engine.rs`, `src/cli.rs`: metadata, API, and CLI selection.
 - `src/discovery.rs`, `src/view_model/`, `src/interpretation.rs`: saved backend,
   baseline producer and frozen-input interpretation; `src/workflow.rs`: legacy freshness.
+- `src/view_model/property_types.rs`: v4 saved annotation grounding, independent
+  budgets and property labels, not a native extractor change.

@@ -151,6 +151,15 @@ describe('producer-bound property observations, not resolved property types', ()
     expect(member.signature).toBe('related: Twin');
   });
 
+  it('excludes only supplied candidate IDs from previews without changing the full generic inventory', () => {
+    const bundle = model(['provided', 'boundary', 'matching']), member = bundle.entities[0].members[0];
+    const preview = propertyEvidencePreview(bundle, 'owner', member, new Set(['provided', 'not-linked']));
+    expect(preview.total).toBe(2);
+    expect(preview.observations.map(row => row.relationship.id)).toEqual(['boundary', 'matching']);
+    expect(preview.observations.map(row => row.target?.id)).toEqual([undefined, 'second']);
+    expect(propertyObservations(bundle, 'owner', member).map(row => row.relationship.id)).toEqual(['provided', 'boundary', 'matching']);
+  });
+
   it('exposes an assigned class reference without rewriting UNKNOWN or inferring a property type', () => {
     const document = classCalleeViewFixture(), before = JSON.stringify(document);
     const bundle = installView(document), owner = bundle.entities[0], member = owner.members[1];

@@ -210,3 +210,30 @@ export function classCalleeViewFixture(): Extract<ViewDocument, { schemaVersion:
   for (const row of document.presentation.classes) if (['class0', 'class1'].includes(row.entityId)) row.relationshipIds.push(observation.id);
   return document;
 }
+
+/** Explicit synthetic v4 records; older fixture producers remain frozen. */
+export function propertyTypeViewFixture(): Extract<ViewDocument, { schemaVersion: 'ideomancer.view-model.v4' }> {
+  const previous = classCalleeViewFixture();
+  previous.bundle.entities[0].source.endLine = 8;
+  const declaration = (id: string, expression: string, status: 'saved_shape' | 'opaque_or_clipped' = 'saved_shape') => ({
+    annotationFactId: id, expression, status, sources: [previous.bundle.entities[0].source, { factId: id, path: 'sample.py', line: 4, endLine: 4 }]
+  });
+  const evidence = [
+    { entityId: 'class0', memberIndex: 1, memberName: 'created', declarations: [], candidateRelationshipIds: [previous.relationshipObservations[3].id] },
+    { entityId: 'class0', memberIndex: null, memberName: 'declaration_only', declarations: [declaration('annotation-only', 'list[str]')], candidateRelationshipIds: [] },
+    { entityId: 'class0', memberIndex: 0, memberName: 'dependency', declarations: [declaration('annotation-primitive', 'str')], candidateRelationshipIds: [] }
+  ];
+  previous.bundle.entities[0].members[0].signature = 'dependency: UNKNOWN';
+  previous.input.bundleSha256 = createHash('sha256').update(canonicalJSON(previous.bundle)).digest('hex');
+  const properties: Extract<ViewDocument, { schemaVersion: 'ideomancer.view-model.v4' }>['presentation']['properties'] = [
+    { evidenceIndex: 0, entityId: 'class0', memberIndex: 1, memberName: 'created', label: 'created: UNKNOWN [class-callee candidate]',
+      typeLabel: 'UNKNOWN', basis: 'candidate', explanation: 'Saved assignment reference, not a declared instance type.', candidateLabel: 'Assignment class-callee candidates' },
+    { evidenceIndex: 1, entityId: 'class0', memberIndex: null, memberName: 'declaration_only', label: 'declaration_only: list[str] [declared]',
+      typeLabel: 'list[str]', basis: 'declared', explanation: 'Saved annotation declaration.', candidateLabel: 'Assignment class-callee candidates' },
+    { evidenceIndex: 2, entityId: 'class0', memberIndex: 0, memberName: 'dependency', label: 'dependency: str [declared]',
+      typeLabel: 'str', basis: 'declared', explanation: 'Saved annotation declaration.', candidateLabel: 'Assignment class-callee candidates' }
+  ];
+  for (const row of properties) if (row.memberIndex !== null) previous.presentation.members.find(m => m.entityId === row.entityId && m.memberIndex === row.memberIndex)!.label = row.label;
+  return { ...previous, schemaVersion: 'ideomancer.view-model.v4', producerVersion: 'view-model-4', propertyTypeEvidence: evidence,
+    presentation: { ...previous.presentation, properties } };
+}

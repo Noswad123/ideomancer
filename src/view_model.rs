@@ -2,6 +2,7 @@
 //! Validation establishes consistency, not authenticity or runtime truth.
 mod batches;
 mod presentation;
+mod property_types;
 mod python_references;
 mod storage;
 #[cfg(test)]
@@ -25,8 +26,10 @@ pub(crate) fn export(path: &std::path::Path) -> Result<ExportReport, String> {
     storage::export(path)
 }
 
-const VERSION: &str = "ideomancer.view-model.v3";
-const POLICY: &str = "view-model-3";
+const VERSION: &str = "ideomancer.view-model.v4";
+const POLICY: &str = "view-model-4";
+const V3_VERSION: &str = "ideomancer.view-model.v3";
+const V3_POLICY: &str = "view-model-3";
 const V2_VERSION: &str = "ideomancer.view-model.v2";
 const V2_POLICY: &str = "view-model-2";
 const LEGACY_VERSION: &str = "ideomancer.view-model.v1";
@@ -42,6 +45,7 @@ pub(crate) enum BaselineVersion {
     V1,
     V2,
     V3,
+    V4,
 }
 
 impl BaselineVersion {
@@ -49,7 +53,8 @@ impl BaselineVersion {
         match self {
             Self::V1 => (LEGACY_VERSION, LEGACY_POLICY),
             Self::V2 => (V2_VERSION, V2_POLICY),
-            Self::V3 => (VERSION, POLICY),
+            Self::V3 => (V3_VERSION, V3_POLICY),
+            Self::V4 => (VERSION, POLICY),
         }
     }
 }
@@ -69,7 +74,8 @@ fn document_version(document: &Value) -> Result<BaselineVersion, String> {
     ) {
         (LEGACY_VERSION, LEGACY_POLICY) => Ok(BaselineVersion::V1),
         (V2_VERSION, V2_POLICY) => Ok(BaselineVersion::V2),
-        (VERSION, POLICY) => Ok(BaselineVersion::V3),
+        (V3_VERSION, V3_POLICY) => Ok(BaselineVersion::V3),
+        (VERSION, POLICY) => Ok(BaselineVersion::V4),
         _ => Err("Unsupported view-model policy".into()),
     }
 }
@@ -93,7 +99,7 @@ fn canonical(
         catalog_sha256,
         evidence_sha256,
         explorer,
-        BaselineVersion::V3,
+        BaselineVersion::V4,
     )
 }
 
@@ -183,7 +189,7 @@ pub(crate) fn build(
         evidence,
         catalog_sha256,
         evidence_sha256,
-        BaselineVersion::V3,
+        BaselineVersion::V4,
     )
 }
 
@@ -213,7 +219,7 @@ pub(crate) fn baseline_for_store(
     catalog_sha256: &str,
     evidence_sha256: &str,
 ) -> Result<Value, String> {
-    baseline_for_store_version(store, catalog_sha256, evidence_sha256, BaselineVersion::V3)
+    baseline_for_store_version(store, catalog_sha256, evidence_sha256, BaselineVersion::V4)
 }
 
 pub(crate) fn baseline_for_store_version(
@@ -222,7 +228,7 @@ pub(crate) fn baseline_for_store_version(
     evidence_sha256: &str,
     version: BaselineVersion,
 ) -> Result<Value, String> {
-    if version != BaselineVersion::V3 {
+    if version != BaselineVersion::V4 {
         return canonical_version(
             &store.catalog,
             &store.evidence,
@@ -266,25 +272,31 @@ fn build_bundle_version(
     let receivers = presentation::receivers(catalog, evidence)?;
     let observations = if version == BaselineVersion::V1 || evidence.is_javascript() {
         Vec::new()
-    } else if version == BaselineVersion::V3 {
+    } else if matches!(version, BaselineVersion::V3 | BaselineVersion::V4) {
         python_references::derive_v3(evidence, &bundle)?
     } else {
         python_references::derive(evidence, &bundle)?
     };
-    let presentation = if version == BaselineVersion::V1 {
-        presentation::build(&bundle, &receivers)?
+    let effective: Vec<_> = rows(&bundle, "relationships")?
+        .iter()
+        .chain(&observations)
+        .cloned()
+        .collect();
+    let properties = if version == BaselineVersion::V4 {
+        property_types::derive(evidence, &bundle, &effective)?
     } else {
-        let effective: Vec<_> = rows(&bundle, "relationships")?
-            .iter()
-            .chain(&observations)
-            .cloned()
-            .collect();
-        if version == BaselineVersion::V3 {
-            presentation::build_v3(&bundle, &receivers, &effective)?
-        } else {
-            presentation::build_with_relationships(&bundle, &receivers, &effective)?
-        }
+        Vec::new()
     };
+    let mut presentation = if version == BaselineVersion::V1 {
+        presentation::build(&bundle, &receivers)?
+    } else if matches!(version, BaselineVersion::V3 | BaselineVersion::V4) {
+        presentation::build_v3(&bundle, &receivers, &effective)?
+    } else {
+        presentation::build_with_relationships(&bundle, &receivers, &effective)?
+    };
+    if version == BaselineVersion::V4 {
+        property_types::present(&bundle, &properties, &mut presentation)?;
+    }
     let (schema, policy) = version.policy();
     let mut document = json!({
         "schemaVersion": schema,
@@ -296,6 +308,9 @@ fn build_bundle_version(
     });
     if version != BaselineVersion::V1 {
         document["relationshipObservations"] = json!(observations);
+    }
+    if version == BaselineVersion::V4 {
+        document["propertyTypeEvidence"] = json!(properties);
     }
     validate_document(&document)?;
     Ok(document)
@@ -376,11 +391,20 @@ fn baseline_citations(document: &Value) -> Result<BTreeSet<String>, String> {
     }
     if matches!(
         document_version(document)?,
-        BaselineVersion::V2 | BaselineVersion::V3
+        BaselineVersion::V2 | BaselineVersion::V3 | BaselineVersion::V4
     ) {
         for observation in rows(document, "relationshipObservations")? {
             for source in rows(observation, "sources")? {
                 citations.insert(text(source, "factId").into());
+            }
+        }
+    }
+    if document_version(document)? == BaselineVersion::V4 {
+        for property in rows(document, "propertyTypeEvidence")? {
+            for declaration in rows(property, "declarations")? {
+                for source in rows(declaration, "sources")? {
+                    citations.insert(text(source, "factId").into());
+                }
             }
         }
     }

@@ -171,7 +171,7 @@ fn saved_input_for_baseline(
     let version = saved_baseline
         .map(view_model::baseline_version)
         .transpose()?
-        .unwrap_or(view_model::BaselineVersion::V3);
+        .unwrap_or(view_model::BaselineVersion::V4);
     let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
     if !meta.is_dir() {
         let before = discovery::read(path)?;
@@ -202,7 +202,7 @@ fn saved_input_for_baseline(
             return Err("Incomplete saved evidence cannot be interpreted".into());
         }
         (
-            if version == view_model::BaselineVersion::V3 {
+            if version == view_model::BaselineVersion::V4 {
                 view_model::baseline_for_store(
                     &store,
                     identity("catalog.json")?,
@@ -239,7 +239,7 @@ fn saved_input_for_baseline(
         let catalog = crate::catalog::build(&evidence, &root)?;
         let catalog_bytes = encoded(&catalog)?;
         (
-            if version == view_model::BaselineVersion::V3 {
+            if version == view_model::BaselineVersion::V4 {
                 view_model::build(&catalog, &evidence, &hash(&catalog_bytes), &hash(&bytes))?
             } else {
                 view_model::build_version(

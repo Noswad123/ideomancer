@@ -15,19 +15,19 @@ in place. `agent-execution.v1` and each response's naming manifest
 `ideomancer.interpretation.v1` remain unchanged.
 
 Run versions and view-document versions are independent. New directory-backed runs
-default to `ideomancer.view-model.v3` / `view-model-3` baselines, whose saved-evidence
+default to `ideomancer.view-model.v4` / `view-model-4` baselines, whose saved-evidence
 `relationshipObservations` sit outside the unchanged `ideomancer.explorer.v1` /
-`explorer-1` bundle. V3 retains the ten-field observation shape and adds only resolved
-`class_callee` syntax references, not instance types; see the
-[v3 contract](pipeline-contract.md#static-class-callee-references-v3).
-Exact v1/v2 portable/interpreted documents and canonical producers remain supported.
-Existing directory-backed single or batched runs with a v1/v2 baseline pin that
+`explorer-1` bundle. V4 inherits frozen v3 relationships and adds structured saved
+class-body declarations separately from assignment class-callee candidates, not
+instance inference; see the [v4 contract](pipeline-contract.md#saved-property-type-evidence-v4).
+Exact v1–v3 portable/interpreted documents and canonical producers remain supported.
+Existing directory-backed single or batched runs with a v1–v3 baseline pin that
 baseline version and reground it against verified catalog or legacy workflow
 inputs. They do not merely trust the saved baseline, nor rewrite baseline SHAs,
 packets or requests to match the new default.
 
 That resume guarantee requires the **unchanged old input tree**. Managed export
-creates a separate `views/view-model-v3` slot, preserving old slots, but publishing
+creates a separate `views/view-model-v4` slot, preserving old slots, but publishing
 it changes the full input-tree fingerprint. Do not export new derived artifacts
 into an old run's input and expect resume compatibility. Never move an old draft
 onto a new baseline; use a new explicitly authorized run/output path instead.
@@ -91,6 +91,12 @@ metadata; exact IDs and essential citations cannot be substituted or clipped.
 Packet `coverage.complete` describes delivered local context only, whereas packet
 `coverage.sourceComplete` is the extraction flag. Neither is run progress.
 
+V4 property evidence does not change packet schemas or naming-only authority.
+`propertyTypeEvidence` and `presentation.properties` remain producer-owned; no
+property override, declaration rewrite, candidate selection or runtime-type claim
+is authorized. Managed baselines reground saved annotation proof; portable readers
+check consistency/global citations, not authenticity of omitted facts.
+
 The plan binds baseline/policy, ordered batch identities, assigned IDs, packet
 hashes and blocked reasons. Each executable batch retains its exact packet,
 immutable request/result attempts and validated manifest. Target/citation checks
@@ -113,7 +119,7 @@ Unknown/unreceipted/conflicting artifacts are not silently repaired.
 
 ### Portable aggregation
 
-Outer view-model v1, v2 and v3 use the existing interpretation envelope,
+Outer view-model v1–v4 use the existing interpretation envelope,
 dispatching the aggregate manifest version
 `ideomancer.interpretation-batches.v1` with exactly:
 
@@ -173,12 +179,12 @@ meaning or initiate extraction/agent work.
   zero-target plan needs no provider call.
 - A V1 run stays on its original compatibility path; `--plan` describes fresh V2
   planning, not migration or inspection of that run's progress.
-- Existing v1/v2-baseline interpretations gain no new relationship edges or rebased
-  drafts, whether single or batched. For draft labels on a new v3 baseline, start
+- Existing v1–v3-baseline interpretations gain no new evidence or rebased
+  drafts, whether single or batched. For draft labels on a new v4 baseline, start
   a new explicit interpretation run at a new output path. Exporting/viewing saved
   data never authorizes an automatic provider call. Fresh portable-input runs
   retain the input document's version rather than silently upgrading it.
-- Saved partial evidence may produce a new v3 export without re-extraction when
+- Saved partial evidence may produce a new v4 export without re-extraction when
   its facts contain references. This does not recover omitted implementation or
   members, change embedded coverage, or make an unresolved edge complete proof.
 - Native per-file failures remain missing proof. Neither batching nor future lazy
@@ -204,6 +210,8 @@ only after reconciling failed/running/indeterminate remote work. Open the report
 - `src/interpretation/{planner,protocol,batches}.rs`: planning, normalization,
   batch-local validation, sequential dispatch and receipt recovery.
 - `src/view_model/batches.rs`: portable aggregation/coverage validation.
+- `src/view_model/property_types.rs`: v4 declaration/candidate evidence and bounded
+  presentation, outside the naming override contract.
 - `src/cli.rs`: `--plan`, `--max-batches` and exit behavior.
 - `viewer/src/{view-model.ts,App.svelte}`: strict manifest dispatch and saved coverage.
 - [Agent workflow](agent-workflow.md), [pipeline](pipeline-contract.md),

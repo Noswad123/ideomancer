@@ -7,6 +7,7 @@ import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:p
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSessionMiddleware, MAX_BUNDLE_BYTES } from './session-server.js';
 import { prepareSourceRoot } from './source-server.js';
+import { validatePropertyTypes } from './src/property-types.js';
 
 const viewer = dirname(fileURLToPath(import.meta.url));
 const repository = dirname(viewer);
@@ -220,8 +221,9 @@ function validateView(document, report) {
   const presentation = document?.presentation;
   const v2 = document?.schemaVersion === 'ideomancer.view-model.v2';
   const v3 = document?.schemaVersion === 'ideomancer.view-model.v3';
-  if (!exactKeys(document, `schemaVersion producerVersion input bundle presentation interpretation${v2 || v3 ? ' relationshipObservations' : ''}`)
-    || (v3 ? document.producerVersion !== 'view-model-3' : v2 ? document.producerVersion !== 'view-model-2' : document.schemaVersion !== 'ideomancer.view-model.v1' || document.producerVersion !== 'view-model-1')
+  const v4 = document?.schemaVersion === 'ideomancer.view-model.v4';
+  if (!exactKeys(document, `schemaVersion producerVersion input bundle presentation interpretation${v2 || v3 || v4 ? ' relationshipObservations' : ''}${v4 ? ' propertyTypeEvidence' : ''}`)
+    || (v4 ? document.producerVersion !== 'view-model-4' : v3 ? document.producerVersion !== 'view-model-3' : v2 ? document.producerVersion !== 'view-model-2' : document.schemaVersion !== 'ideomancer.view-model.v1' || document.producerVersion !== 'view-model-1')
     || !exactKeys(input, 'snapshotId extractorVersion catalogSha256 evidenceSha256 bundleSha256')
     || ![input.catalogSha256, input.evidenceSha256, input.bundleSha256].every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value))
     || input.snapshotId !== report.snapshotId || input.extractorVersion !== bundle?.extractorVersion
@@ -230,14 +232,14 @@ function validateView(document, report) {
     || bundle.snapshotId !== input.snapshotId || bundle.complete !== report.complete
     || !['files', 'entities', 'calls', 'relationships', 'diagrams', 'diagnostics', 'warnings'].every(key => Array.isArray(bundle[key]))
     || canonicalJSON(bundle.warnings) !== canonicalJSON(report.warnings)
-    || !exactKeys(presentation, 'entities members groups navigation relationships classes')
+    || !exactKeys(presentation, `entities members groups navigation relationships classes${v4 ? ' properties' : ''}`)
     || !['entities', 'members', 'groups', 'relationships', 'classes'].every(key => Array.isArray(presentation[key]))
     || !exactKeys(presentation.navigation, 'rootId nodes warnings')
     || !Array.isArray(presentation.navigation.nodes) || !Array.isArray(presentation.navigation.warnings)
     || (document.interpretation !== null && (!exactKeys(document.interpretation, 'manifest requestSha256 packetSha256 status')
       || document.interpretation.status !== 'draft'))
     || sha256(canonicalJSON(bundle)) !== input.bundleSha256) throw new Error('View snapshot integrity mismatch.');
-  if (v2 || v3) {
+  if (v2 || v3 || v4) {
     if (!Array.isArray(document.relationshipObservations) || document.relationshipObservations.length > 65536
       || (bundle.language !== 'python' && document.relationshipObservations.length)) throw new Error('Invalid relationship observations.');
     const ids = new Set(bundle.relationships.map(row => row.id));
@@ -259,7 +261,7 @@ function validateView(document, report) {
       if (id !== `pyref_${sha256(canonicalJSON(preimage))}` || ids.has(id)
         || entities.get(row.sourceId)?.kind !== 'class'
         || (row.targetId !== null && (entities.get(row.targetId)?.kind !== 'class' || entities.get(row.targetId)?.symbol !== row.targetSymbol))
-        || !['parameter_type', 'return_type', 'attribute_type', 'base_type', 'type_argument', 'stores_parameter', ...(v3 ? ['class_callee'] : [])].includes(row.kind)
+        || !['parameter_type', 'return_type', 'attribute_type', 'base_type', 'type_argument', 'stores_parameter', ...(v3 || v4 ? ['class_callee'] : [])].includes(row.kind)
         || (row.kind === 'class_callee' && row.targetId === null)
         || typeof row.label !== 'string' || !bounded(row.expression) || !bounded(row.targetSymbol)
         || (row.memberName !== null && (typeof row.memberName !== 'string' || Buffer.byteLength(row.memberName) > 4096))
@@ -275,6 +277,7 @@ function validateView(document, report) {
         seen.add(source.factId); cite(source);
       }
     }
+    if (v4) validatePropertyTypes(document, cite);
   }
 }
 
@@ -311,7 +314,8 @@ export async function loadSnapshot(catalog, result) {
   const slot = join(directory, 'views', 'explorer');
   const v2Slot = join(directory, 'views', 'view-model-v2');
   const v3Slot = join(directory, 'views', 'view-model-v3');
-  const viewSlot = report.viewModel === join(v3Slot, 'model.json') ? v3Slot
+  const v4Slot = join(directory, 'views', 'view-model-v4');
+  const viewSlot = report.viewModel === join(v4Slot, 'model.json') ? v4Slot : report.viewModel === join(v3Slot, 'model.json') ? v3Slot
     : report.viewModel === join(v2Slot, 'model.json') ? v2Slot : join(directory, 'views', 'view-model');
   if (report.catalogDirectory !== directory || report.bundle !== join(slot, 'bundle.json')
     || report.receipt !== join(slot, 'receipt.json') || report.viewModel !== join(viewSlot, 'model.json')
@@ -327,7 +331,8 @@ export async function loadSnapshot(catalog, result) {
   const document = decode(captured);
   validateView(document, report);
   if ((document.schemaVersion === 'ideomancer.view-model.v2') !== (viewSlot === v2Slot)
-    || (document.schemaVersion === 'ideomancer.view-model.v3') !== (viewSlot === v3Slot)) throw new Error('View schema and artifact slot mismatch.');
+    || (document.schemaVersion === 'ideomancer.view-model.v3') !== (viewSlot === v3Slot)
+    || (document.schemaVersion === 'ideomancer.view-model.v4') !== (viewSlot === v4Slot)) throw new Error('View schema and artifact slot mismatch.');
   const catalogBytes = await readArtifact(join(directory, 'catalog.json'), 40 * 1024 * 1024);
   const evidenceBytes = await readArtifact(join(directory, 'evidence.json'), 40 * 1024 * 1024);
   const hash = /^[a-f0-9]{64}$/;

@@ -341,6 +341,10 @@ fn discovery_is_stable_redacted_complete_and_explicitly_language_tagged() {
         assert!(Path::new(saved[field].as_str().unwrap()).is_file());
         assert!(browse.get(field).is_none());
     }
+    let model = read_json(Path::new(saved["viewModel"].as_str().unwrap()));
+    assert_eq!(model["schemaVersion"], "ideomancer.view-model.v4");
+    assert_eq!(model["propertyTypeEvidence"], json!([]));
+    assert_eq!(model["presentation"]["properties"], json!([]));
     f.safe(&saved);
 }
 
@@ -579,7 +583,7 @@ fn repeat_views_preserve_mtime_and_new_selection_replaces_only_current_slot() {
             "services",
             "network",
             "explorer",
-            "view-model-v3",
+            "view-model-v4",
             "index.html"
         ]
         .into_iter()

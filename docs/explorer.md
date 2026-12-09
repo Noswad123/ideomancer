@@ -9,13 +9,14 @@ build the checkout, rescan source or invoke an agent. See the
 [breaking CLI migration](pipeline-contract.md#breaking-cli-migration).
 
 The browser consumes producer-owned view documents: the default is
-`ideomancer.view-model.v3` / `view-model-3`; exact v1/v2 portable and interpreted
+`ideomancer.view-model.v4` / `view-model-4`; exact v1–v3 portable and interpreted
 documents remain readable. It does not accept raw legacy browser JSON.
 Existing saved catalogs remain usable through the producer
 adapter: open the catalog directory with `explore`. Catalog and structural
 `ideomancer.explorer.v1` artifacts/receipts retain their wire contracts. The new
-v3 document retains v2's `relationshipObservations` outside the frozen bundle, not an
-extension or upgrade of that bundle.
+v4 document retains frozen v3 `relationshipObservations` and adds separate
+`propertyTypeEvidence` / `presentation.properties`, not an extension or upgrade
+of that bundle.
 
 Browse Classes and API endpoints, plus functions and owned methods in the source
 tree. **Show diagram** loads the renderer only on demand. This is an attributed
@@ -59,8 +60,10 @@ extract, dispatch an agent or invoke `mmdc`.
 
 For a saved catalog, paths identify:
 
-- `SAVEDDIR/views/view-model-v3/model.json` and `receipt.json`: default v3 baseline document
+- `SAVEDDIR/views/view-model-v4/model.json` and `receipt.json`: default v4 baseline document
   and `ideomancer.view-receipt.v1` identity/hashes.
+- `SAVEDDIR/views/view-model-v3/model.json` and `receipt.json`: frozen v3 slot,
+  retained with its canonical producer.
 - `SAVEDDIR/views/view-model-v2/model.json` and `receipt.json`: existing frozen v2 slot,
   retained and validated with its original canonical producer.
 - `SAVEDDIR/views/view-model/model.json` and `receipt.json`: existing v1 slot,
@@ -68,9 +71,9 @@ For a saved catalog, paths identify:
 - `SAVEDDIR/views/explorer/bundle.json` and `receipt.json`: retained unchanged
   `ideomancer.explorer.v1` / `explorer-1` structural bundle and legacy receipt.
 
-The v3 document embeds that unchanged structural bundle and explicit presentation
-records, with separate Python relationship observations. The v1 export-report
-contract is unchanged; its catalog model path/hash now identify v3.
+The v4 document embeds that unchanged structural bundle and explicit presentation
+records, with separate Python relationship and property evidence. The v1 export-report
+contract is unchanged; its catalog model path/hash now identify v4.
 The launcher verifies/captures reported artifacts against saved catalog/evidence hashes.
 Matching output is verified/reused, not silently repaired. For a portable file,
 `viewModel` is its canonical path, `reused` is true and catalog/bundle/receipt paths
@@ -168,11 +171,44 @@ arbitrary runtime call resolution, runtime DI/composition or business-role infer
 an absent external module is not a parse-failure claim. Unresolved target symbols
 remain visible boundaries, not fabricated classes.
 
-Existing partial evidence can export to v3 without re-extraction if it already
+Existing partial evidence can export to v4 without re-extraction if it already
 contains the references. Missing class implementation/members still require new
 extraction; an unresolved edge cannot recover them. Export reads no live files,
 performs no scan and invokes no provider. Explicit View source retains its separate
 hash-checked private capability boundary.
+
+### Structured property evidence (v4)
+
+The producer unions existing direct fields and saved class-body annotation names,
+sorted by owner ID/name. Each root evidence row has `entityId`, nullable
+`memberIndex`, `memberName`, `declarations` and `candidateRelationshipIds`.
+Declarations retain `annotationFactId`, raw saved `expression`, `status` and
+`sources`; they are not recovered source or resolved runtime types.
+`presentation.properties` supplies `evidenceIndex`, matching identity fields,
+`label`, `typeLabel`, `basis`, `explanation` and `candidateLabel`.
+
+The UI renders saved declarations/citations separately from **Assignment class-callee
+candidates**. Primitive/generic annotations need no class link. Declaration-only
+rows appear under **Additional declared properties**, with 30-row paging, without
+inventing embedded fields. Only an exact field name unique across all member kinds
+gets a member index; collisions cannot relabel members or receive candidates.
+Unique existing-field labels, including declared labels, also drive the existing
+graph; the saved signature (possibly `UNKNOWN`) remains available and unchanged.
+
+One distinct usable shape is `declared`; distinct usable shapes or usable plus
+opaque is `multiple` without a winner; all opaque is `opaque`. Without declarations,
+eligible candidates give `candidate`, otherwise `unknown`. Identical repeated shapes
+retain every declaration/citation. Shapes >=509 UTF-8 bytes or containing `<`, `>`
+or `...` are opaque/clipped; `<literal>` and `BitOr <literal>` reveal no hidden
+literal/None branch. Method-local and `self.field` annotations are not preserved
+by the saved extractor and are not reconstructed. There is no parameter/store
+annotation propagation here. JS/TS v4 property arrays are empty and typed metadata
+is preserved. Old v1–v3 previews remain version-frozen.
+
+The reader/Node gates validate portable consistency and global citations, not actual
+saved fact kinds/values/owner chains. Managed Rust output additionally regrounds
+those claims against saved evidence. Neither is runtime proof. See the
+[v4 architecture, bounds and synthetic example](pipeline-contract.md#saved-property-type-evidence-v4).
 
 ### Interpretation details page
 
@@ -192,14 +228,14 @@ The page uses only the loaded snapshot: no interpretation, source request,
 browser-storage write or live job polling is triggered.
 
 Fresh V2 interpretation checkpoints carry `ideomancer.interpretation-batches.v1`
-inside the default outer view-model v3; v1/v2-baseline checkpoints remain readable.
+inside the default outer view-model v4; v1–v3-baseline checkpoints remain readable.
 The interpretation envelope is unchanged. The reader validates exact assignments,
 batch-local citations, coverage and receipt-list hashes; old single manifests
 remain readable, with batch coverage explicitly unavailable rather than invented.
 
-Existing single/batched runs on a v1/v2 baseline stay pinned and reground that version
+Existing single/batched runs on a v1–v3 baseline stay pinned and reground that version
 against verified directory inputs without SHA, packet or request rewrites. Their
-drafts do not gain new edges or rebase onto v3. To obtain draft labels on a new v3
+drafts do not gain new evidence or rebase onto v4. To obtain draft labels on a new v4
 baseline, start a new explicit interpretation run; viewing/export never calls a provider.
 This resume compatibility requires the unchanged old input tree: creating the new
 derived slot changes its full-tree fingerprint despite preserving old slots.
@@ -277,7 +313,9 @@ action expose the remaining observations through the existing 30-row detail page
 An `UNKNOWN` signature can therefore sit beside a navigable static class-callee
 reference or declared-type evidence without being rewritten into an inferred type.
 No links means only that no member links were supplied, not that the property lacks
-a type. Known-base and diagram member labels remain unchanged in this UI-only slice.
+a type. In v4, structured property display supersedes these legacy previews for
+property typing; the generic preview excludes supplied candidate IDs to avoid
+duplicating the separate candidate region. Expanded relationship proof remains available.
 Preview computation shares immutable-document lookup indexes, never reads source
 or changes saved documents, and performs no signature/name/kind inference. Evidence
 buttons are separate from the disclosure toggle and support keyboard navigation.
@@ -335,7 +373,13 @@ is no browser source cache or browser-storage persistence.
   rows remain capped at 32 MiB. Existing string/index backstops remain, with
   4096 UTF-8 bytes / 32 shape levels per expression and 32 citations per observation.
   No 256-per-symbol admission cap
-  applies; inventory is never silently truncated.
+  applies; inventory is never silently truncated. V4 property derivation adds a
+  separate 8M work-unit allowance, 200K input records including members / 32 MiB
+  exact supplied strings, 65,536 properties plus declarations combined, 32 citations
+  per declaration, 32 MiB output and depth 64. Scans/copies charge 64-byte blocks;
+  ordered comparisons include logarithmic index cost. Validation/presentation are
+  separately bounded; 24M combined derivation allowances is not a whole-pipeline,
+  RSS or deadline guarantee. See [exact accounting](pipeline-contract.md#storage-and-limits).
 - Structural import is separate from diagram grammar validation. Unsupported
   saved Mermaid does not block navigation; Reveal has its own safe subset/budgets.
   One-hop class-neighbor projections retain selected class within 64 classes and
@@ -430,6 +474,8 @@ before any build/test work. These instructions are not a validation receipt.
 - `src/cli.rs`, `src/view_model.rs`, `src/view_model/{presentation,validation,storage}.rs`:
   current command, producer decisions, strict portable document and separate slot.
 - `src/explorer.rs`, `src/explorer/model.rs`: unchanged structural bundle/receipts.
+- `src/view_model/property_types.rs`, `viewer/src/{property-types.js,property-type-view.ts,PropertyTypeEvidence.svelte}`:
+  saved annotation grounding, portable consistency and structured property display.
 - `viewer/explore.js`, `viewer/session-server.js`, `viewer/source-server.js`:
   trusted launcher, whole-document API and bounded on-demand source reader.
 - `viewer/src/view-model.ts`, `viewer/src/view-registry.ts`, `viewer/src/session.ts`:

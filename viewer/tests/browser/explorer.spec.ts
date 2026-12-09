@@ -166,7 +166,7 @@ test('normal one-command launch uses the executable reported by its guarded Carg
     const token = new URLSearchParams(url.hash.slice(1)).get('session')!;
     const response = await request.get(`${url.origin}/__ideomancer/bundle`, { headers: { Authorization: `Bearer ${token}` } });
     expect(response.status()).toBe(200);
-    expect((await response.json()).schemaVersion).toBe('ideomancer.view-model.v3');
+    expect((await response.json()).schemaVersion).toBe('ideomancer.view-model.v4');
   } finally { expect(await launcher.stop()).toBe(143); }
 });
 

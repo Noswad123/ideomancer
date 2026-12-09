@@ -1,5 +1,43 @@
 import { timingSafeEqual } from 'node:crypto';
 import { createSourceReader } from './source-server.js';
+import { validatePropertyTypes } from './src/property-types.js';
+
+function sourceBundle(document) {
+  try {
+    const version = ['ideomancer.view-model.v1', 'ideomancer.view-model.v2', 'ideomancer.view-model.v3', 'ideomancer.view-model.v4'].indexOf(document?.schemaVersion) + 1;
+    const exact = (value, fields) => value && typeof value === 'object' && !Array.isArray(value)
+      && Object.keys(value).length === fields.split(' ').length && fields.split(' ').every(key => Object.hasOwn(value, key));
+    if (!version || document.producerVersion !== `view-model-${version}`
+      || !exact(document, `schemaVersion producerVersion input bundle presentation interpretation${version >= 2 ? ' relationshipObservations' : ''}${version === 4 ? ' propertyTypeEvidence' : ''}`)
+      || !exact(document.presentation, `entities members groups navigation relationships classes${version === 4 ? ' properties' : ''}`)
+      || version >= 2 && !Array.isArray(document.relationshipObservations)) return undefined;
+    if (version === 4) {
+      let entries = 0;
+      const budget = (value, depth = 0) => {
+        if (depth > 64) throw new Error('Source document depth exceeded.');
+        if (value === null || typeof value !== 'object') return;
+        const children = Object.values(value); entries += children.length;
+        if (entries > 1_000_000) throw new Error('Source document entries exceeded.');
+        for (const child of children) budget(child, depth + 1);
+      };
+      budget(document);
+      const citations = new Map();
+      const cite = source => {
+        const encoded = JSON.stringify([source.factId, source.path, source.line, source.endLine]);
+        if (citations.has(source.factId) && citations.get(source.factId) !== encoded) throw new Error('Conflicting citation.');
+        citations.set(source.factId, encoded);
+      };
+      for (const entity of document.bundle.entities) {
+        cite(entity.source);
+        for (const member of entity.members) if (member.source) cite(member.source);
+      }
+      for (const call of document.bundle.calls) cite(call.source);
+      for (const row of [...document.bundle.relationships, ...document.relationshipObservations]) for (const source of row.sources) cite(source);
+      validatePropertyTypes(document, cite);
+    }
+    return document.bundle;
+  } catch { return undefined; }
+}
 
 export const SESSION_ROUTE = '/__ideomancer/bundle';
 export const MAX_BUNDLE_BYTES = 32 * 1024 * 1024;
@@ -14,10 +52,7 @@ export function createSessionMiddleware(bundleBytes, token, { sourceRoot } = {})
   const authorization = Buffer.from(`Bearer ${token}`, 'ascii');
   let document;
   try { document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { /* Opaque bytes have no source capability. */ }
-  const bundle = ((document?.schemaVersion === 'ideomancer.view-model.v1' && document.producerVersion === 'view-model-1')
-    || (document?.schemaVersion === 'ideomancer.view-model.v2' && document.producerVersion === 'view-model-2' && Array.isArray(document.relationshipObservations))
-    || (document?.schemaVersion === 'ideomancer.view-model.v3' && document.producerVersion === 'view-model-3' && Array.isArray(document.relationshipObservations)))
-    ? document.bundle : undefined;
+  const bundle = sourceBundle(document);
   const readSource = createSourceReader({ root: sourceRoot, bundle });
 
   function middleware(req, res, next) {

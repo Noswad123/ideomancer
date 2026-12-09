@@ -1,5 +1,6 @@
 import { MAX_BYTES as BUNDLE_BYTES, scanDepth, validateBundle } from './model';
 import type { Bundle, Relationship, Source } from './model';
+import { validatePropertyTypes } from './property-types.js';
 import { documents, entityPresentations, memberPresentations, relationshipPresentations, classContexts, entityOrders, relationshipInventories } from './view-registry';
 export { getView, entityView, memberView, relationshipView, classContext, allRelationships } from './view-registry';
 
@@ -9,6 +10,16 @@ export interface EntityPresentation {
   pathExplanation: string | null; handlerId: string | null; callOwnerIds: string[]; description: string;
 }
 export interface MemberPresentation { entityId: string; memberIndex: number; label: string; callableId: string | null; relationshipIds: string[] }
+export interface PropertyTypeEvidence {
+  entityId: string; memberIndex: number | null; memberName: string;
+  declarations: { annotationFactId: string; expression: string; status: 'saved_shape' | 'opaque_or_clipped'; sources: Source[] }[];
+  candidateRelationshipIds: string[];
+}
+export interface PropertyPresentation {
+  evidenceIndex: number; entityId: string; memberIndex: number | null; memberName: string;
+  label: string; typeLabel: string; basis: 'declared' | 'multiple' | 'opaque' | 'candidate' | 'unknown';
+  explanation: string; candidateLabel: string;
+}
 export interface GroupPresentation {
   id: string; kind: 'receiver' | 'file'; label: string; path: string; scopeLabel: string | null;
   entityIds: string[]; basis: 'source' | 'interpreted'; evidenceIds: string[]; description: string;
@@ -65,7 +76,9 @@ interface ViewDocumentCommon {
 export type ViewDocument = ViewDocumentCommon & (
   { schemaVersion: 'ideomancer.view-model.v1'; producerVersion: 'view-model-1' } |
   { schemaVersion: 'ideomancer.view-model.v2'; producerVersion: 'view-model-2'; relationshipObservations: RelationshipObservation[] } |
-  { schemaVersion: 'ideomancer.view-model.v3'; producerVersion: 'view-model-3'; relationshipObservations: RelationshipObservation[] }
+  { schemaVersion: 'ideomancer.view-model.v3'; producerVersion: 'view-model-3'; relationshipObservations: RelationshipObservation[] } |
+  { schemaVersion: 'ideomancer.view-model.v4'; producerVersion: 'view-model-4'; relationshipObservations: RelationshipObservation[];
+    propertyTypeEvidence: PropertyTypeEvidence[]; presentation: Presentation & { properties: PropertyPresentation[] } }
 );
 
 function inventory(document: ViewDocument): EffectiveRelationship[] {
@@ -252,8 +265,9 @@ function validate(document: ViewDocument): Bundle {
   if (document && (document as { schemaVersion: string }).schemaVersion === 'ideomancer.explorer.v1') fail('Raw explorer bundles are not view models; use explore on the saved catalog to produce a view model');
   const v2 = document?.schemaVersion === 'ideomancer.view-model.v2';
   const v3 = document?.schemaVersion === 'ideomancer.view-model.v3';
-  keys(document, `schemaVersion producerVersion input bundle presentation interpretation${v2 || v3 ? ' relationshipObservations' : ''}`);
-  if (v3 ? document.producerVersion !== 'view-model-3' : v2 ? document.producerVersion !== 'view-model-2' : document.schemaVersion !== 'ideomancer.view-model.v1' || document.producerVersion !== 'view-model-1') fail('unsupported schema or producer policy');
+  const v4 = document?.schemaVersion === 'ideomancer.view-model.v4';
+  keys(document, `schemaVersion producerVersion input bundle presentation interpretation${v2 || v3 || v4 ? ' relationshipObservations' : ''}${v4 ? ' propertyTypeEvidence' : ''}`);
+  if (v4 ? document.producerVersion !== 'view-model-4' : v3 ? document.producerVersion !== 'view-model-3' : v2 ? document.producerVersion !== 'view-model-2' : document.schemaVersion !== 'ideomancer.view-model.v1' || document.producerVersion !== 'view-model-1') fail('unsupported schema or producer policy');
   const encoded = canonical(document);
   scanDepth(encoded);
   if (new TextEncoder().encode(encoded).length > MAX_BYTES) fail('document exceeds 32 MiB');
@@ -277,7 +291,7 @@ function validate(document: ViewDocument): Bundle {
       keys(relation, 'id sourceId targetId kind label sources expression targetSymbol memberName unresolvedReason');
       if (typeof relation.id !== 'string' || !/^pyref_[a-f0-9]{64}$/.test(relation.id)) fail('invalid observation identity');
       text(relation.sourceId); if (relation.targetId !== null) text(relation.targetId);
-      oneOf(relation.kind, ['parameter_type', 'return_type', 'attribute_type', 'base_type', 'type_argument', 'stores_parameter', ...(v3 ? ['class_callee'] : [])]);
+      oneOf(relation.kind, ['parameter_type', 'return_type', 'attribute_type', 'base_type', 'type_argument', 'stores_parameter', ...(v3 || v4 ? ['class_callee'] : [])]);
       if (relation.kind === 'class_callee' && relation.targetId === null) fail('class-callee observations require a resolved class target');
       text(relation.label, true); nullableText(relation.memberName);
       for (const value of [relation.expression, relation.targetSymbol]) {
@@ -335,7 +349,7 @@ function validate(document: ViewDocument): Bundle {
     }
   };
   const p = document.presentation;
-  keys(p, 'entities members groups navigation relationships classes');
+  keys(p, `entities members groups navigation relationships classes${v4 ? ' properties' : ''}`);
   const entityIds = new Set<string>(), entityRows = new Map<string, EntityPresentation>();
   for (const row of rows(p.entities)) {
     keys(row, 'entityId label secondaryLabel kindLabel searchText pathExplanation handlerId callOwnerIds description');
@@ -367,6 +381,7 @@ function validate(document: ViewDocument): Bundle {
     text(row.label, true); ref(row.callableId, 'callable', true); relationRefs(row.relationshipIds, row.entityId);
   }
   if (memberIds.size !== bundle.entities.reduce((sum, e) => sum + e.members.length, 0)) fail('member presentation is not exhaustive');
+  if (v4) validatePropertyTypes(document, cite);
   const classIds = new Set<string>();
   for (const row of rows(p.classes)) {
     keys(row, 'entityId inheritanceIds relationshipIds baseIds'); ref(row.entityId, 'class');

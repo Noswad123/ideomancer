@@ -13,6 +13,8 @@
   import SourcePanel from './SourcePanel.svelte';
   import CallObservations from './CallObservations.svelte';
   import PropertyEvidence from './PropertyEvidence.svelte';
+  import PropertyTypeEvidence from './PropertyTypeEvidence.svelte';
+  import { additionalPropertyTypes } from './property-type-view';
   import { sourceOrderedCalls } from './observations';
   import { buildNavigation, inScope, PROJECT } from './navigation';
   import EndpointGroups from './EndpointGroups.svelte';
@@ -38,7 +40,7 @@
   let scope = $state<SourceScope>(PROJECT);
   let treeExpanded = $state(new Set<string>(['project:'])), treePage = $state(0);
   let showBaseMembers = $state(false), basePage = $state(0), baseWarningPage = $state(0), projectionPage = $state(0), projectionWarningPage = $state(0);
-  let memberPage = $state({ field: 0, method: 0 }), callPage = $state(0), relationPage = $state(0);
+  let memberPage = $state({ field: 0, method: 0, declared: 0 }), callPage = $state(0), relationPage = $state(0);
   let screen = $state<'explorer' | 'interpretation'>('explorer');
   let showInventory = $state(true), showSourceTree = $state(true);
   let interpretationHeading: HTMLHeadingElement | undefined = $state();
@@ -66,6 +68,7 @@
   let history = $state.raw<Location[]>([]);
   const entities = $derived(new Map(bundle?.entities.map(entity => [entity.id, entity])));
   const selected = $derived(entities.get(selectedId));
+  const additionalProperties = $derived(bundle && selected?.kind === 'class' ? additionalPropertyTypes(bundle, selected) : []);
   const navigationNodes = $derived(new Map(bundle ? getView(bundle).presentation.navigation.nodes.map(node => [node.id, node]) : []));
   const selectedNode = $derived([...navigationNodes.values()].find(node => node.entityId === selectedId));
   const parentNode = $derived(selectedNode?.parentId ? navigationNodes.get(selectedNode.parentId) : undefined);
@@ -96,7 +99,7 @@
     closeDiagram(); closeSource(false); history = []; screen = 'explorer'; selectedId = ''; mode = 'class'; scope = PROJECT;
     treeExpanded = new Set([getView(parsed).presentation.navigation.rootId]); treePage = 0; showBaseMembers = false; basePage = 0;
     bundle = parsed; query = ''; pathFilter = ''; page = 0;
-    category = 'class'; memberPage = { field: 0, method: 0 };
+    category = 'class'; memberPage = { field: 0, method: 0, declared: 0 };
     callPage = 0; relationPage = 0; baseWarningPage = 0; projectionPage = 0; projectionWarningPage = 0;
     const ordered = [...parsed.entities].sort(compareEntities);
     const first = ordered.find(entity => entity.kind === 'class') ?? ordered.find(entity => entity.kind === 'api');
@@ -167,7 +170,7 @@
     if ((entity.kind === 'class' || entity.kind === 'api') && category !== entity.kind) { category = entity.kind; page = 0; }
     closeDiagram(); closeSource(false); selectedId = entity.id; mode = 'class';
     showBaseMembers = false; basePage = 0; baseWarningPage = 0; projectionPage = 0; projectionWarningPage = 0;
-    memberPage = { field: 0, method: 0 }; callPage = 0; relationPage = 0;
+    memberPage = { field: 0, method: 0, declared: 0 }; callPage = 0; relationPage = 0;
   }
   function navigate(entity: Entity) {
     select(entity); query = ''; pathFilter = ''; page = 0;
@@ -419,6 +422,16 @@
             </section>
           {/if}
           {#if selected.kind === 'class'}<section class="detail-section" aria-label="Direct member provenance"><h3>Declared / observed here</h3><p class="muted">The properties and methods below are direct observations on this class.</p>{#if !selected.members.length}<p class="muted">No direct members observed in this snapshot.</p>{/if}</section>{/if}
+          {#if additionalProperties.length}
+            <section class="detail-section" aria-label="Additional declared properties">
+              <h3>Additional declared properties <span class="count">{additionalProperties.length}</span></h3>
+              <p class="muted">Saved declarations without an unambiguous field member. These are not added to the saved member inventory.</p>
+              {#each additionalProperties.slice(memberPage.declared * PAGE, (memberPage.declared + 1) * PAGE) as value (value.presentation.evidenceIndex)}
+                <article class="observation"><h4>{value.presentation.label}</h4>{#key value}<PropertyTypeEvidence {bundle} {value} onSource={source => void openSource(source)} onNavigate={entity => { navigate(entity); void revealDiagram(); }} />{/key}</article>
+              {/each}
+              {#if additionalProperties.length > PAGE}<div class="pagination"><button disabled={!memberPage.declared} onclick={() => memberPage.declared--}>Previous declared properties</button><span>Page {memberPage.declared + 1}</span><button disabled={(memberPage.declared + 1) * PAGE >= additionalProperties.length} onclick={() => memberPage.declared++}>Next declared properties</button></div>{/if}
+            </section>
+          {/if}
           {#if selected.members.length}
           {#each memberSections as section}
           {@const members = selected.members.filter(member => member.kind === section.kind)}

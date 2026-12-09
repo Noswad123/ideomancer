@@ -409,7 +409,7 @@ fn store_cache_reuses_grounded_structure_and_still_rejects_rehashed_forgery() {
             .with(|count| assert_eq!(count.get(), 2, "one structural build per lock/Store"));
         assert_eq!(
             report["viewModelSha256"],
-            hash(&std::fs::read(path.join("views/view-model-v3/model.json")).unwrap())
+            hash(&std::fs::read(path.join("views/view-model-v4/model.json")).unwrap())
         );
     }
     crate::explorer::model::STRUCTURAL_BUILDS.with(|count| count.set(0));
@@ -424,8 +424,8 @@ fn store_cache_reuses_grounded_structure_and_still_rejects_rehashed_forgery() {
     }
     assert!(baseline_for_store(&store, &"0".repeat(64), &evidence_sha).is_err());
     crate::explorer::model::STRUCTURAL_BUILDS.with(|count| assert_eq!(count.get(), 1));
-    let model_path = path.join("views/view-model-v3/model.json");
-    let receipt_path = path.join("views/view-model-v3/receipt.json");
+    let model_path = path.join("views/view-model-v4/model.json");
+    let receipt_path = path.join("views/view-model-v4/receipt.json");
     let mut forged: Value = serde_json::from_slice(&std::fs::read(&model_path).unwrap()).unwrap();
     forged["presentation"]["entities"][0]["label"] = json!("Forged label");
     let bytes = encoded(&forged).unwrap();
@@ -1140,13 +1140,585 @@ fn reproject_v3(model: &mut Value) {
 
 fn callee_document() -> Value {
     let mut model = observations_document();
-    model["schemaVersion"] = json!(VERSION);
-    model["producerVersion"] = json!(POLICY);
+    model["schemaVersion"] = json!(V3_VERSION);
+    model["producerVersion"] = json!(V3_POLICY);
     model["bundle"]["entities"][0]["members"][0]["signature"] = json!("value");
     model["relationshipObservations"] =
         json!([observation("class_callee", Some("b"), Some("value"))]);
     reproject_v3(&mut model);
     model
+}
+
+fn reproject_v4(model: &mut Value) {
+    reproject_v3(model);
+    let mut projected = model["presentation"].take();
+    property_types::present(
+        &model["bundle"],
+        rows(model, "propertyTypeEvidence").unwrap(),
+        &mut projected,
+    )
+    .unwrap();
+    model["presentation"] = projected;
+}
+
+fn property_document() -> Value {
+    let mut model = callee_document();
+    model["schemaVersion"] = json!(VERSION);
+    model["producerVersion"] = json!(POLICY);
+    model["bundle"]["entities"][0]["source"]["endLine"] = json!(18);
+    model["bundle"]["entities"][0]["members"][0]["signature"] = json!("value: UNKNOWN");
+    model["propertyTypeEvidence"] = json!([{
+        "entityId":"a","memberIndex":0,"memberName":"value",
+        "declarations":[{"annotationFactId":"annotation","expression":"str","status":"saved_shape",
+            "sources":[model["bundle"]["entities"][0]["source"], source("annotation", 8)]}],
+        "candidateRelationshipIds":[model["relationshipObservations"][0]["id"]]
+    }]);
+    reproject_v4(&mut model);
+    model
+}
+
+fn property_evidence() -> Evidence {
+    let mut evidence = evidence();
+    evidence.facts.clear();
+    for (id, kind, symbol, line, end_line, value) in [
+        ("module", "module", "app.routes", 1, 1, "app.routes"),
+        ("owner", "class", "app.routes.A", 2, 50, "A"),
+        (
+            "annotation-first",
+            "attribute_annotation",
+            "app.routes.A.first",
+            10,
+            10,
+            "str",
+        ),
+        (
+            "annotation-second",
+            "attribute_annotation",
+            "app.routes.A.second",
+            20,
+            20,
+            "list[str]",
+        ),
+    ] {
+        evidence.facts.push(Fact {
+            id: id.into(),
+            kind: kind.into(),
+            path: "app/routes.py".into(),
+            symbol: symbol.into(),
+            line,
+            end_line,
+            value: value.into(),
+        });
+    }
+    evidence
+}
+
+#[test]
+fn v4_property_labels_keep_declarations_candidates_and_structural_unknown_separate() {
+    for (declarations, candidates, basis, label) in [
+        (true, true, "declared", "value: str [declared]"),
+        (true, false, "declared", "value: str [declared]"),
+        (
+            false,
+            true,
+            "candidate",
+            "value: UNKNOWN [class-callee candidate]",
+        ),
+        (false, false, "unknown", "value: UNKNOWN"),
+    ] {
+        let mut model = property_document();
+        if !declarations {
+            model["propertyTypeEvidence"][0]["declarations"] = json!([]);
+        }
+        if !candidates {
+            model["relationshipObservations"] = json!([]);
+            model["propertyTypeEvidence"][0]["candidateRelationshipIds"] = json!([]);
+        }
+        let original_bundle = model["bundle"].clone();
+        reproject_v4(&mut model);
+        validate_document(&model).unwrap();
+        assert!(baseline_version(&model).unwrap() == BaselineVersion::V4);
+        assert_eq!(model["bundle"], original_bundle);
+        assert_eq!(
+            model["bundle"]["entities"][0]["members"][0]["signature"],
+            "value: UNKNOWN"
+        );
+        let property = &model["presentation"]["properties"][0];
+        assert_eq!(property.as_object().unwrap().len(), 9);
+        assert_eq!(property["evidenceIndex"], 0);
+        assert_eq!(property["basis"], basis);
+        assert_eq!(property["label"], label);
+        assert_eq!(
+            property["typeLabel"],
+            if declarations { "str" } else { "UNKNOWN" }
+        );
+        assert!(!text(property, "explanation").is_empty());
+        assert!(!text(property, "candidateLabel").is_empty());
+        assert_eq!(model["presentation"]["members"][0]["label"], label);
+        assert_eq!(
+            model["presentation"]["members"][0]
+                .as_object()
+                .unwrap()
+                .len(),
+            5
+        );
+        assert_eq!(
+            model["propertyTypeEvidence"][0].as_object().unwrap().len(),
+            5
+        );
+        assert_eq!(
+            rows(&model["propertyTypeEvidence"][0], "declarations")
+                .unwrap()
+                .len(),
+            usize::from(declarations)
+        );
+        assert_eq!(
+            rows(
+                &model["propertyTypeEvidence"][0],
+                "candidateRelationshipIds"
+            )
+            .unwrap()
+            .len(),
+            usize::from(candidates)
+        );
+    }
+}
+
+#[test]
+fn v4_opaque_and_multiple_annotations_never_select_a_candidate_as_the_type() {
+    for (expression, status, basis, label) in [
+        (
+            "<literal>",
+            "opaque_or_clipped",
+            "opaque",
+            "value: UNKNOWN [annotation unavailable]",
+        ),
+        (
+            "int",
+            "saved_shape",
+            "multiple",
+            "value: MULTIPLE [declared annotations]",
+        ),
+    ] {
+        let mut model = property_document();
+        let mut declaration = model["propertyTypeEvidence"][0]["declarations"][0].clone();
+        declaration["expression"] = json!(expression);
+        declaration["status"] = json!(status);
+        if basis == "multiple" {
+            declaration["annotationFactId"] = json!("annotation-second");
+            declaration["sources"][1] = source("annotation-second", 9);
+            model["propertyTypeEvidence"][0]["declarations"]
+                .as_array_mut()
+                .unwrap()
+                .push(declaration);
+        } else {
+            model["propertyTypeEvidence"][0]["declarations"][0] = declaration;
+        }
+        reproject_v4(&mut model);
+        validate_document(&model).unwrap();
+        assert_eq!(model["presentation"]["properties"][0]["basis"], basis);
+        assert_eq!(model["presentation"]["members"][0]["label"], label);
+        assert_eq!(
+            rows(
+                &model["propertyTypeEvidence"][0],
+                "candidateRelationshipIds"
+            )
+            .unwrap()
+            .len(),
+            1
+        );
+        assert_eq!(
+            model["bundle"]["entities"][0]["members"][0]["signature"],
+            "value: UNKNOWN"
+        );
+    }
+}
+
+#[test]
+fn v4_declared_primitive_and_generic_inventory_needs_no_extracted_target_or_synthetic_member() {
+    let evidence = property_evidence();
+    let catalog = crate::catalog::build(&evidence, "/synthetic/project").unwrap();
+    let model = build(&catalog, &evidence, &"b".repeat(64), &"c".repeat(64)).unwrap();
+    validate_document(&model).unwrap();
+    let classes: Vec<_> = rows(&model["bundle"], "entities")
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "class")
+        .collect();
+    assert_eq!(classes.len(), 1);
+    let class = classes[0];
+    assert_eq!(class["members"], json!([]));
+    let properties = rows(&model, "propertyTypeEvidence").unwrap();
+    assert_eq!(properties.len(), 2);
+    let mut reordered: Evidence =
+        serde_json::from_value(serde_json::to_value(&evidence).unwrap()).unwrap();
+    reordered.facts.reverse();
+    assert_eq!(
+        property_types::derive(
+            &reordered,
+            &model["bundle"],
+            rows(&model, "relationshipObservations").unwrap(),
+        )
+        .unwrap(),
+        properties
+    );
+    for (i, (name, expression)) in [("first", "str"), ("second", "list[str]")]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(properties[i]["entityId"], class["id"]);
+        assert_eq!(properties[i]["memberName"], name);
+        assert!(properties[i]["memberIndex"].is_null());
+        assert_eq!(properties[i]["declarations"][0]["expression"], expression);
+        assert_eq!(properties[i]["declarations"][0]["status"], "saved_shape");
+        assert_eq!(
+            properties[i]["declarations"][0].as_object().unwrap().len(),
+            4
+        );
+        assert_eq!(properties[i]["candidateRelationshipIds"], json!([]));
+        assert_eq!(
+            model["presentation"]["properties"][i]["label"],
+            format!("{name}: {expression} [declared]")
+        );
+        assert_eq!(model["presentation"]["properties"][i]["basis"], "declared");
+    }
+    for version in [
+        BaselineVersion::V1,
+        BaselineVersion::V2,
+        BaselineVersion::V3,
+        BaselineVersion::V4,
+    ] {
+        let historical = build_version(
+            &catalog,
+            &evidence,
+            &"b".repeat(64),
+            &"c".repeat(64),
+            version,
+        )
+        .unwrap();
+        assert_eq!(historical["bundle"], model["bundle"]);
+        assert_eq!(historical["input"], model["input"]);
+        if version != BaselineVersion::V4 {
+            assert!(historical.get("propertyTypeEvidence").is_none());
+            assert!(historical["presentation"].get("properties").is_none());
+        }
+        if version == BaselineVersion::V3 {
+            assert_eq!(
+                historical["relationshipObservations"],
+                model["relationshipObservations"]
+            );
+        }
+    }
+}
+
+#[test]
+fn v4_candidates_require_exact_field_links_not_matching_names_signatures_or_sources() {
+    for member in [Value::Null, json!("other"), json!("run")] {
+        let mut model = property_document();
+        let row = &mut model["relationshipObservations"][0];
+        row["memberName"] = member;
+        row["id"] = json!(python_references::identity(row).unwrap());
+        model["propertyTypeEvidence"][0]["declarations"] = json!([]);
+        model["propertyTypeEvidence"][0]["candidateRelationshipIds"] = json!([]);
+        reproject_v4(&mut model);
+        validate_document(&model).unwrap();
+        assert_eq!(model["propertyTypeEvidence"].as_array().unwrap().len(), 1);
+        assert_eq!(model["presentation"]["properties"][0]["basis"], "unknown");
+        assert_eq!(
+            model["presentation"]["members"][0]["label"],
+            "value: UNKNOWN"
+        );
+    }
+}
+
+#[test]
+fn v4_field_method_name_collision_keeps_index_null_and_does_not_relabel_members() {
+    let evidence = property_evidence();
+    let mut owner = entity("owner", "class", "A", None, 2);
+    owner["source"]["endLine"] = json!(50);
+    owner["members"] = json!([
+        {"name":"first","kind":"field","signature":"first: UNKNOWN","source":null},
+        {"name":"first","kind":"method","signature":"first()","source":null}
+    ]);
+    let raw = bundle(vec![owner], vec![]);
+    let properties = property_types::derive(&evidence, &raw, &[]).unwrap();
+    let first = properties
+        .iter()
+        .find(|p| p["memberName"] == "first")
+        .unwrap();
+    assert!(first["memberIndex"].is_null());
+    assert_eq!(first["candidateRelationshipIds"], json!([]));
+    let mut model = document(raw, BTreeMap::new());
+    model["schemaVersion"] = json!(VERSION);
+    model["producerVersion"] = json!(POLICY);
+    model["relationshipObservations"] = json!([]);
+    model["propertyTypeEvidence"] = json!(properties);
+    reproject_v4(&mut model);
+    validate_document(&model).unwrap();
+    assert_eq!(
+        model["presentation"]["members"][0]["label"],
+        "first: UNKNOWN"
+    );
+    assert_eq!(model["presentation"]["members"][1]["label"], "first()");
+
+    model["bundle"]["entities"][0]["members"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    model["propertyTypeEvidence"] =
+        json!(property_types::derive(&evidence, &model["bundle"], &[]).unwrap());
+    reproject_v4(&mut model);
+    validate_document(&model).unwrap();
+    assert_eq!(model["propertyTypeEvidence"][0]["memberIndex"], 0);
+    assert_eq!(
+        model["presentation"]["members"][0]["label"],
+        "first: str [declared]"
+    );
+    assert_eq!(
+        model["bundle"]["entities"][0]["members"][0]["signature"],
+        "first: UNKNOWN"
+    );
+}
+
+#[test]
+fn v4_single_and_batched_interpretations_cannot_change_property_types_or_rebase_v3() {
+    let baseline = property_document();
+    let manifest = batch_manifest(&baseline, &["a"]);
+    let aggregate = aggregate_manifest(
+        &baseline,
+        vec![batch_row(&baseline, "all", "draft", &["a", "b", "fn"], &[])],
+    );
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("interpreted.json");
+    for interpreted in [
+        compose(&baseline, &manifest, &"d".repeat(64), &"e".repeat(64)).unwrap(),
+        compose_batched(&baseline, &aggregate).unwrap(),
+    ] {
+        validate_document(&interpreted).unwrap();
+        assert_eq!(
+            interpreted["propertyTypeEvidence"],
+            baseline["propertyTypeEvidence"]
+        );
+        assert_eq!(
+            interpreted["presentation"]["properties"],
+            baseline["presentation"]["properties"]
+        );
+        assert_eq!(
+            interpreted["presentation"]["members"],
+            baseline["presentation"]["members"]
+        );
+        let bytes = serde_json::to_vec_pretty(&interpreted).unwrap();
+        std::fs::write(&path, &bytes).unwrap();
+        assert_eq!(
+            read_view_capture(&path).unwrap(),
+            (interpreted.clone(), hash(&bytes))
+        );
+        for mutation in ["declaration", "property-label", "member-label"] {
+            let mut forged = interpreted.clone();
+            match mutation {
+                "declaration" => {
+                    forged["propertyTypeEvidence"][0]["declarations"][0]["expression"] =
+                        json!("bytes");
+                    reproject_v4(&mut forged);
+                }
+                "property-label" => {
+                    forged["presentation"]["properties"][0]["label"] = json!("value: bytes");
+                }
+                _ => forged["presentation"]["members"][0]["label"] = json!("value: bytes"),
+            }
+            assert!(validate_document(&forged).is_err(), "{mutation}");
+        }
+    }
+    let historical = callee_document();
+    let historical_manifest = batch_manifest(&historical, &["a"]);
+    assert!(compose(
+        &baseline,
+        &historical_manifest,
+        &"d".repeat(64),
+        &"e".repeat(64)
+    )
+    .is_err());
+}
+
+#[test]
+fn v4_javascript_keeps_property_evidence_and_presentation_empty() {
+    let mut model = property_document();
+    model["bundle"]["language"] = json!("javascript-typescript");
+    model["relationshipObservations"] = json!([]);
+    model["propertyTypeEvidence"] = json!([]);
+    reproject_v4(&mut model);
+    validate_document(&model).unwrap();
+    assert_eq!(model["presentation"]["properties"], json!([]));
+    assert_eq!(
+        model["presentation"]["members"][0]["label"],
+        "value: UNKNOWN"
+    );
+    let mut invalid = model;
+    invalid["propertyTypeEvidence"] = property_document()["propertyTypeEvidence"].clone();
+    assert!(validate_document(&invalid).is_err());
+}
+
+#[test]
+fn v4_property_contract_requires_exact_closed_shapes_and_producer_labels() {
+    for mutation in [
+        "policy",
+        "missing-evidence",
+        "missing-properties",
+        "extra-root",
+        "extra-evidence",
+        "extra-declaration",
+        "extra-property",
+        "extra-member",
+        "wrong-index",
+        "wrong-owner",
+        "duplicate",
+        "omitted-field",
+        "candidate",
+        "status",
+        "sources",
+        "global-citation",
+        "label",
+        "type-label",
+        "basis",
+        "evidence-index",
+        "explanation",
+        "candidate-label",
+        "source-count",
+        "property-count",
+    ] {
+        let mut forged = property_document();
+        match mutation {
+            "policy" => forged["producerVersion"] = json!(V3_POLICY),
+            "missing-evidence" => {
+                forged
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("propertyTypeEvidence");
+            }
+            "missing-properties" => {
+                forged["presentation"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("properties");
+            }
+            "extra-root" => forged["extra"] = Value::Null,
+            "extra-evidence" => forged["propertyTypeEvidence"][0]["extra"] = Value::Null,
+            "extra-declaration" => {
+                forged["propertyTypeEvidence"][0]["declarations"][0]["extra"] = Value::Null
+            }
+            "extra-property" => forged["presentation"]["properties"][0]["extra"] = Value::Null,
+            "extra-member" => forged["presentation"]["members"][0]["typeDisplay"] = Value::Null,
+            "wrong-index" => forged["propertyTypeEvidence"][0]["memberIndex"] = json!(1),
+            "wrong-owner" => forged["propertyTypeEvidence"][0]["entityId"] = json!("b"),
+            "duplicate" => {
+                let row = forged["propertyTypeEvidence"][0].clone();
+                forged["propertyTypeEvidence"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(row);
+            }
+            "omitted-field" => forged["propertyTypeEvidence"] = json!([]),
+            "candidate" => {
+                forged["propertyTypeEvidence"][0]["candidateRelationshipIds"] = json!([])
+            }
+            "status" => {
+                forged["propertyTypeEvidence"][0]["declarations"][0]["status"] = json!("resolved")
+            }
+            "sources" => {
+                forged["propertyTypeEvidence"][0]["declarations"][0]["sources"] = json!([])
+            }
+            "global-citation" => {
+                forged["propertyTypeEvidence"][0]["declarations"][0]["sources"][1]["endLine"] =
+                    json!(9)
+            }
+            "label" => forged["presentation"]["members"][0]["label"] = json!("value: B"),
+            "type-label" => forged["presentation"]["properties"][0]["typeLabel"] = json!("B"),
+            "basis" => forged["presentation"]["properties"][0]["basis"] = json!("candidate"),
+            "evidence-index" => forged["presentation"]["properties"][0]["evidenceIndex"] = json!(1),
+            "explanation" => {
+                forged["presentation"]["properties"][0]["explanation"] =
+                    json!("Runtime type verified")
+            }
+            "source-count" => {
+                forged["propertyTypeEvidence"][0]["declarations"][0]["sources"] =
+                    json!(vec![source("annotation", 8); 33])
+            }
+            "property-count" => forged["propertyTypeEvidence"] = json!(vec![Value::Null; 65_537]),
+            _ => forged["presentation"]["properties"][0]["candidateLabel"] = json!("Resolved type"),
+        }
+        assert!(validate_document(&forged).is_err(), "{mutation}");
+    }
+    for old in [
+        document(bundle(vec![], vec![]), BTreeMap::new()),
+        observations_document(),
+        callee_document(),
+    ] {
+        for evidence in [true, false] {
+            let mut forged = old.clone();
+            if evidence {
+                forged["propertyTypeEvidence"] = json!([]);
+            } else {
+                forged["presentation"]["properties"] = json!([]);
+            }
+            assert!(validate_document(&forged).is_err());
+        }
+    }
+}
+
+#[test]
+fn v4_saved_property_claims_are_regrounded_after_reprojection_and_receipt_rehashing() {
+    let (_temp, path) = saved_catalog_with_evidence(property_evidence());
+    let report = serde_json::to_value(export(&path).unwrap()).unwrap();
+    let model_path = std::path::Path::new(report["viewModel"].as_str().unwrap());
+    let receipt_path = std::path::Path::new(report["viewReceipt"].as_str().unwrap());
+    let original_model = std::fs::read(model_path).unwrap();
+    let original_receipt = std::fs::read(receipt_path).unwrap();
+    let baseline = read_view(model_path).unwrap();
+    assert_eq!(
+        baseline["propertyTypeEvidence"].as_array().unwrap().len(),
+        2
+    );
+    for mutation in ["expression", "member-association", "proof-id"] {
+        let mut forged = baseline.clone();
+        match mutation {
+            "expression" => {
+                forged["propertyTypeEvidence"][0]["declarations"][0]["expression"] = json!("bytes");
+            }
+            "member-association" => {
+                let first = forged["propertyTypeEvidence"][0]["declarations"].clone();
+                forged["propertyTypeEvidence"][0]["declarations"] =
+                    forged["propertyTypeEvidence"][1]["declarations"].clone();
+                forged["propertyTypeEvidence"][1]["declarations"] = first;
+            }
+            _ => {
+                let declaration = &mut forged["propertyTypeEvidence"][0]["declarations"][0];
+                let id = declaration["annotationFactId"]
+                    .as_str()
+                    .unwrap()
+                    .to_string();
+                declaration["annotationFactId"] = json!("invented-proof");
+                for source in declaration["sources"].as_array_mut().unwrap() {
+                    if source["factId"] == id {
+                        source["factId"] = json!("invented-proof");
+                    }
+                }
+            }
+        }
+        reproject_v4(&mut forged);
+        // Portable consistency cannot authenticate the saved annotation.
+        validate_document(&forged).unwrap();
+        let bytes = encoded(&forged).unwrap();
+        let receipt = storage::receipt(&forged, &bytes).unwrap();
+        std::fs::write(model_path, &bytes).unwrap();
+        std::fs::write(receipt_path, &receipt).unwrap();
+        assert!(crate::discovery::load(&path).is_err(), "{mutation}");
+        assert!(export(&path).is_err(), "{mutation}");
+        assert_eq!(std::fs::read(model_path).unwrap(), bytes);
+        assert_eq!(std::fs::read(receipt_path).unwrap(), receipt);
+        std::fs::write(model_path, &original_model).unwrap();
+        std::fs::write(receipt_path, &original_receipt).unwrap();
+        crate::discovery::load(&path).unwrap();
+    }
 }
 
 #[test]
@@ -1249,7 +1821,7 @@ fn class_callee_is_v3_only_resolved_and_links_only_an_explicit_matching_field() 
 
 #[test]
 fn v3_requires_exact_policy_closed_fields_and_bounded_observations() {
-    for policy in [LEGACY_POLICY, V2_POLICY, "view-model-unknown"] {
+    for policy in [LEGACY_POLICY, V2_POLICY, POLICY, "view-model-unknown"] {
         let mut invalid = callee_document();
         invalid["producerVersion"] = json!(policy);
         assert!(validate_document(&invalid).is_err(), "{policy}");
@@ -1565,7 +2137,12 @@ fn all_versions_baseline_and_interpreted_portable_readers_preserve_exact_documen
     assert_eq!(legacy.as_object().unwrap().len(), 6);
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("model.json");
-    for baseline in [legacy.clone(), observations_document(), callee_document()] {
+    for baseline in [
+        legacy.clone(),
+        observations_document(),
+        callee_document(),
+        property_document(),
+    ] {
         let mut manifest = batch_manifest(&baseline, &["a"]);
         if baseline["schemaVersion"] != LEGACY_VERSION {
             manifest["entityOverrides"][0]["evidenceIds"] = json!(["annotation"]);
@@ -1580,6 +2157,18 @@ fn all_versions_baseline_and_interpreted_portable_readers_preserve_exact_documen
             interpreted["presentation"]["relationships"],
             baseline["presentation"]["relationships"]
         );
+        assert_eq!(
+            interpreted["propertyTypeEvidence"],
+            baseline["propertyTypeEvidence"]
+        );
+        assert_eq!(
+            interpreted["presentation"]["properties"],
+            baseline["presentation"]["properties"]
+        );
+        assert_eq!(
+            interpreted["presentation"]["members"],
+            baseline["presentation"]["members"]
+        );
         for model in [baseline, interpreted] {
             let raw = serde_json::to_vec_pretty(&model).unwrap();
             std::fs::write(&path, &raw).unwrap();
@@ -1588,8 +2177,8 @@ fn all_versions_baseline_and_interpreted_portable_readers_preserve_exact_documen
     }
     let manifest = batch_manifest(&legacy, &["a"]);
     let mut upgraded = legacy;
-    upgraded["schemaVersion"] = json!(VERSION);
-    upgraded["producerVersion"] = json!(POLICY);
+    upgraded["schemaVersion"] = json!(V3_VERSION);
+    upgraded["producerVersion"] = json!(V3_POLICY);
     upgraded["relationshipObservations"] = json!([]);
     reproject_v3(&mut upgraded);
     validate_document(&upgraded).unwrap();
@@ -1597,7 +2186,7 @@ fn all_versions_baseline_and_interpreted_portable_readers_preserve_exact_documen
 }
 
 #[test]
-fn v3_export_preserves_explorer_v1_v2_bytes_receipts_and_mtimes() {
+fn v4_export_preserves_explorer_v1_v2_v3_bytes_receipts_and_mtimes() {
     let (_temp, path) = saved_catalog();
     crate::explorer::export(&path).unwrap();
     let store = crate::discovery::load(&path).unwrap();
@@ -1605,6 +2194,7 @@ fn v3_export_preserves_explorer_v1_v2_bytes_receipts_and_mtimes() {
     for (name, version) in [
         ("view-model", BaselineVersion::V1),
         ("view-model-v2", BaselineVersion::V2),
+        ("view-model-v3", BaselineVersion::V3),
     ] {
         let canonical = canonical_version(
             &store.catalog,
@@ -1633,6 +2223,8 @@ fn v3_export_preserves_explorer_v1_v2_bytes_receipts_and_mtimes() {
         "views/view-model/receipt.json",
         "views/view-model-v2/model.json",
         "views/view-model-v2/receipt.json",
+        "views/view-model-v3/model.json",
+        "views/view-model-v3/receipt.json",
     ]
     .into_iter()
     .map(|name| {
@@ -1650,7 +2242,7 @@ fn v3_export_preserves_explorer_v1_v2_bytes_receipts_and_mtimes() {
         assert_eq!(report["reused"], reused);
         assert_eq!(
             report["viewModel"],
-            json!(path.join("views/view-model-v3/model.json"))
+            json!(path.join("views/view-model-v4/model.json"))
         );
         let store = crate::discovery::load(&path).unwrap();
         assert_eq!(
@@ -1667,7 +2259,7 @@ fn v3_export_preserves_explorer_v1_v2_bytes_receipts_and_mtimes() {
         let state: Vec<_> = ["model.json", "receipt.json"]
             .into_iter()
             .map(|name| {
-                let file = path.join("views/view-model-v3").join(name);
+                let file = path.join("views/view-model-v4").join(name);
                 (
                     std::fs::read(&file).unwrap(),
                     std::fs::metadata(file).unwrap().modified().unwrap(),
@@ -1679,8 +2271,17 @@ fn v3_export_preserves_explorer_v1_v2_bytes_receipts_and_mtimes() {
         }
         current = Some(state);
     }
-    let newest = read_view(&path.join("views/view-model-v3/model.json")).unwrap();
+    let newest = read_view(&path.join("views/view-model-v4/model.json")).unwrap();
     let newest_bytes = encoded(&newest).unwrap();
+    let current_slot: Vec<_> = ["model.json", "receipt.json"]
+        .into_iter()
+        .map(|name| {
+            let file = path.join("views/view-model-v4").join(name);
+            let bytes = std::fs::read(&file).unwrap();
+            let modified = std::fs::metadata(&file).unwrap().modified().unwrap();
+            (file, bytes, modified)
+        })
+        .collect();
     for (slot, canonical) in &previous {
         let mut forged = canonical.document.clone();
         forged["presentation"]["entities"][0]["label"] = json!("Forged historical label");
@@ -1693,6 +2294,13 @@ fn v3_export_preserves_explorer_v1_v2_bytes_receipts_and_mtimes() {
             assert!(export(&path).is_err());
             assert_eq!(std::fs::read(slot.join("model.json")).unwrap(), *bytes);
             assert_eq!(std::fs::read(slot.join("receipt.json")).unwrap(), receipt);
+            for (file, bytes, modified) in &current_slot {
+                assert_eq!(&std::fs::read(file).unwrap(), bytes);
+                assert_eq!(
+                    &std::fs::metadata(file).unwrap().modified().unwrap(),
+                    modified
+                );
+            }
         }
         std::fs::write(slot.join("model.json"), &canonical.bytes).unwrap();
         std::fs::write(
@@ -1704,15 +2312,17 @@ fn v3_export_preserves_explorer_v1_v2_bytes_receipts_and_mtimes() {
     }
     // Valid historical bytes cannot occupy the new slot either.
     for (_, canonical) in previous {
-        let slot = path.join("views/view-model-v3");
+        let slot = path.join("views/view-model-v4");
         std::fs::write(slot.join("model.json"), &canonical.bytes).unwrap();
-        std::fs::write(
-            slot.join("receipt.json"),
-            storage::receipt(&canonical.document, &canonical.bytes).unwrap(),
-        )
-        .unwrap();
+        let receipt = storage::receipt(&canonical.document, &canonical.bytes).unwrap();
+        std::fs::write(slot.join("receipt.json"), &receipt).unwrap();
         assert!(crate::discovery::load(&path).is_err());
         assert!(export(&path).is_err());
+        assert_eq!(
+            std::fs::read(slot.join("model.json")).unwrap(),
+            canonical.bytes
+        );
+        assert_eq!(std::fs::read(slot.join("receipt.json")).unwrap(), receipt);
     }
 }
 
@@ -1782,6 +2392,14 @@ fn saved_python_observations_are_derived_and_regrounded_not_just_rehashed() {
         .collect();
     model["presentation"] =
         presentation::build_v3(&model["bundle"], &receivers, &effective).unwrap();
+    let mut projected = model["presentation"].take();
+    property_types::present(
+        &model["bundle"],
+        rows(&model, "propertyTypeEvidence").unwrap(),
+        &mut projected,
+    )
+    .unwrap();
+    model["presentation"] = projected;
     validate_document(&model).unwrap(); // Portable consistency is not authenticity.
     let bytes = encoded(&model).unwrap();
     std::fs::write(model_path, &bytes).unwrap();
@@ -1791,7 +2409,7 @@ fn saved_python_observations_are_derived_and_regrounded_not_just_rehashed() {
 }
 
 #[test]
-fn v3_reidentified_callee_expression_member_and_proofs_require_saved_fact_grounding() {
+fn v4_reidentified_callee_expression_member_and_proofs_require_saved_fact_grounding() {
     let mut evidence = evidence();
     evidence.facts.clear();
     for (id, kind, symbol, line, end_line, value) in [
@@ -1836,7 +2454,11 @@ fn v3_reidentified_callee_expression_member_and_proofs_require_saved_fact_ground
     let store = crate::discovery::load(&path).unwrap();
     let catalog_sha = hash(&std::fs::read(path.join("catalog.json")).unwrap());
     let evidence_sha = hash(&std::fs::read(path.join("evidence.json")).unwrap());
-    for version in [BaselineVersion::V1, BaselineVersion::V2] {
+    for version in [
+        BaselineVersion::V1,
+        BaselineVersion::V2,
+        BaselineVersion::V3,
+    ] {
         let historical = build_version(
             &store.catalog,
             &store.evidence,
@@ -1850,11 +2472,18 @@ fn v3_reidentified_callee_expression_member_and_proofs_require_saved_fact_ground
         assert_eq!(historical["input"], baseline["input"]);
         if version == BaselineVersion::V1 {
             assert!(historical.get("relationshipObservations").is_none());
-        } else {
+        } else if version == BaselineVersion::V2 {
             assert!(rows(&historical, "relationshipObservations")
                 .unwrap()
                 .iter()
                 .all(|row| row["kind"] != "class_callee"));
+        } else {
+            assert_eq!(
+                historical["relationshipObservations"],
+                baseline["relationshipObservations"]
+            );
+            assert!(historical.get("propertyTypeEvidence").is_none());
+            assert!(historical["presentation"].get("properties").is_none());
         }
     }
     let position = rows(&baseline, "relationshipObservations")
@@ -1883,7 +2512,15 @@ fn v3_reidentified_callee_expression_member_and_proofs_require_saved_fact_ground
             _ => row["sources"] = json!([row["sources"][0]]),
         }
         row["id"] = json!(python_references::identity(row).unwrap());
-        reproject_v3(&mut forged);
+        let effective: Vec<_> = rows(&forged["bundle"], "relationships")
+            .unwrap()
+            .iter()
+            .chain(rows(&forged, "relationshipObservations").unwrap())
+            .cloned()
+            .collect();
+        forged["propertyTypeEvidence"] =
+            json!(property_types::derive(&store.evidence, &forged["bundle"], &effective).unwrap());
+        reproject_v4(&mut forged);
         validate_document(&forged).unwrap();
         let bytes = encoded(&forged).unwrap();
         let receipt = storage::receipt(&forged, &bytes).unwrap();

@@ -3,6 +3,8 @@
   import { propertyEvidencePreview, propertyObservations } from './observations';
   import { displayLabel } from './presentation';
   import { getView, memberView, relationshipView, isRelationshipObservation } from './view-model';
+  import { propertyTypeView } from './property-type-view';
+  import PropertyTypeEvidence from './PropertyTypeEvidence.svelte';
 
   let { bundle, ownerId, member, onSource, onNavigate }: {
     bundle: Bundle; ownerId: string; member: Member;
@@ -11,7 +13,10 @@
   const PAGE = 30;
   let open = $state(false), page = $state(0);
   let summary: HTMLElement | undefined;
-  const preview = $derived(propertyEvidencePreview(bundle, ownerId, member));
+  const typeView = $derived(propertyTypeView(bundle, ownerId, member));
+  const candidateIds = $derived(new Set(typeView?.evidence.candidateRelationshipIds ?? []));
+  const preview = $derived(propertyEvidencePreview(bundle, ownerId, member, candidateIds));
+  const total = $derived(memberView(member).relationshipIds.length);
   const observations = $derived(open ? propertyObservations(bundle, ownerId, member) : []);
   const callable = $derived(bundle.entities.find(entity => entity.id === memberView(member).callableId));
   const currentPage = $derived(Math.min(page, Math.max(0, Math.ceil(observations.length / PAGE) - 1)));
@@ -19,7 +24,7 @@
 
 <div class="property-record">
 <details class="property-evidence" bind:open>
-  <summary bind:this={summary}>{memberView(member).label}{#if preview.total}<span class="property-evidence-count">{preview.total} evidence {preview.total === 1 ? 'observation' : 'observations'}</span>{/if}</summary>
+  <summary bind:this={summary}>{memberView(member).label}{#if total}<span class="property-evidence-count">{total} evidence {total === 1 ? 'observation' : 'observations'}</span>{/if}</summary>
   {#if open}
     <p class="eyebrow">Property evidence</p>
     <p class="muted">Saved signature</p>
@@ -49,6 +54,8 @@
             {#if isRelationshipObservation(relationship)}
               <code>{relationship.expression}</code>
               <span>{relationship.targetSymbol}</span>
+            {/if}
+            {#if typeView || isRelationshipObservation(relationship)}
               {#each relationship.sources as source}<code>{source.path}:{source.line}-{source.endLine}</code><button onclick={() => onSource(source)}>View relationship source</button>{/each}
             {/if}
           </li>
@@ -64,6 +71,9 @@
     {/if}
   {/if}
 </details>
+{#if typeView}
+  {#key typeView}<PropertyTypeEvidence {bundle} value={typeView} {onSource} {onNavigate} />{/key}
+{/if}
 {#if !open}
   <section class="property-evidence-preview" aria-label={`Related evidence for ${memberView(member).label}`}>
     {#if preview.total}
@@ -86,7 +96,7 @@
       {/if}
       <p class="muted">Related evidence is not a resolved property type or runtime guarantee.</p>
     {:else}
-      <p class="muted">No linked class evidence in this snapshot.</p>
+      <p class="muted">{typeView && candidateIds.size ? 'No additional linked class evidence in this snapshot.' : 'No linked class evidence in this snapshot.'}</p>
     {/if}
   </section>
 {/if}

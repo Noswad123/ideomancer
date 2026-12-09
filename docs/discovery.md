@@ -47,12 +47,12 @@ for JS/TS; remove/unset them. `--python-backend native` is Python-only.
 to the invocation cwd. Parents and a readable application-named current directory
 are created. Use the reported `catalogDirectory` as `SAVEDDIR`; do not guess its
 name. Extraction saves catalog/evidence/receipts plus baseline
-`views/view-model-v3/model.json` and its receipt. This default outer document is
-`ideomancer.view-model.v3` / `view-model-3`, with saved-evidence relationship
+`views/view-model-v4/model.json` and its receipt. This default outer document is
+`ideomancer.view-model.v4` / `view-model-4`, with saved-evidence relationship
 observations outside the unchanged `ideomancer.explorer.v1` / `explorer-1` bundle.
-Existing `views/view-model` v1, `views/view-model-v2` and `views/explorer` artifacts
+Existing `views/view-model` v1, `views/view-model-v2`, `views/view-model-v3` and `views/explorer` artifacts
 are retained and validated without rewrite, including old canonical producers and
-portable readers. The unchanged v1 export report points to the v3 model
+portable readers. The unchanged v1 export report points to the v4 model
 path/hash; see the [pipeline contract](pipeline-contract.md).
 
 V3 adds `class_callee` to the six frozen v2 observation kinds, retaining the same
@@ -64,6 +64,19 @@ unannotated fields remain `UNKNOWN`. Unsupported/ambiguous/unknown calls abstain
 without presumed-class boundaries; raw calls remain. No new extractor,
 re-extraction, runtime or AI is needed when saved evidence suffices. See
 [proof rules, synthetic example, limits and check plan](pipeline-contract.md#static-class-callee-references-v3).
+
+V4 inherits those frozen relationships unchanged and adds `propertyTypeEvidence`
+and `presentation.properties`. Explicit saved class-body annotations (including
+primitive/generic shapes without class targets) remain separate from **Assignment
+class-callee candidates**. Declaration-only properties have null member indices
+and a separate paginated UI section, not new bundle fields. A unique existing
+field can display a producer `[declared]` label in details/graph while its saved
+`UNKNOWN` signature remains unchanged. All-kind name collisions prevent member
+relabeling/candidates. Method-local and `self.field` annotations are not saved and
+cannot be reconstructed; no parameter/store propagation is added. Opaque/redacted/
+clipped or multiple declarations retain uncertainty, not a guessed winning type.
+JS/TS v4 property arrays are empty and preserve typed member metadata. See the
+[v4 proof, status rules, budgets and check plan](pipeline-contract.md#saved-property-type-evidence-v4).
 
 Extraction's first page and `--list` default to 20 items, maximum 100; offset
 defaults to zero. `--query` is a literal case-insensitive substring over candidate
@@ -139,7 +152,7 @@ explicit `--openapi` as API-only before contract access.
    there are no include/exclude flags. Completeness concerns that selected scope.
 2. `explore --list`, `--export` and static selections verify saved receipts and
    rebuild grounded claims from saved evidence, not live source. The browser reads
-   default `ideomancer.view-model.v3` and retains exact v1/v2 readability, not raw
+    default `ideomancer.view-model.v4` and retains exact v1–v3 readability, not raw
    legacy bundle JSON. Existing saved catalogs
    pass through the producer adapter; see [explorer](explorer.md).
 3. Optional `interpret` consumes verified frozen saved input (including partial
@@ -284,6 +297,8 @@ ideomancer explore .ideomancer/interpretations/worker/view-model.json --no-sourc
   [JS/TS analysis](javascript-typescript-analysis.md).
 - `src/cli.rs`, `src/discovery.rs`, `src/catalog.rs`: dispatch, saved selection and receipts.
 - `src/view_model.rs`, `src/view_model/`: producer labels, links, groups, tree and storage.
+- `src/view_model/property_types.rs`: bounded v4 class-body declaration evidence
+  and separate existing class-callee candidates; no extractor/schema change.
 - `src/interpretation.rs`, `src/interpretation/protocol.rs`: frozen input and draft annotations.
 - `src/render/class_uml.rs`, `src/render/endpoint.rs`, `src/openapi.rs`,
   `src/router_context.rs`: bounded static projections and contract/guard proof.

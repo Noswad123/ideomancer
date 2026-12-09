@@ -12,7 +12,7 @@ import { createSessionMiddleware } from '../session-server.js';
 // @ts-expect-error Server-only JavaScript is outside the client TS project.
 import { loadSnapshot, loadSourceRoot, parseArgs } from '../explore.js';
 import type { Bundle } from '../src/model';
-import { canonicalJSON, fixture, viewFixture, relationshipViewFixture, classCalleeViewFixture } from './fixture';
+import { canonicalJSON, fixture, viewFixture, relationshipViewFixture, classCalleeViewFixture, propertyTypeViewFixture } from './fixture';
 
 const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 const token = 'a'.repeat(64);
@@ -211,16 +211,22 @@ describe('verified on-demand source reader', () => {
 });
 
 describe('source HTTP boundary', () => {
-  it.each(['v1', 'v2', 'v3', 'v3-wrong-policy', 'v3-missing-observations'])('authenticates canonical %s requests and never sends malformed private routes downstream', async version => {
+  it.each(['v1', 'v2', 'v3', 'v4', 'v3-wrong-policy', 'v3-missing-observations', 'v4-extra-root', 'v4-extra-property', 'v4-label', 'v4-citation'])('authenticates canonical %s requests and never sends malformed private routes downstream', async version => {
     await temporary(async root => {
       await writeFile(join(root, 'sample.py'), 'source-only-secret');
-      const document = version.startsWith('v3') ? classCalleeViewFixture() : version === 'v2' ? relationshipViewFixture() : viewFixture(bundleFor('source-only-secret'));
+      const document = version.startsWith('v4') ? propertyTypeViewFixture() : version.startsWith('v3') ? classCalleeViewFixture() : version === 'v2' ? relationshipViewFixture() : viewFixture(bundleFor('source-only-secret'));
       if (version !== 'v1') {
         document.bundle.files[0].sha256 = hash('source-only-secret');
         document.input.bundleSha256 = hash(canonicalJSON(document.bundle));
       }
       if (version === 'v3-wrong-policy') Object.assign(document, { producerVersion: 'view-model-2' });
       if (version === 'v3-missing-observations') Reflect.deleteProperty(document, 'relationshipObservations');
+      if (version === 'v4-extra-root') Object.assign(document, { extra: true });
+      if (document.schemaVersion === 'ideomancer.view-model.v4') {
+        if (version === 'v4-extra-property') Object.assign(document.presentation.properties[0], { extra: true });
+        if (version === 'v4-label') document.presentation.properties[0].label = 'forged';
+        if (version === 'v4-citation') document.propertyTypeEvidence[2].declarations[0].sources.push({ ...document.bundle.entities[0].source, line: 999 });
+      }
       const bytes = Buffer.from(JSON.stringify(document));
       const original = Buffer.from(bytes);
       const middleware = createSessionMiddleware(bytes, token, { sourceRoot: root });
@@ -240,7 +246,7 @@ describe('source HTTP boundary', () => {
             req.on('error', reject); req.end();
           });
         const result = await get();
-        if (version === 'v3-wrong-policy' || version === 'v3-missing-observations') {
+        if (version.includes('-')) {
           expect(result.status).toBe(503);
           expect(JSON.parse(result.body)).toEqual({ error: 'source_unavailable' });
           expect(downstream).toBe(0);
@@ -291,7 +297,7 @@ async function exported(base: string, savedChanges = {}, version = 'v1') {
   await mkdir(sourceRoot);
   await mkdir(slot, { recursive: true });
   await mkdir(viewSlot);
-  const document = version === 'v3' ? classCalleeViewFixture() : version === 'v2' ? relationshipViewFixture() : viewFixture(bundleFor('not persisted source'));
+  const document = version === 'v4' ? propertyTypeViewFixture() : version === 'v3' ? classCalleeViewFixture() : version === 'v2' ? relationshipViewFixture() : viewFixture(bundleFor('not persisted source'));
   const bundle = document.bundle;
   bundle.complete = true; bundle.warnings = [];
   const legacyBytes = Buffer.from(JSON.stringify(bundle));
@@ -324,12 +330,12 @@ async function exported(base: string, savedChanges = {}, version = 'v1') {
 }
 
 describe('launcher source root binding', () => {
-  it.each(['v2', 'v3'])('captures %s in its separate slot with unchanged legacy receipts and source-root binding', async version => {
+  it.each(['v2', 'v3', 'v4'])('captures %s in its separate slot with unchanged legacy receipts and source-root binding', async version => {
     await temporary(async base => {
       const saved = await exported(base, {}, version);
       const document = JSON.parse(saved.captured.toString());
       expect(document.schemaVersion).toBe(`ideomancer.view-model.${version}`);
-      expect(document.relationshipObservations).toHaveLength(version === 'v3' ? 4 : 3);
+      expect(document.relationshipObservations).toHaveLength(version === 'v2' ? 3 : 4);
       expect(document.bundle.relationships).toEqual([]);
       expect(document.bundle.coverage.relationships).toBe(0);
       expect(await loadSourceRoot(saved.directory, saved.captured)).toBe(saved.sourceRoot);
@@ -350,6 +356,16 @@ describe('launcher source root binding', () => {
       saved.report.viewModel = join(next, 'model.json');
       saved.report.viewReceipt = join(next, 'receipt.json');
       await expect(loadSnapshot(saved.directory, { code: 0, stdout: JSON.stringify(saved.report) })).rejects.toThrow(/slot mismatch|artifact paths/);
+    });
+  });
+
+  it('rejects a v4 document in the frozen v3 slot with matching digests', async () => {
+    await temporary(async base => {
+      const saved = await exported(base, {}, 'v4');
+      const next = join(saved.directory, 'views', 'view-model-v3');
+      await rename(join(saved.directory, 'views', 'view-model-v4'), next);
+      saved.report.viewModel = join(next, 'model.json'); saved.report.viewReceipt = join(next, 'receipt.json');
+      await expect(loadSnapshot(saved.directory, { code: 0, stdout: JSON.stringify(saved.report) })).rejects.toThrow(/slot mismatch/);
     });
   });
 
@@ -430,13 +446,13 @@ describe('launcher source root binding', () => {
     });
   });
 
-  it.each(['v1', 'v2', 'v3'])('requires an explicit portable %s source grant, independent of adjacent catalogs', async version => {
+  it.each(['v1', 'v2', 'v3', 'v4'])('requires an explicit portable %s source grant, independent of adjacent catalogs', async version => {
     await temporary(async base => {
       const sourceRoot = join(base, 'source');
       await mkdir(sourceRoot);
       await writeFile(join(sourceRoot, 'sample.py'), 'verified portable source');
       const path = join(base, 'portable.json');
-      const document = version === 'v3' ? classCalleeViewFixture() : version === 'v2' ? relationshipViewFixture() : viewFixture(bundleFor('verified portable source'));
+      const document = version === 'v4' ? propertyTypeViewFixture() : version === 'v3' ? classCalleeViewFixture() : version === 'v2' ? relationshipViewFixture() : viewFixture(bundleFor('verified portable source'));
       document.bundle.complete = true; document.bundle.warnings = [];
       document.bundle.files[0].sha256 = hash('verified portable source');
       document.input.bundleSha256 = hash(canonicalJSON(document.bundle));
@@ -463,15 +479,20 @@ describe('launcher source root binding', () => {
     });
   });
 
-  it.each(['v2', 'v3'])('rejects rehashed portable %s capture with forged identity or schema/policy/property mismatch', async version => {
+  it.each(['v2', 'v3', 'v4'])('rejects rehashed portable %s capture with forged identity or schema/policy/property mismatch', async version => {
     await temporary(async base => {
       const path = join(base, 'portable.json');
-      for (const change of ['id', 'schema', 'policy', 'property', ...(version === 'v3' ? ['unresolved', 'v2-class-callee'] : [])]) {
-        const document = version === 'v3' ? classCalleeViewFixture() : relationshipViewFixture();
+      for (const change of ['id', 'schema', 'policy', 'property', ...(version !== 'v2' ? ['unresolved', 'v2-class-callee'] : []), ...(version === 'v4' ? ['property-label', 'property-evidence', 'citation'] : [])]) {
+        const document = version === 'v4' ? propertyTypeViewFixture() : version === 'v3' ? classCalleeViewFixture() : relationshipViewFixture();
         if (change === 'id') document.relationshipObservations.at(-1)!.expression = 'ChangedAlias';
-        if (change === 'schema') Object.assign(document, { schemaVersion: 'ideomancer.view-model.v4' });
+        if (change === 'schema') Object.assign(document, { schemaVersion: 'ideomancer.view-model.v99' });
         if (change === 'policy') Object.assign(document, { producerVersion: 'view-model-1' });
         if (change === 'property') Object.assign(document.relationshipObservations[0], { extra: true });
+        if (document.schemaVersion === 'ideomancer.view-model.v4') {
+          if (change === 'property-label') document.presentation.properties[0].label = 'forged';
+          if (change === 'property-evidence') Object.assign(document.propertyTypeEvidence[0], { extra: true });
+          if (change === 'citation') document.propertyTypeEvidence[2].declarations[0].sources.push({ ...document.bundle.entities[0].source, line: 999 });
+        }
         if (change === 'v2-class-callee') Object.assign(document, { schemaVersion: 'ideomancer.view-model.v2', producerVersion: 'view-model-2' });
         if (change === 'unresolved') {
           const row = document.relationshipObservations[3];

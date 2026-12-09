@@ -421,7 +421,7 @@ for (const language of ['python', 'javascript'] as const) test(`native ${languag
     const contents = language === 'python' ? [
       'router = Router()', 'other = Router()', "@router.get('')", 'def root():', '    pass',
       "@router.get('/')", 'def slash():', '    pass', "@other.get('/other')", 'def other_route():', '    pass', '',
-      'class Store:', '    pass', '', 'class Worker:', '    def __init__(self):', '        self.store = Store()', ''
+      'class Store:', '    pass', '', 'class Worker:', '    store: Store', '    declaration_only: list[str]', '    def __init__(self):', '        self.store = Store()', ''
     ].join('\n') : [
       'module.exports = (router) => {', '  function named(request, response) { return request; }',
       "  router.get('', named);", "  router.get('/', (request, response) => request);", '};', ''
@@ -472,9 +472,9 @@ for (const language of ['python', 'javascript'] as const) test(`native ${languag
       await expect(routes(rendered)).toHaveCount(group.entityIds.length);
     }
     if (language === 'python') {
-      expect(exported.schemaVersion).toBe('ideomancer.view-model.v3');
-      expect(exported.producerVersion).toBe('view-model-3');
-      if (exported.schemaVersion !== 'ideomancer.view-model.v3') throw new Error('Expected native Python v3 view');
+      expect(exported.schemaVersion).toBe('ideomancer.view-model.v4');
+      expect(exported.producerVersion).toBe('view-model-4');
+      if (exported.schemaVersion !== 'ideomancer.view-model.v4') throw new Error('Expected native Python v4 view');
       const evidence: { facts: { id: string; kind: string; path: string; line: number; endLine: number; symbol: string; value: string }[] } =
         JSON.parse(await readFile(join(catalog, 'evidence.json'), 'utf8'));
       const module = evidence.facts.filter(fact => fact.kind === 'module' && fact.path === file);
@@ -515,7 +515,20 @@ for (const language of ['python', 'javascript'] as const) test(`native ${languag
       expect(member.signature).toBe('store: UNKNOWN');
       expect(member.source).toMatchObject({ path: file, line: callLine, endLine: callLine });
       const memberPresentation = exported.presentation.members.find(row => row.entityId === worker.id && row.memberIndex === memberIndex);
-      expect(memberPresentation?.relationshipIds).toEqual([reference.id]);
+      expect(memberPresentation?.relationshipIds).toContain(reference.id);
+      expect(memberPresentation?.label).toBe('store: Store [declared]');
+      const propertyEvidence = exported.propertyTypeEvidence.find(row => row.entityId === worker.id && row.memberIndex === memberIndex)!;
+      expect(propertyEvidence.candidateRelationshipIds).toEqual([reference.id]);
+      expect(propertyEvidence.declarations).toHaveLength(1);
+      expect(propertyEvidence.declarations[0]).toMatchObject({ expression: 'Store', status: 'saved_shape' });
+      const declarationOnly = exported.propertyTypeEvidence.find(row => row.entityId === worker.id && row.memberName === 'declaration_only')!;
+      expect(declarationOnly.memberIndex).toBeNull();
+      expect(worker.members.some(row => row.name === 'declaration_only')).toBe(false);
+      for (const row of [propertyEvidence, declarationOnly]) for (const declaration of row.declarations) for (const citation of declaration.sources) {
+        const fact = evidence.facts.find(fact => fact.id === citation.factId)!;
+        expect(fact).toBeDefined();
+        expect(citation).toEqual({ factId: fact.id, path: fact.path, line: fact.line, endLine: fact.endLine });
+      }
 
       await page.getByRole('navigation', { name: 'Entity categories', exact: true }).getByRole('button', { name: /^Classes/ }).click();
       await page.getByLabel('Search names & symbols', { exact: true }).fill(worker.symbol);
@@ -525,11 +538,12 @@ for (const language of ['python', 'javascript'] as const) test(`native ${languag
       const property = page.locator('details.property-evidence').filter({ has: page.locator('summary', { hasText: /^store:/ }) });
       const sourceRequests: string[] = [];
       page.on('request', request => { if (new URL(request.url()).pathname === '/__ideomancer/source') sourceRequests.push(request.url()); });
-      const preview = page.getByRole('region', { name: `Related evidence for ${memberPresentation!.label}`, exact: true });
+      const preview = page.getByRole('region', { name: `Property type evidence for ${memberPresentation!.label}`, exact: true });
       await expect(property).not.toHaveAttribute('open', '');
-      await expect(property.locator('summary')).toContainText('store: UNKNOWN');
-      await expect(preview.getByText('static class-callee reference', { exact: true })).toBeVisible();
-      const previewRelated = preview.getByRole('button', { name: 'Inspect related class Store', exact: true });
+      await expect(property.locator('summary')).toContainText('store: Store [declared]');
+      await expect(preview.getByRole('heading', { name: 'Saved annotation declarations', exact: true })).toBeVisible();
+      await expect(preview.getByRole('heading', { name: 'Assignment class-callee candidates', exact: true })).toBeVisible();
+      const previewRelated = preview.getByRole('button', { name: 'Inspect candidate class Store', exact: true });
       await expect(previewRelated).toHaveText('Store');
       await expect(previewRelated).toHaveAttribute('data-entity-id', store.id);
       await previewRelated.focus();
@@ -538,22 +552,26 @@ for (const language of ['python', 'javascript'] as const) test(`native ${languag
       await expect(entries.locator(`button[data-entity-id="${store.id}"]`)).toHaveAttribute('aria-pressed', 'true');
       await back(page).click();
       await expect(page.getByRole('heading', { name: 'Worker', exact: true, level: 2 })).toBeVisible();
-      await expect(property.locator('summary')).toContainText('store: UNKNOWN');
+      await expect(property.locator('summary')).toContainText('store: Store [declared]');
       await expect(preview).toBeVisible();
       await expect(page.getByRole('region', { name: 'Local source', exact: true })).toHaveCount(0);
       expect(sourceRequests).toEqual([]);
       expect(served).toEqual(exported);
       await property.locator('summary').click();
-      await expect(preview).toBeHidden();
+      await expect(preview).toBeVisible();
       await expect(property.locator('pre')).toHaveText('store: UNKNOWN');
-      const linked = property.locator(`[data-relationship-id="${reference.id}"]`);
-      await expect(linked).toContainText('static class-callee reference');
-      const related = linked.getByRole('button', { name: 'Inspect related class Store', exact: true });
+      const genericReference = property.locator(`[data-relationship-id="${reference.id}"]`);
+      await expect(genericReference).toContainText('static class-callee reference');
+      await expect(genericReference.getByRole('button', { name: 'Inspect related class Store', exact: true })).toHaveAttribute('data-entity-id', store.id);
+      await expect(genericReference.getByRole('button', { name: 'View relationship source', exact: true })).toHaveCount(reference.sources.length);
+      const linked = preview.locator(`[data-relationship-id="${reference.id}"]`);
+      await expect(linked).toContainText('Store()');
+      const related = linked.getByRole('button', { name: 'Inspect candidate class Store', exact: true });
       await expect(related).toHaveAttribute('data-entity-id', store.id);
       const sourcePanel = page.getByRole('region', { name: 'Local source', exact: true });
       const callCitationIndex = reference.sources.findIndex(source => source.factId === calls[0].id);
       const fileIndex = exported.bundle.files.findIndex(source => source.path === file);
-      for (const action of [linked.getByRole('button', { name: 'View relationship source', exact: true }).nth(callCitationIndex),
+      for (const action of [linked.getByRole('button', { name: 'View candidate source', exact: true }).nth(callCitationIndex),
         property.getByRole('button', { name: 'View property source', exact: true })]) {
         const [sourceResponse] = await Promise.all([
           page.waitForResponse(response => {
@@ -577,11 +595,20 @@ for (const language of ['python', 'javascript'] as const) test(`native ${languag
       await expect(page.getByRole('heading', { name: 'Worker', exact: true, level: 2 })).toBeVisible();
       await expect(entries.locator(`button[data-entity-id="${worker.id}"]`)).toHaveAttribute('aria-pressed', 'true');
       await expect(sourcePanel).toHaveCount(0);
+      const additional = page.getByRole('region', { name: 'Additional declared properties', exact: true });
+      await expect(additional).toContainText('declaration_only: list[str] [declared]');
+      const annotationIndex = declarationOnly.declarations[0].sources.findIndex(source => source.factId === declarationOnly.declarations[0].annotationFactId);
+      const annotationSource = declarationOnly.declarations[0].sources[annotationIndex];
+      await additional.getByRole('button', { name: 'View annotation source', exact: true }).nth(annotationIndex).click();
+      await expect(sourcePanel.getByText('Hash verified', { exact: true })).toBeVisible();
+      await expect(sourcePanel.locator(`[data-source-line="${annotationSource.line}"]`)).toHaveClass(/highlighted/);
+      await sourcePanel.getByRole('button', { name: 'Close source', exact: true }).click();
       await page.getByLabel('View mode', { exact: true }).selectOption('relationships');
       await page.getByRole('button', { name: 'Show diagram', exact: true }).click();
       const svg = page.locator('.diagram-canvas svg');
       await expect(svg).toContainText(/static\s*class-callee\s*reference/);
       await expect(svg).toContainText('Store');
+      await expect(svg).toContainText('declared');
       await expect(svg).not.toContainText('creates');
       await expect(page.getByRole('region', { name: 'Classes in diagram', exact: true })
         .locator(`button[data-entity-id="${store.id}"]`)).toBeVisible();

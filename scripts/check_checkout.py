@@ -41,6 +41,8 @@ VIEWER = frozenset({
     "viewer/src/node-navigation.ts", "viewer/tests/class-view.test.ts",
     "viewer/source-server.js", "viewer/src/SourcePanel.svelte", "viewer/src/source-context.ts",
     "viewer/src/CallObservations.svelte", "viewer/src/PropertyEvidence.svelte", "viewer/src/observations.ts",
+    "viewer/src/PropertyTypeEvidence.svelte", "viewer/src/property-type-view.ts",
+    "viewer/src/property-types.js", "viewer/src/property-types.d.ts", "viewer/tests/property-types.test.ts",
     "viewer/tests/source-server.test.ts", "viewer/tests/source-context.test.ts", "viewer/tests/observations.test.ts",
     "viewer/tests/browser/source-context.spec.ts",
     "viewer/src/EndpointGroups.svelte", "viewer/src/view-model.ts", "viewer/src/view-registry.ts",

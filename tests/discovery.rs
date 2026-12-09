@@ -514,7 +514,7 @@ fn native_and_helper_rescans_replace_snapshot_without_stale_view_aliases() {
     let helper = f.saved();
     assert_eq!(helper["catalogDirectory"], native["catalogDirectory"]);
     assert_ne!(helper["snapshotId"], native["snapshotId"]);
-    assert!(catalog.join("views/view-model-v3/model.json").is_file());
+    assert!(catalog.join("views/view-model-v4/model.json").is_file());
     assert!(!catalog.join("views/class").exists());
     success(
         f.diagram(&catalog)
@@ -529,7 +529,7 @@ fn native_and_helper_rescans_replace_snapshot_without_stale_view_aliases() {
             .unwrap(),
     );
     assert_eq!(again["snapshotId"], native["snapshotId"]);
-    assert!(catalog.join("views/view-model-v3/model.json").is_file());
+    assert!(catalog.join("views/view-model-v4/model.json").is_file());
     assert!(!catalog.join("views/class").exists());
     assert!(!f.calls.exists() && !f.renders.exists());
     f.safe();
@@ -1479,7 +1479,7 @@ fn new_catalog_discards_views_and_each_kind_keeps_only_its_current_page() {
     let changed = f.saved();
     assert_eq!(directory(&changed, "catalogDirectory"), catalog);
     assert_ne!(changed["snapshotId"], saved["snapshotId"]);
-    assert!(catalog.join("views/view-model-v3/model.json").is_file());
+    assert!(catalog.join("views/view-model-v4/model.json").is_file());
     assert!(!catalog.join("views/api").exists());
     assert_eq!(fs::read_dir(&f.base).unwrap().count(), 1);
     assert!(f.calls().is_empty());

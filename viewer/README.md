@@ -8,12 +8,13 @@ the Rust CLI starts the trusted Node launcher with `--no-build` and its own
 executable. It never builds/rescans the target application or calls an agent.
 The npm checkout launcher remains an advanced build-by-default entry point.
 
-The Svelte 5 client reads the current default **`ideomancer.view-model.v3` /
-`view-model-3`**, frozen **`ideomancer.view-model.v2` / `view-model-2`** and original
+The Svelte 5 client reads the current default **`ideomancer.view-model.v4` /
+`view-model-4`**, frozen **`ideomancer.view-model.v3` / `view-model-3`**,
+**`ideomancer.view-model.v2` / `view-model-2`** and original
 **`ideomancer.view-model.v1` / `view-model-1`**.
 All retain the unchanged embedded `ideomancer.explorer.v1` structural bundle,
 explicit producer presentation and optional draft interpretation. V2 adds a seventh
-outer field, `relationshipObservations`, retained by v3 with the same ten-field
+outer field, `relationshipObservations`, retained by v3/v4 with the same ten-field
 rows; v1 keeps exactly its original six fields,
 canonical hashes and legacy overlays. Raw explorer JSON is no
 longer a browser input. Open an existing saved catalog through `explore` to use
@@ -49,8 +50,9 @@ arbitrary failures cannot. Existing servers are never reused/stopped.
 
 `--export` prints `ideomancer.view-export.v1` with catalog/bundle/receipt paths,
 `viewModel`, `viewReceipt`, snapshot/completeness/reuse/warnings. Catalog export
-writes sibling `views/view-model-v3/model.json` and `receipt.json`, preserving the
-old v1 `views/view-model/` and v2 `views/view-model-v2/` slots/canonical producers and retaining the
+writes sibling `views/view-model-v4/model.json` and `receipt.json`, preserving the
+old v1 `views/view-model/`, v2 `views/view-model-v2/` and v3 `views/view-model-v3/`
+slots/canonical producers and retaining the
 unchanged `views/explorer/bundle.json` and receipt. Portable-file export validates
 the file and reports null catalog/legacy/receipt paths. It does not launch a UI.
 The [legacy bundle schema](../docs/explorer.schema.json) describes the embedded
@@ -161,6 +163,47 @@ unresolved reason, using the supplied **static class-callee reference** caption 
 dependency arrow. There are no presumed-class unresolved rows. Optional
 `memberName` links an existing matching field through producer-supplied assignment
 shape evidence, not inferred type; unannotated fields remain `UNKNOWN`.
+
+V4 adds the closed top-level `propertyTypeEvidence` array and
+`presentation.properties`. Evidence is one row per Python class/property name,
+ordered by owner ID/name. Each row has exactly `entityId`, nullable `memberIndex`,
+`memberName`, `declarations` and `candidateRelationshipIds`. Each declaration has
+`annotationFactId`, raw saved `expression`, producer `status` (`saved_shape` or
+`opaque_or_clipped`) and `sources`. Annotation-only properties have a null member
+index and appear in a separate paginated **Additional declared properties** section;
+the embedded member/entity inventory is never extended.
+
+Each property presentation has exactly `evidenceIndex`, `entityId`, `memberIndex`,
+`memberName`, `label`, `typeLabel`, `basis`, `explanation` and `candidateLabel`.
+The UI renders these supplied fields, saved declarations and explicit citation
+buttons separately from **Assignment class-callee candidates** class buttons.
+Declared primitive annotations need no related class target. Multiple saved
+declarations and candidates remain distinct; no best type, union, instance type or
+runtime guarantee is inferred. The saved signature remains available in the property
+disclosure even when its `UNKNOWN` differs from the producer label. Unique field
+member labels also drive the existing graph; no fields are added to member
+presentation. JavaScript/TypeScript v4 documents have empty property arrays and
+retain generic typed member display. V1-v3 keep their existing property previews and
+reject the new root/presentation fields.
+
+The TypeScript reader, Node capture gate and source-capability gate share portable
+property consistency checks, not saved-fact grounding or annotation classification.
+They check closed keys, exhaustive presentation indices/field mappings, owner/index
+identity, producer label consistency, exact member-linked candidate IDs, safe
+citations and global citation consistency. All declaration citations must use the
+owner's file. The closed clipping-status policy is checked using UTF-8 byte length
+and the producer's `<`, `>`, `...` markers, not annotation syntax or type inference.
+Limits are 65,536 property rows and declarations combined, 32 sources per declaration, 65,536 candidates per property,
+4,096 UTF-8 bytes per saved expression/annotation fact ID, with the existing
+1,000,000 aggregate-entry and 32 MiB document bounds. Rust alone re-grounds saved
+facts. Property UI lookups use installed bundle/member identity, never names.
+
+The **Property type evidence for LABEL** region stays separate from the generic
+**Related evidence for LABEL** preview. The latter mechanically excludes supplied
+candidate IDs in v4 while retaining other links and unresolved boundaries. Expanded
+property details retain every linked relationship, including class-callee proofs,
+with 30-row paging and explicit source buttons. Type evidence remains visible when
+the generic disclosure is closed.
 
 The producer requires known local/imported simple/dotted call heads and unique
 direct class/method ownership. Method-body lookup skips class namespace and honors
@@ -375,6 +418,9 @@ resource guarantees, exhaustive security or arbitrary browser/version compatibil
   session route and guarded source reads.
 - `src/view-model.ts`, `src/view-registry.ts`, `src/model.ts`: outer document,
   supplied presentation access and unchanged embedded bundle validation.
+- `src/property-types.js` / `.d.ts`, `src/property-type-view.ts`,
+  `src/PropertyTypeEvidence.svelte`: shared portable property checks, exact-identity
+  lookups and separately rendered saved declarations/assignment candidates.
 - `src/session.ts`, `src/source-context.ts`, `src/SourcePanel.svelte`: capability,
   range validation and cancellable source display.
 - `src/App.svelte`, `src/navigation.ts`, `src/endpoint-groups.ts`,

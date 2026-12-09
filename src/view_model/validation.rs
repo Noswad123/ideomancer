@@ -43,7 +43,7 @@ fn path(value: &Value, empty: bool) -> Result<&str, String> {
     Ok(s)
 }
 
-fn source(value: &Value, files: &BTreeMap<&str, &Value>) -> Result<(), String> {
+pub(super) fn source(value: &Value, files: &BTreeMap<&str, &Value>) -> Result<(), String> {
     keys(value, "factId path line endLine")?;
     bundle_text(&value["factId"], 4096, false)?;
     if !files.contains_key(path(&value["path"], false)?) {
@@ -325,7 +325,9 @@ pub(crate) fn validate_document(value: &Value) -> Result<(), String> {
     let v2 = version != BaselineVersion::V1;
     keys(
         value,
-        if v2 {
+        if version == BaselineVersion::V4 {
+            "schemaVersion producerVersion input bundle presentation interpretation relationshipObservations propertyTypeEvidence"
+        } else if v2 {
             "schemaVersion producerVersion input bundle presentation interpretation relationshipObservations"
         } else {
             "schemaVersion producerVersion input bundle presentation interpretation"
@@ -344,6 +346,9 @@ pub(crate) fn validate_document(value: &Value) -> Result<(), String> {
     if v2 {
         observations(value, version)?;
     }
+    if version == BaselineVersion::V4 {
+        property_types::validate(value)?;
+    }
     for key in ["snapshotId", "extractorVersion"] {
         if value["input"][key] != value["bundle"][key] {
             return Err("View input metadata mismatch".into());
@@ -354,7 +359,11 @@ pub(crate) fn validate_document(value: &Value) -> Result<(), String> {
     }
     keys(
         &value["presentation"],
-        "entities members groups navigation relationships classes",
+        if version == BaselineVersion::V4 {
+            "entities members groups navigation relationships classes properties"
+        } else {
+            "entities members groups navigation relationships classes"
+        },
     )?;
     for key in ["entities", "groups"] {
         for row in rows(&value["presentation"], key)? {
@@ -424,13 +433,13 @@ pub(crate) fn validate_document(value: &Value) -> Result<(), String> {
     if entities.values().filter(|e| e["kind"] == "api").count() != covered.len() {
         return Err("API groups do not cover the full inventory".into());
     }
-    let expected = if v2 {
+    let mut expected = if v2 {
         let effective: Vec<_> = rows(&value["bundle"], "relationships")?
             .iter()
             .chain(rows(value, "relationshipObservations")?)
             .cloned()
             .collect();
-        if version == BaselineVersion::V3 {
+        if matches!(version, BaselineVersion::V3 | BaselineVersion::V4) {
             presentation::build_v3(&value["bundle"], &receivers, &effective)?
         } else {
             presentation::build_with_relationships(&value["bundle"], &receivers, &effective)?
@@ -438,6 +447,13 @@ pub(crate) fn validate_document(value: &Value) -> Result<(), String> {
     } else {
         presentation::build(&value["bundle"], &receivers)?
     };
+    if version == BaselineVersion::V4 {
+        property_types::present(
+            &value["bundle"],
+            rows(value, "propertyTypeEvidence")?,
+            &mut expected,
+        )?;
+    }
     let mut baseline = value.clone();
     baseline["presentation"] = expected;
     baseline["interpretation"] = Value::Null;
@@ -508,7 +524,8 @@ fn observations(document: &Value, version: BaselineVersion) -> Result<(), String
         if !ids.insert(id) || id != python_references::identity(row)? {
             return Err("Duplicate or invalid relationship observation identity".into());
         }
-        let class_callee = version == BaselineVersion::V3 && row["kind"] == "class_callee";
+        let class_callee = matches!(version, BaselineVersion::V3 | BaselineVersion::V4)
+            && row["kind"] == "class_callee";
         if !python_references::KINDS.contains(&text(row, "kind")) && !class_callee {
             return Err("Unsupported relationship observation kind".into());
         }

@@ -176,6 +176,7 @@ src/explorer.rs
 src/explorer/model.rs
 src/view_model.rs
 src/view_model/presentation.rs
+src/view_model/property_types.rs
 src/view_model/python_references.rs
 src/view_model/python_references/class_callees.rs
 src/view_model/validation.rs
@@ -371,7 +372,11 @@ viewer/src/SourcePanel.svelte
 viewer/src/source-context.ts
 viewer/src/CallObservations.svelte
 viewer/src/PropertyEvidence.svelte
+viewer/src/PropertyTypeEvidence.svelte
 viewer/src/observations.ts
+viewer/src/property-type-view.ts
+viewer/src/property-types.d.ts
+viewer/src/property-types.js
 viewer/src/class-view.ts
 viewer/src/navigation.ts
 viewer/src/NavigationTree.svelte
@@ -401,6 +406,7 @@ viewer/tests/view-model.test.ts
 viewer/tests/endpoint-groups.test.ts
 viewer/tests/source-context.test.ts
 viewer/tests/observations.test.ts
+viewer/tests/property-types.test.ts
 viewer/tsconfig.json
 viewer/vite.config.js
 viewer/vitest.config.js

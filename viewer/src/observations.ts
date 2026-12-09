@@ -61,9 +61,17 @@ function propertyObservation(index: PropertyIndex, id: string): PropertyObservat
   return { relationship, target: relationship.targetId === null ? undefined : index.entities.get(relationship.targetId) };
 }
 
-export function propertyEvidencePreview(bundle: Bundle, ownerId: string, member: Member): { total: number; observations: PropertyObservation[] } {
+export function propertyEvidencePreview(bundle: Bundle, ownerId: string, member: Member, excludedIds?: ReadonlySet<string>): { total: number; observations: PropertyObservation[] } {
   const { index, ids } = propertyLinks(bundle, ownerId, member);
-  return { total: ids.length, observations: ids.slice(0, PROPERTY_PREVIEW_LIMIT).map(id => propertyObservation(index, id)) };
+  if (!excludedIds?.size) return { total: ids.length, observations: ids.slice(0, PROPERTY_PREVIEW_LIMIT).map(id => propertyObservation(index, id)) };
+  let total = 0;
+  const observations: PropertyObservation[] = [];
+  for (const id of ids) {
+    if (excludedIds.has(id)) continue;
+    total++;
+    if (observations.length < PROPERTY_PREVIEW_LIMIT) observations.push(propertyObservation(index, id));
+  }
+  return { total, observations };
 }
 
 export function propertyObservations(bundle: Bundle, ownerId: string, member: Member): PropertyObservation[] {

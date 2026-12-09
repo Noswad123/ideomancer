@@ -1,5 +1,7 @@
 # Ideomancer
 
+![Ideomancer](./img/ideomancer.png)
+
 ## Overview
 
 Ideomancer is a Rust engine and CLI for understanding existing Python and
@@ -38,15 +40,18 @@ One-time setup requires Node **24+** and
 `npm --prefix viewer ci --ignore-scripts --registry=https://registry.npmjs.org`
 (this replaces `viewer/node_modules`; do not rerun over user-owned work).
 Use the actual reported `catalogDirectory` if its name differs. Extraction is
-static and local; it saves a baseline `views/view-model-v3/model.json`
-(`ideomancer.view-model.v3` / `view-model-3`) alongside unchanged v1 catalog/
+static and local; it saves a baseline `views/view-model-v4/model.json`
+(`ideomancer.view-model.v4` / `view-model-4`) alongside unchanged v1 catalog/
 structural bundle artifacts. Python relationship observations sit outside the
 frozen `ideomancer.explorer.v1` bundle; existing v1 view documents remain readable
-and v1/v2 portable documents, canonical producers and old slots are retained without
-rewrite. V3 adds resolved **static class-callee references** from saved Python calls,
-not inferred instance types; unannotated fields remain `UNKNOWN`. No new extractor,
+and v1–v3 portable documents, canonical producers and old slots are retained without
+rewrite. V4 inherits frozen v3 relationships and separates explicit saved class-body
+annotations from **Assignment class-callee candidates**. Primitive/generic declarations
+need no class target; declaration-only properties appear separately without adding
+bundle fields. Producer labels can show declared shapes while saved `UNKNOWN`
+signatures remain unchanged; candidates never infer instance types. No new extractor,
 re-extraction, runtime execution or AI is needed when the saved proof suffices.
-See the [v3 contract and limits](docs/pipeline-contract.md#static-class-callee-references-v3).
+See the [v4 property contract and limits](docs/pipeline-contract.md#saved-property-type-evidence-v4).
 Python helper remains the default;
 JS/TS requires explicit `--lang js`. The Rust `explore` command starts trusted Node
 with `--no-build` and the **current executable**, not a checkout rebuild. The
@@ -83,9 +88,9 @@ The viewer separates source completeness, processed available targets and actual
 annotation counts. Mixed partial checkpoints retain baseline labels for unprocessed
 targets; remaining work returns nonzero. All available targets can be processed
 successfully while source remains partial. Fresh directory-backed runs use outer
-view-model v3. Existing single/batched v1/v2-baseline runs pin and reground their old
+view-model v4. Existing single/batched v1–v3-baseline runs pin and reground their old
 version against verified saved inputs without rewriting SHAs, packets or requests.
-Old drafts gain no new edges or automatic rebase; draft labels on a new v3 baseline
+Old drafts gain no new evidence or automatic rebase; draft labels on a new v4 baseline
 require a new explicit interpretation run, never an automatic provider call.
 Resume compatibility requires the unchanged old input tree: publishing a new
 derived slot changes its full-tree fingerprint even when old files are preserved.

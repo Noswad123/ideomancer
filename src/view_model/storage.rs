@@ -86,6 +86,7 @@ fn slot_version(path: &Path) -> Result<BaselineVersion, String> {
         Some("view-model") => Ok(BaselineVersion::V1),
         Some("view-model-v2") => Ok(BaselineVersion::V2),
         Some("view-model-v3") => Ok(BaselineVersion::V3),
+        Some("view-model-v4") => Ok(BaselineVersion::V4),
         _ => Err("Unknown managed view-model slot".into()),
     }
 }
@@ -155,7 +156,7 @@ pub(crate) fn export(path: &Path) -> Result<ExportReport, String> {
     let bytes = &canonical.bytes;
     let receipt_bytes = receipt(model, bytes)?;
     let base = crate::analyze::create_storage(&store.directory.join("views"))?;
-    let destination = base.join("view-model-v3");
+    let destination = base.join("view-model-v4");
     let previous = workflow::tree_snapshot(&destination)?;
     let reused = previous.is_some();
     if reused {
@@ -165,7 +166,7 @@ pub(crate) fn export(path: &Path) -> Result<ExportReport, String> {
         None
     } else {
         let stage = tempfile::Builder::new()
-            .prefix(".view-model-v3-init-")
+            .prefix(".view-model-v4-init-")
             .tempdir_in(&base)
             .map_err(|e| e.to_string())?;
         discovery::write_new(&stage.path().join("model.json"), bytes)?;
@@ -194,8 +195,8 @@ pub(crate) fn export(path: &Path) -> Result<ExportReport, String> {
     validate_known(&destination, model, bytes)?;
     let mut published = workflow::tree_snapshot(&store.directory)?
         .ok_or("Catalog disappeared after publication")?;
-    published.retain(|path, _| !path.starts_with("views/view-model-v3"));
-    expected.retain(|path, _| !path.starts_with("views/view-model-v3"));
+    published.retain(|path, _| !path.starts_with("views/view-model-v4"));
+    expected.retain(|path, _| !path.starts_with("views/view-model-v4"));
     if published != expected {
         return Err("Catalog storage changed during view publication".into());
     }

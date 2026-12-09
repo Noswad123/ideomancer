@@ -49,14 +49,17 @@ or an approval pipeline for the new naming manifest. Versioned Rust
 
 ### Versioned presentation boundary
 
-New default documents use `ideomancer.view-model.v3`, producer policy `view-model-3`.
-They add top-level `relationshipObservations` outside the unchanged structural
+New default documents use `ideomancer.view-model.v4`, producer policy `view-model-4`.
+They retain top-level `relationshipObservations` outside the unchanged structural
 `ideomancer.explorer.v1` / `explorer-1` bundle, with explicit producer-owned
 `presentation`. This is not an upgrade of the frozen embedded bundle. Exact v1
 (`ideomancer.view-model.v1` / `view-model-1`) and v2
-(`ideomancer.view-model.v2` / `view-model-2`) portable and interpreted documents
-remain readable, with their canonical producer paths preserved. V3 retains v2's
-seven outer fields and ten-field observation shape. Saved catalogs remain valid input; absence of interpreted meaning
+(`ideomancer.view-model.v2` / `view-model-2`) and frozen v3
+(`ideomancer.view-model.v3` / `view-model-3`) portable and interpreted documents
+remain readable, with their canonical producer paths preserved. Explicit `V3_VERSION`
+and `V3_POLICY` constants pin v3. V4 retains v3's ten-field observations unchanged,
+adding an eighth outer field, `propertyTypeEvidence`, and `presentation.properties`.
+Saved catalogs remain valid input; absence of interpreted meaning
 is not a request for the browser to infer it.
 
 ```text
@@ -66,6 +69,9 @@ ViewDocument {
   bundle: ExplorerBundleV1,
   relationshipObservations: [{ id, sourceId, targetId, kind, label, sources,
                               expression, targetSymbol, memberName, unresolvedReason }],
+  propertyTypeEvidence: [{ entityId, memberIndex, memberName,
+    declarations: [{ annotationFactId, expression, status, sources }],
+    candidateRelationshipIds }],
   presentation: {
     entities: [{ entityId, label, secondaryLabel, kindLabel, searchText,
                  pathExplanation, handlerId, callOwnerIds, description }],
@@ -75,7 +81,9 @@ ViewDocument {
     navigation: { rootId, nodes: [{ id, label, kind, path, entityId, ownerCaveat,
                                   parentId }], warnings },
     relationships: [{ relationshipId, category, arrow, label, boundaryLabel }],
-    classes: [{ entityId, inheritanceIds, relationshipIds, baseIds }]
+    classes: [{ entityId, inheritanceIds, relationshipIds, baseIds }],
+    properties: [{ evidenceIndex, entityId, memberIndex, memberName, label,
+                   typeLabel, basis, explanation, candidateLabel }]
   },
   interpretation: null | { manifest, requestSha256, packetSha256, status: "draft" }
 }
@@ -173,6 +181,70 @@ This is a new saved-data producer pass, not a new extractor or fact schema. No
 re-extraction, source read, runtime execution or AI is required when existing saved
 facts contain the necessary proof. Missing proof cannot be recovered by export.
 
+### Saved property type evidence (v4)
+
+IDE8 separates saved **declarations** from assignment **class-callee candidates**;
+it does not resolve annotation names or infer instance types. V4 calls the frozen
+v3 relationship derivation unchanged, then `property_types::{derive,validate,present}`
+provide separately bounded evidence, portable consistency checks and producer labels.
+Neither root property evidence nor presentation extends `ideomancer.explorer.v1`.
+
+The property inventory is the union of existing direct class-field names and saved
+class-body `attribute_annotation` names, unique and sorted by `(entityId, memberName)`.
+`memberIndex` links an existing field only when its exact name is unique across
+**all member kinds**. Otherwise it is null: field/method collisions neither relabel
+a member nor acquire candidate links. Declaration-only properties have null indices
+and appear in the separately paginated **Additional declared properties** UI, not
+as invented bundle members.
+
+Each declaration preserves the raw **saved shape**, not source text, in `expression`.
+It includes `annotationFactId`, `status` (`saved_shape` or `opaque_or_clipped`) and
+`sources` (`factId`, `path`, `line`, `endLine`). Declarations sort by annotation fact
+ID; citations sort by path/range/fact ID and retain module/class-owner/annotation
+proof. Grounding requires unique path/module identity and an exact, class-only owner
+chain with enclosing ranges; function-local owners abstain. This is saved-symbol
+matching, not an import-identifier grammar: numbered/hyphenated script names and
+saved Unicode names are accepted. Primitive and generic shapes need no class entity.
+
+Status is `opaque_or_clipped` for UTF-8 byte length **>=509**, any `<` or `>`, or
+`...`. A 512-byte extractor clip can discard up to three partial trailing UTF-8
+bytes. Redacted `<literal>` does not distinguish a quoted forward reference, other
+literal, or `None`; `Item BitOr <literal>` cannot recover its hidden union branch.
+Expressions are not reparsed or restored from source.
+
+`presentation.properties` maps exhaustively through `evidenceIndex`, repeating the
+exact owner/name/nullable member index. Producer `basis` and display are:
+
+| Saved declarations / candidates | `basis` | `typeLabel` |
+| --- | --- | --- |
+| One distinct usable expression, no opaque declarations | `declared` | Saved expression |
+| Multiple distinct usable expressions, or usable plus opaque | `multiple` | `Multiple saved annotations` |
+| All declarations opaque | `opaque` | `UNKNOWN` |
+| No declaration, eligible assignment candidates | `candidate` | `UNKNOWN` |
+| Neither | `unknown` | `UNKNOWN` |
+
+Repeated identical expressions keep every declaration/citation without selecting
+one occurrence. No winner is chosen for `multiple`. Declarations and candidates can
+coexist; `candidateLabel` is exactly **Assignment class-callee candidates**.
+`candidateRelationshipIds` contains only existing resolved `class_callee` IDs with
+known class endpoints and exact member-field links, not annotation relationships.
+There is no annotated-parameter/store propagation in this property slice.
+
+Producer `label`, `typeLabel` and `explanation` supply display meaning. A uniquely
+matched field's existing `presentation.members[].label` is updated too, so its
+existing graph label follows the producer. The embedded member signature, including
+`UNKNOWN`, stays byte-for-byte unchanged. The UI does not parse shapes or infer a
+best type/union. JS/TS v4 has both property arrays empty and preserves already-typed
+member metadata. V1–v3 reject these new fields and keep their original presentation.
+
+Portable validation checks closed keys, exhaustive inventory/index mappings,
+candidate identity, status/label consistency, safe same-file owner/annotation ranges
+and **global citation consistency** across properties, entities, members, calls and
+relationships. It cannot authenticate fact kind/value or ownership: those omitted
+facts are regrounded only by the managed Rust canonical producer against verified
+saved evidence. Neither path proves runtime truth or authenticity against a writer
+who can replace both artifacts and receipts.
+
 ## Interpretation manifest
 
 Each response's `ideomancer.interpretation.v1` is bound to the exact full baseline
@@ -191,14 +263,16 @@ explicitly draft. Validation proves contract consistency, not semantic truth.
 
 Fresh runs use V2 execution, `ideomancer.interpretation-packet.v2` local context
 and version-dispatched `ideomancer.interpretation-batches.v1` aggregate manifests.
-The interpretation envelope is unchanged in outer view-model v1, v2 and v3; its
+The interpretation envelope is unchanged in outer view-model v1–v4; its
 request/packet hashes identify ordered batch receipt lists, not a synthetic call.
 Old single manifests remain readable. Existing directory-backed single or batched
-runs with a v1/v2 baseline pin that version and reground it against verified catalog
+runs with a v1–v3 baseline pin that version and reground it against verified catalog
 or legacy workflow inputs, not against trusted saved output alone. Baseline SHAs,
 packets and requests are not rewritten. Fresh directory-backed runs default to a
-v3 baseline. Existing v1/v2 interpretations gain neither new edges nor rebased drafts;
-draft labels on a new v3 baseline require a new explicit interpretation run.
+v4 baseline. Existing v1–v3 interpretations gain neither new evidence nor rebased drafts;
+draft labels on a new v4 baseline require a new explicit interpretation run.
+The naming-only packet/manifest authority is unchanged: there are no property
+overrides and no new permission to rewrite saved declarations or candidate links.
 Resume requires the unchanged old input tree. Publishing a new derived slot changes
 the full input-tree fingerprint, even though old baseline files remain byte-preserved;
 version compatibility is not permission to resume after input-tree mutation.
@@ -222,12 +296,13 @@ Portable documents are bounded at 32 MiB; reject overflow rather than silently
 drop the saved inventory. Bound aggregate records/references and ownership walks;
 report limited graph/context projections explicitly.
 
-`extract` publishes `views/view-model-v3/model.json` and its separate
+`extract` publishes `views/view-model-v4/model.json` and its separate
 `ideomancer.view-receipt.v1` receipt alongside unchanged `views/explorer` artifacts.
 Existing `views/view-model/{model.json,receipt.json}` v1 artifacts,
-`views/view-model-v2/{model.json,receipt.json}` and `views/explorer` are retained
+`views/view-model-v2/{model.json,receipt.json}`,
+`views/view-model-v3/{model.json,receipt.json}` and `views/explorer` are retained
 and validated without rewrite. The new sibling slot is
-`views/view-model-v3/{model.json,receipt.json}`; managed export creates this slot
+`views/view-model-v4/{model.json,receipt.json}`; managed export creates this slot
 only when absent and verifies matching existing output rather than repairing it.
 Python helper remains the default; native Python is an explicit experimental
 `--python-backend native` opt-in, and JS/TS requires explicit `--lang` selection.
@@ -235,7 +310,7 @@ Python helper remains the default; native Python is an explicit experimental
 `bundle`, `receipt`, `viewModel`, `viewModelSha256`, `viewReceipt`, `snapshotId`, `complete`, `reused`,
 `warnings`. Portable-file inputs have null catalog/legacy/receipt paths. Incomplete
 valid exports retain `complete: false` and exit 1; invalid storage fails explicitly.
-The export report's v1 contract is unchanged; catalog exports now point to the v3
+The export report's v1 contract is unchanged; catalog exports now point to the v4
 model path and hash.
 
 Python derivation retains 32 MiB saved-string/input and 200,000 combined input
@@ -249,6 +324,21 @@ admission cap. All budget overflow is fatal, never silent truncation. Existing
 32 MiB document / 16 MiB bundle, one-million container-entry and depth-64 bounds
 remain, as do one-hop diagram limits (64 classes, 100 nodes, 200 edges) and render
 warnings.
+
+The v4 property pass separately admits at most **200,000 input records**, including
+members, and **32 MiB exact supplied input-string bytes** (once per occurrence, not
+again for later scans/copies). It allows **8,000,000 charged work units**,
+**65,536 properties plus declarations combined**, **32 citations per declaration**,
+**32 MiB serialized property output**, and depth **64**. Scans/copies cost
+`1 + ceil(bytes / 64)`; an ordered-key operation costs
+`(floor(log2(max(entries, 1))) + 2) * (1 + ceil(key_bytes / 64))`, with sorting
+charging that comparison allowance times item count. Record/container visits also
+cost units. Overflow fails, never truncates. Derivation, portable validation and
+presentation each have their own bounded pass; these are deterministic operation
+allowances, not allocator/RSS accounting or hard deadlines. The two old class-reference
+passes allow 8M each (16M), plus property derivation's 8M = **24M derivation
+operation allowances**, not a 24M whole-pipeline bound: validation/presentation are
+separate, and all enclosing document bounds still apply.
 
 `interpret SAVED_INPUT --out RUN` consumes a verified saved catalog, uninterpreted
 new document or verified legacy workflow evidence, never a live scan. `--out` is
@@ -284,17 +374,21 @@ rejected, never rescanned or dispatched to an agent.
 
 ## Edge Cases
 
-The browser accepts v1, v2 and v3 view documents (32 MiB, with the unchanged embedded
+The browser accepts v1–v4 view documents (32 MiB, with the unchanged embedded
 bundle capped at 16 MiB), with strict properties/references and optional draft
 display. Raw legacy browser JSON is rejected; use the saved-catalog producer adapter
 via `explore`. The managed session's existing `/__ideomancer/bundle` route returns
 the whole document, including groups. There is no runtime API-context endpoint;
 producer groups replace category-triggered metadata fetches and UI inference.
 
-Partial saved data can export to v3 without re-extraction when its existing facts
+Partial saved data can export to v4 without re-extraction when its existing facts
 contain the references. Omitted class implementation still requires new extraction:
 an unresolved edge alone cannot recover members. Export does not rebase an existing
 interpretation or authorize a provider call.
+
+Saved extractors do **not** preserve `self.field: T` or method-local annotations as
+class-body `attribute_annotation` facts. These remain unknown in the property pass;
+export/viewing cannot reconstruct them, even if the source panel shows an annotation.
 
 Local source access remains a separate on-demand capability, constrained to known
 files and matching raw-byte hashes. Neither extraction/view documents nor
@@ -334,19 +428,50 @@ optionally linked as `memberName: "ledger"`. The field still displays `UNKNOWN`.
 Replacing `Ledger()` with an unknown factory yields no `class_callee`, not an
 unresolved presumed-class edge; the raw call remains.
 
+Independently synthetic v4 extension (not an executed fixture):
+
+```python
+class Worker:
+    title: str
+    items: list[Ledger]
+    ledger: Ledger
+
+    def __init__(self):
+        self.ledger = Ledger()
+        self.local: Ledger = Ledger()
+```
+
+Given saved module/class-owner/annotation proof, `title` and `items` can be
+declaration-only rows with null indices; no `str` or `list` class entity is needed.
+If `ledger` is a unique existing field and the v3 assignment proof holds, it shows
+`ledger: Ledger [declared]` alongside separate class-callee candidates, while the
+bundle signature can remain `ledger: UNKNOWN`. The `self.local` annotation is not
+preserved; its assignment may independently qualify as a candidate but does not
+become a declaration. A saved `Ledger BitOr <literal>` shape is opaque, not a
+recovered optional/union type.
+
 ### Check plan (not a validation receipt)
 
-Main's integration checks should cover local/imported/aliased simple and dotted
+Preserve v3 checks for local/imported/aliased simple and dotted
 heads; direct ownership and class-body anchors; method lookup skipping class scope;
 later local writes; header/default/decorator/nested/ambiguous/opaque/clipped/dynamic
 abstention; exact receiver/RHS/range checks, same-line competitors and multiline
-mismatches; unchanged `UNKNOWN`; deterministic IDs, strict v3-only resolved rows,
-producer dependency captions and existing-field links. Preservation checks should
-cover v1/v2 canonical bytes/portable reads/slots, frozen explorer-v1, old single and
+mismatches; unchanged `UNKNOWN`; deterministic IDs, resolved-only class-callee rows
+in v3/v4 and their rejection by v1/v2,
+producer dependency captions and existing-field links. V4 checks should cover
+primitive/generic and declaration-only shapes; exact class-only ownership, numbered/
+hyphenated modules and Unicode; method-local/self annotation abstention; 508/509-byte
+and multibyte clipping boundaries; redacted literals/unions; repeated, conflicting
+and mixed opaque declarations; candidate coexistence and all-kind name collisions;
+unchanged bundle signatures and JS/TS typed metadata; exact fields, exhaustive indices,
+foreign candidate rejection and conflicting global citations. Preservation checks should
+cover v1–v3 canonical bytes/portable reads/slots, frozen explorer-v1, old single and
 batched baselines on unchanged trees, mutation rejection, and shared output/pass
-budget failures. Viewer checks should exercise supplied links/metadata without
-inference. No tests or builds are claimed run by this documentation update;
-IDE-0007 implementation/integration validation is still under development.
+budget failures, including exact string admission and byte/log-cost work charging
+in each separately bounded property pass. Viewer checks should exercise supplied
+labels, additional-property pagination, candidate/declaration separation and graph
+labels without inference. No tests or builds are claimed run by this documentation
+update; broader IDE8 integration validation remains pending with main.
 
 ```sh
 ideomancer explore .ideomancer/extractions/APP --list --kind workflow
@@ -365,6 +490,10 @@ are shown above; source/privacy and renderer boundaries are detailed in the guid
   canonical observation identities.
 - `src/view_model/python_references/class_callees.rs`: v3 call-head, ownership and
   optional assignment-shape proof, layered over frozen v2 derivation.
+- `src/view_model/property_types.rs`: v4 saved declaration proof, separate candidate
+  inventory, deterministic budgets and property presentation.
+- `viewer/src/{property-types.js,property-type-view.ts,PropertyTypeEvidence.svelte}`:
+  portable consistency, identity-based lookups and separate evidence UI.
 - `src/interpretation.rs`, `src/interpretation/protocol.rs`: saved input adaptation,
   exact delivered-packet validation and explicit attempt lifecycle.
 - `src/interpretation/{planner,batches}.rs`, `src/view_model/batches.rs`: bounded

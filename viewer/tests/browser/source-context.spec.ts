@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 import { Buffer } from 'node:buffer';
-import { fixture, viewFixture, relationshipViewFixture, classCalleeViewFixture } from '../fixture';
+import { createHash } from 'node:crypto';
+import { canonicalJSON, fixture, viewFixture, relationshipViewFixture, classCalleeViewFixture, propertyTypeViewFixture } from '../fixture';
 import type { ViewDocument } from '../../src/view-model';
 
 const TOKEN = 'b4'.repeat(32);
@@ -98,6 +99,94 @@ async function importBundle(page: Page, bundle: Bundle) {
   await expect(page.getByRole('heading', { name: bundle.projectName, exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 }
+
+test('v4 declared types without class targets and assignment candidates remain separate with citation source and Back', async ({ page }) => {
+  const document = propertyTypeViewFixture(), requests: string[] = [];
+  document.presentation.members[0].relationshipIds.push(document.relationshipObservations[1].id);
+  await page.route('**/__ideomancer/bundle', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(document) }));
+  await page.route('**/__ideomancer/source?*', async route => {
+    expect(route.request().headers().authorization).toBe(`Bearer ${TOKEN}`);
+    const query = new URL(route.request().url()).searchParams;
+    requests.push(new URL(route.request().url()).search);
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(context(document.bundle,
+      { file: Number(query.get('file')), line: Number(query.get('line')), endLine: Number(query.get('endLine')) }, rawSource())) });
+  });
+  await page.goto(`/#session=${TOKEN}`);
+  const declared = page.getByRole('region', { name: 'Property type evidence for dependency: str [declared]', exact: true });
+  await expect(declared).toContainText('Basis: declared');
+  await expect(declared.locator('code').first()).toHaveText('str');
+  await expect(declared.getByRole('button', { name: /Inspect candidate class/ })).toHaveCount(0);
+  const generic = page.getByRole('region', { name: 'Related evidence for dependency: str [declared]', exact: true });
+  await expect(generic).toContainText('Stores supplied parameter');
+  await expect(generic).toContainText('absent.Missing: missing extraction');
+  await expect(generic.getByRole('button', { name: 'Inspect related class Beta', exact: true })).toHaveAttribute('data-entity-id', 'class1');
+  const additional = page.getByRole('region', { name: 'Additional declared properties', exact: true });
+  await expect(additional).toContainText('declaration_only: list[str] [declared]');
+  await expect(property(page, 'declaration_only')).toHaveCount(0);
+  expect(requests).toEqual([]);
+  await additional.getByRole('button', { name: 'View annotation source', exact: true }).last().click();
+  await expect(panel(page)).toContainText('Hash verified');
+  expect(requests).toEqual(['?file=0&line=4&endLine=4']);
+  const candidate = page.getByRole('region', { name: 'Property type evidence for created: UNKNOWN [class-callee candidate]', exact: true });
+  await expect(candidate).toContainText('Assignment class-callee candidates');
+  await expect(candidate).toContainText('Basis: candidate');
+  await candidate.getByRole('button', { name: 'Inspect candidate class Beta', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Beta', level: 2, exact: true })).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+  await page.getByRole('navigation', { name: 'Navigation context', exact: true }).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(declared).toBeVisible();
+  await expect(additional).toBeVisible();
+  await property(page, 'dependency').locator('summary').click();
+  await expect(property(page, 'dependency').locator('pre')).toHaveText('dependency: UNKNOWN');
+  await expect(generic).toBeHidden();
+  await expect(declared).toBeVisible();
+  const details = property(page, 'dependency');
+  await expect(details.locator('[data-relationship-id]')).toHaveCount(2);
+  await expect(details.locator(`[data-relationship-id="${document.relationshipObservations[2].id}"]`)).toContainText('self.dependency = dependency');
+  const boundary = details.locator(`[data-relationship-id="${document.relationshipObservations[1].id}"]`);
+  await expect(boundary).toContainText('absent.Missing: missing extraction');
+  await expect(boundary.locator('button[data-entity-id]')).toHaveCount(0);
+  await boundary.getByRole('button', { name: 'View relationship source', exact: true }).click();
+  await expect(panel(page).locator('.source-path')).toHaveText('sample.py:5-5');
+  expect(requests).toEqual(['?file=0&line=4&endLine=4', '?file=0&line=5&endLine=5']);
+  await page.getByRole('button', { name: 'Show diagram', exact: true }).click();
+  await expect(page.locator('.diagram-canvas svg')).toContainText('declared');
+});
+
+for (const multiple of [false, true]) test(`v4 renders supplied declarations and multiple candidates without swapping labels (multiple annotations=${multiple})`, async ({ page }) => {
+  const document = propertyTypeViewFixture(), evidence = document.propertyTypeEvidence[0], shown = document.presentation.properties[0];
+  evidence.declarations = (multiple ? ['str', 'int'] : ['str']).map((expression, i) => ({
+    annotationFactId: `created-annotation-${i}`, expression, status: 'saved_shape', sources: [document.bundle.entities[0].source,
+      { factId: `created-annotation-${i}`, path: 'sample.py', line: 4, endLine: 4 }]
+  }));
+  shown.label = multiple ? 'created: MULTIPLE [declared annotations]' : 'created: str [declared]';
+  shown.typeLabel = multiple ? 'Multiple saved annotations' : 'str'; shown.basis = multiple ? 'multiple' : 'declared';
+  document.presentation.members[1].label = shown.label;
+  const { id: _id, ...preimage } = document.relationshipObservations[3];
+  preimage.expression = 'AnotherSavedAlias()';
+  const candidate = { ...preimage, id: `pyref_${createHash('sha256').update(canonicalJSON(preimage)).digest('hex')}` };
+  document.relationshipObservations.push(candidate); evidence.candidateRelationshipIds.push(candidate.id); evidence.candidateRelationshipIds.sort();
+  document.presentation.members[1].relationshipIds.push(candidate.id);
+  document.presentation.relationships.push({ relationshipId: candidate.id, category: 'relationship', arrow: 'dependency', label: candidate.label, boundaryLabel: null });
+  for (const row of document.presentation.classes) if ([candidate.sourceId, candidate.targetId].includes(row.entityId)) row.relationshipIds.push(candidate.id);
+  await page.goto('/');
+  await page.getByLabel('Open view model JSON', { exact: true }).setInputFiles({ name: 'v4-properties.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(document)) });
+  const preview = page.getByRole('region', { name: `Property type evidence for ${shown.label}`, exact: true });
+  await expect(preview).toContainText(`Basis: ${shown.basis}`);
+  await expect(property(page, 'created').locator('summary')).toContainText(shown.label);
+  await expect(preview.locator('[data-annotation-fact-id]')).toHaveCount(multiple ? 2 : 1);
+  await expect(preview.getByRole('heading', { name: 'Assignment class-callee candidates', exact: true })).toBeVisible();
+  await expect(preview.getByRole('button', { name: 'Inspect candidate class Beta', exact: true })).toHaveCount(2);
+  await expect(preview.locator('[data-relationship-id]')).toHaveCount(2);
+  const generic = page.getByRole('region', { name: `Related evidence for ${shown.label}`, exact: true });
+  await expect(generic.getByRole('button', { name: 'Inspect related class Beta', exact: true })).toHaveCount(0);
+  await property(page, 'created').locator('summary').click();
+  await expect(property(page, 'created').locator('pre')).toHaveText('created: UNKNOWN');
+  await expect(generic).toBeHidden();
+  await expect(property(page, 'created').locator('[data-relationship-id]')).toHaveCount(2);
+  await expect(property(page, 'created').getByRole('button', { name: 'Inspect related class Beta', exact: true })).toHaveCount(2);
+  await expect(property(page, 'created').getByRole('button', { name: 'View relationship source', exact: true })).toHaveCount(2);
+});
 
 test.afterEach(async ({ page }) => {
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);

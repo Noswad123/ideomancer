@@ -21,8 +21,8 @@ interpret SAVED_INPUT [--out RUN] [--agent PROGRAM] [--model MODEL]
 ```
 
 Accepted input is a verified saved catalog directory, an uninterpreted portable
-`ideomancer.view-model.v1`, `.v2` or `.v3` file, or verified legacy
-workflow evidence directory. New directory-backed runs use a v3 baseline; existing runs pin
+`ideomancer.view-model.v1`, `.v2`, `.v3` or `.v4` file, or verified legacy
+workflow evidence directory. New directory-backed runs use a v4 baseline; existing runs pin
 and reground their saved baseline version without rewriting its identity.
 Legacy evidence is adapted into a new baseline; old architecture proposals are
 not resumed or automatically accepted. The original source may be unavailable:
@@ -113,6 +113,15 @@ not writable. Composition can update entity navigation labels/search text and
 marks annotated group naming `basis: "interpreted"`; this does not turn lexical
 containment or source observations into runtime ownership.
 
+V4 retains frozen v3 relationships and adds producer-owned `propertyTypeEvidence`
+and `presentation.properties`: explicit saved class-body declarations are separate
+from assignment class-callee candidates, not runtime instance types. This does not
+change packet schemas or grant property override authority. Annotation-only UI rows
+are not new bundle fields; declared member labels never rewrite saved signatures.
+Portable readers check consistency and global citations, whereas managed Rust
+baselines also reground actual saved annotation facts/ownership. See the
+[property contract and limits](pipeline-contract.md#saved-property-type-evidence-v4).
+
 A failure envelope uses matching `protocolVersion`/`requestId`, `status: "failed"`,
 `error` and optional `errorKind`. `errorKind: "indeterminate"` preserves uncertainty.
 The new interpreter persists generic failure reasons, not provider error bodies.
@@ -147,6 +156,12 @@ plan/packets, resolved agent path, requested model, instructions and timeout. Ch
 inputs/configuration require a new `--out`; the interpreter does not replace a
 reviewed run or force-refresh a successful draft. Pending work resumes by repeating
 the command **without `--retry`**. Changing only `--max-batches` does not rebind it.
+
+Existing single/batched v1–v3 baselines retain their canonical producer and exact
+SHA/packet/request identities on **unchanged old input trees**. Publishing a new
+`views/view-model-v4` slot preserves old slots but changes the full-tree fingerprint;
+it does not permit an old run to resume after that mutation. For naming on v4,
+start a new explicitly authorized run, never an automatic draft rebase/provider call.
 
 `running`, `failed` and `indeterminate` work requires reconciliation and explicit
 `--retry` before another attempt. A local timeout/termination does not establish
@@ -259,6 +274,8 @@ this guide is not live-provider validation or a credential-support guarantee.
 - `src/cli.rs`, `src/interpretation.rs`, `src/interpretation/protocol.rs`: current
   command, input adapters, attempts, packet/schema validation and recovery.
 - `src/view_model.rs`, `src/view_model/`: baseline construction and draft composition.
+- `src/view_model/property_types.rs`: bounded v4 property proof/presentation, not
+  writable naming-manifest targets.
 - `src/workflow.rs`: shared execution, storage/locks and separate legacy utilities.
 - `viewer/src/view-model.ts`, `viewer/src/App.svelte`: strict document reader and draft display.
 

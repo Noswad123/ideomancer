@@ -782,7 +782,17 @@ fn legacy_view_model(baseline: Value) -> Value {
 
 fn historical_view_model(mut baseline: Value, version: u8) -> Value {
     assert_eq!(baseline["relationshipObservations"], json!([]));
-    assert!(matches!(version, 1 | 2));
+    assert!(matches!(version, 1..=3));
+    assert_eq!(baseline["propertyTypeEvidence"], json!([]));
+    assert_eq!(baseline["presentation"]["properties"], json!([]));
+    baseline
+        .as_object_mut()
+        .unwrap()
+        .remove("propertyTypeEvidence");
+    baseline["presentation"]
+        .as_object_mut()
+        .unwrap()
+        .remove("properties");
     if version == 1 {
         baseline
             .as_object_mut()
@@ -966,10 +976,10 @@ fn legacy_directory_input(f: &Fixture, workflow: bool, version: u8) -> (std::pat
         }),
     );
     // Obtain the workflow's compact rebuilt-catalog identity, not the discovery
-    // catalog's differently encoded receipt. This new run must default to V3.
+    // catalog's differently encoded receipt. This new run must default to V4.
     success(&f.interpret(&input).output().unwrap());
     let baseline = read_json(&f.out.join("baseline.json"));
-    assert_eq!(baseline["schemaVersion"], "ideomancer.view-model.v3");
+    assert_eq!(baseline["schemaVersion"], "ideomancer.view-model.v4");
     fs::remove_dir_all(&f.out).unwrap();
     (input, historical_view_model(baseline, version))
 }
@@ -1054,8 +1064,15 @@ fn fail_legacy_single_run(f: &Fixture) {
 }
 
 #[test]
-fn directory_backed_v1_v2_single_runs_reuse_and_retry_without_migrating_frozen_identities() {
-    for (workflow, version) in [(false, 1), (true, 1), (false, 2), (true, 2)] {
+fn directory_backed_v1_v2_v3_single_runs_reuse_and_retry_without_migrating_frozen_identities() {
+    for (workflow, version) in [
+        (false, 1),
+        (true, 1),
+        (false, 2),
+        (true, 2),
+        (false, 3),
+        (true, 3),
+    ] {
         for failed in [false, true] {
             let f = Fixture::new();
             let (input, baseline) = legacy_directory_input(&f, workflow, version);
@@ -1099,8 +1116,15 @@ fn directory_backed_v1_v2_single_runs_reuse_and_retry_without_migrating_frozen_i
 }
 
 #[test]
-fn directory_backed_v1_v2_batched_runs_reuse_and_retry_without_migrating_frozen_identities() {
-    for (workflow, version) in [(false, 1), (true, 1), (false, 2), (true, 2)] {
+fn directory_backed_v1_v2_v3_batched_runs_reuse_and_retry_without_migrating_frozen_identities() {
+    for (workflow, version) in [
+        (false, 1),
+        (true, 1),
+        (false, 2),
+        (true, 2),
+        (false, 3),
+        (true, 3),
+    ] {
         for failed in [false, true] {
             let f = Fixture::new();
             let (input, baseline) = legacy_directory_input(&f, workflow, version);
@@ -1154,8 +1178,15 @@ fn directory_backed_v1_v2_batched_runs_reuse_and_retry_without_migrating_frozen_
 }
 
 #[test]
-fn directory_backed_v1_v2_run_baselines_are_regrounded_even_when_rehashed() {
-    for (workflow, version) in [(false, 1), (true, 1), (false, 2), (true, 2)] {
+fn directory_backed_v1_v2_v3_run_baselines_are_regrounded_even_when_rehashed() {
+    for (workflow, version) in [
+        (false, 1),
+        (true, 1),
+        (false, 2),
+        (true, 2),
+        (false, 3),
+        (true, 3),
+    ] {
         for single in [false, true] {
             let f = Fixture::new();
             let (input, baseline) = legacy_directory_input(&f, workflow, version);
