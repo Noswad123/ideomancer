@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Component } from 'svelte';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { observedCalls } from './model';
   import { MAX_BYTES, parseViewDocument, getView, entityView, memberView, relationshipView, classContext, allRelationships, isRelationshipObservation } from './view-model';
   import type { Bundle, Entity, Source } from './model';
@@ -20,6 +20,10 @@
   import EndpointGroups from './EndpointGroups.svelte';
   import InterpretationDetails from './InterpretationDetails.svelte';
   import { groupEndpoints } from './endpoint-groups';
+
+  let { managedSession = true, portableDocumentBytes = null, onManualImport }: {
+    managedSession?: boolean; portableDocumentBytes?: Uint8Array | null; onManualImport?: () => void;
+  } = $props();
 
   type Canvas = Component<{ code: string; isCurrent: () => boolean; bindings?: DiagramBindings; onNavigate?: (entityId: string) => void }>;
   type Reveal = { token: number; original: string; code: string; title: string; bindings?: DiagramBindings; isCurrent: () => boolean };
@@ -107,6 +111,7 @@
     else mode = 'folder';
   }
   onMount(() => {
+    if (!managedSession) return () => { importSequence++; };
     const controller = new AbortController();
     const sequence = ++importSequence;
     loading = true;
@@ -116,6 +121,11 @@
       if (sequence === importSequence && !controller.signal.aborted) error = failure instanceof Error ? failure.message : 'The project could not be opened.';
     }).finally(() => { if (sequence === importSequence) loading = false; });
     return () => { importSequence++; controller.abort(); };
+  });
+
+  $effect(() => {
+    const bytes = portableDocumentBytes;
+    if (bytes) untrack(() => { void loadPortable(async () => bytes); });
   });
 
   function closeDiagram() { generation++; reveal = null; draft = ''; draftError = ''; }
@@ -198,11 +208,17 @@
   function sourceText(source: Source) { return `${source.path}:${source.line}-${source.endLine}`; }
   async function loadFile(file: File | undefined) {
     if (!file) return;
+    onManualImport?.();
+    await loadPortable(async () => {
+      if (file.size > MAX_BYTES) throw new Error('The view model exceeds the 32 MiB local reader limit.');
+      return new Uint8Array(await file.arrayBuffer());
+    });
+  }
+  async function loadPortable(read: () => Promise<Uint8Array>) {
     const sequence = ++importSequence;
     closeDiagram(); closeSource(false); error = ''; loading = true;
     try {
-      if (file.size > MAX_BYTES) throw new Error('The view model exceeds the 32 MiB local reader limit.');
-      const parsed = await parseViewDocument(new Uint8Array(await file.arrayBuffer()));
+      const parsed = await parseViewDocument(await read());
       if (sequence !== importSequence) return;
       clearSession();
       acceptBundle(parsed);
@@ -263,6 +279,7 @@
   <header class="masthead">
     <div><span class="eyebrow">IDEOMANCER / EXPLORER</span><h1>{bundle?.projectName ?? 'Source Explorer'}</h1>{#if bundle}<p class="muted">{bundle.entities.length} entities / {bundle.files.length} files / {bundle.language}</p>{/if}</div>
     <div class="masthead-actions">
+      {#if managedSession}<a href="/presentation" target="_blank" rel="noopener noreferrer">Presentation guide</a>{/if}
       {#if bundle && screen === 'explorer'}<button bind:this={interpretationButton} type="button" onclick={() => void openInterpretation()}>Interpretation details</button>{/if}
       <label class="file-button">Open snapshot<input aria-label="Open view model JSON" type="file" accept=".json,application/json" onchange={event => { void loadFile(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} /></label>
     </div>

@@ -33,6 +33,10 @@ VIEWER = frozenset({
     "viewer/.gitignore", "viewer/LICENSE.upstream", "viewer/NOTICE.md", "viewer/README.md",
     "viewer/index.html", "viewer/licenses.js", "viewer/package.json", "viewer/package-lock.json",
     "viewer/explore.js", "viewer/session-server.js",
+    "viewer/presentation-assets.js", "viewer/tests/presentation.test.ts",
+    "viewer/tests/browser/presentation.spec.ts",
+    "viewer/presentation-handoff.js", "viewer/tests/presentation-handoff.test.ts",
+    "viewer/snapshot-loader.js",
     "viewer/playwright.config.js", "viewer/tsconfig.json", "viewer/vite.config.js",
     "viewer/vitest.config.js", "viewer/src/App.svelte", "viewer/src/diagram.ts",
     "viewer/src/main.ts", "viewer/src/model.ts", "viewer/src/style.css",
@@ -60,18 +64,52 @@ VIEWER_DIRS = frozenset(str(parent) for name in VIEWER
                         for parent in PurePosixPath(name).parents if str(parent) != ".")
 VIEWER_IGNORED = FORBIDDEN | frozenset({"dist", "test-results", "playwright-report", ".vite",
                                        "artifacts"})
+# The presentation is independently synthetic and deliberately distributable.
+# Never broaden this to a recursive demo root or to a private saved catalog.
+PRESENTATION = frozenset({
+    "demo/presentation/README.md", "demo/presentation/Presentation.svelte",
+    "demo/presentation/content.ts", "demo/presentation/presentation.css",
+    "demo/presentation/assets.json",
+    "demo/presentation/app/orderdesk_demo/.gitignore",
+    "demo/presentation/app/orderdesk_demo/README.md",
+    "demo/presentation/app/orderdesk_demo/orderdesk/__init__.py",
+    "demo/presentation/app/orderdesk_demo/orderdesk/__main__.py",
+    "demo/presentation/app/orderdesk_demo/orderdesk/models.py",
+    "demo/presentation/app/orderdesk_demo/orderdesk/repository.py",
+    "demo/presentation/app/orderdesk_demo/orderdesk/inventory.py",
+    "demo/presentation/app/orderdesk_demo/orderdesk/payments.py",
+    "demo/presentation/app/orderdesk_demo/orderdesk/service.py",
+    "demo/presentation/app/orderdesk_demo/orderdesk/api.py",
+    "demo/presentation/app/orderdesk_demo/orderdesk/http.py",
+    "demo/presentation/app/orderdesk_demo/tests/test_orderdesk.py",
+    "demo/presentation/scripts/README.md", "demo/presentation/scripts/assets.py",
+    "demo/presentation/scripts/offline_illustrative_agent.py",
+    "demo/presentation/scripts/test_assets.py",
+    "demo/presentation/assets/baseline.json",
+    "demo/presentation/assets/interpreted.json",
+    "demo/presentation/assets/evidence.json",
+    "demo/presentation/assets/catalog.portable.json",
+    "demo/presentation/assets/ast.json",
+    "demo/presentation/assets/interpretation-packet.json",
+    "demo/presentation/assets/interpretation-manifest.json",
+    "demo/presentation/assets/focus.json",
+    "demo/presentation/assets/provenance.json",
+})
+PRESENTATION_DIRS = frozenset(str(parent) for name in PRESENTATION
+                              for parent in PurePosixPath(name).parents if str(parent) != ".")
+PRESENTATION_GITIGNORE = "demo/presentation/app/orderdesk_demo/.gitignore"
 
 
 def source_path(name):
     try:
         # The legacy Cargo inventory permits only the root .gitignore.
-        checked_path(".gitignore" if name == "viewer/.gitignore" else name)
+        checked_path(".gitignore" if name in {"viewer/.gitignore", PRESENTATION_GITIGNORE} else name)
     except PolicyError:
         raise PolicyError("invalid source path") from None
     parts = PurePosixPath(name).parts
     if FORBIDDEN.intersection(parts) or ":" in name:
         raise PolicyError("forbidden source path")
-    selected = (name in FIXED or name in VIEWER
+    selected = (name in FIXED or name in VIEWER or name in PRESENTATION
                 or any(name.startswith(p + "/") for p in RECURSIVE)
                 or (len(parts) == 2 and parts[0] == "docs" and
                     (name.endswith((".md", ".json")) or name in
@@ -135,12 +173,18 @@ def selected_files(root):
                     raise PolicyError("source tree exceeds entry bound")
                 name = prefix + "/" + entry.name
                 viewer_directory = False
-                if prefix in VIEWER_DIRS:
+                if prefix in VIEWER_DIRS or prefix in PRESENTATION_DIRS:
                     # Ignore outputs without stat/descent, including symlinked caches.
                     # Everything else must be reviewed, even unknown file extensions.
                     if entry.name in VIEWER_IGNORED:
                         continue
-                    viewer_directory = name in VIEWER_DIRS
+                    # Operator-created demo databases are runtime data, not source.
+                    if prefix == "demo/presentation/app/orderdesk_demo" and entry.name in {
+                        "orders.sqlite3", "orders.sqlite3-shm", "orders.sqlite3-wal",
+                        "orders.sqlite3-journal",
+                    }:
+                        continue
+                    viewer_directory = name in VIEWER_DIRS or name in PRESENTATION_DIRS
                     if not viewer_directory:
                         source_path(name)
                 elif recursive:
@@ -176,7 +220,7 @@ def selected_files(root):
         if before != identity(os.fstat(fd)):
             raise PolicyError("source directory changed")
 
-    for name in (*RECURSIVE, "docs", "scripts", "tests", "skills", "viewer"):
+    for name in (*RECURSIVE, "docs", "scripts", "tests", "skills", "viewer", "demo/presentation"):
         # An absent root is diagnosed by the exact inventory comparison below.
         try:
             with directory_fd(root, name) as fd:

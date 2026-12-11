@@ -216,6 +216,9 @@ test('managed and manual models retain provided full source paths, not duplicate
   await expect(groups(page).locator('summary > strong')).toHaveText(['Source file: one/routes.py', 'Source file: two/routes.py']);
   expect(await groups(page).evaluateAll(nodes => nodes.map(node => node.getAttribute('data-group-kind')))).toEqual(['file', 'file']);
   expect(metadata).toEqual([]);
+  // A same-entry reload intentionally retains the managed capability. Start the
+  // standalone half without that history state, rather than racing its fetch.
+  await page.evaluate(() => window.history.replaceState(null, '', '/'));
   await page.goto('/');
   const fetches: string[] = [];
   page.on('request', request => { if (request.resourceType() === 'fetch') fetches.push(request.url()); });

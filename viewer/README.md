@@ -27,6 +27,26 @@ Mermaid Live Editor, not its whole editor/cloud services. Retain [NOTICE.md](NOT
 
 ## API / Interfaces
 
+### Guided presentation
+
+Open `/presentation` (or the **Presentation** link in Explorer) for the public
+[OrderDesk walkthrough](../demo/presentation/README.md). It embeds this same App
+with managed-session startup disabled and loads the packaged native v4 baseline or
+offline-curated draft only on explicit selection. This is not a second Explorer
+implementation, a live AI job or a running Python app. Chapter navigation keeps the
+embedded instance alive; explicit replacement/manual import uses the production
+parser, clears source authority, and invalidates older pending loads.
+
+The app, narrative, assets and trusted capture tools live in `demo/presentation/`.
+Exact `/presentation-assets/` mappings expose only reviewed synthetic JSON/Python
+source, never a directory or arbitrary filesystem path. External Vite source access
+is limited to three presentation UI files, not the example's source or repository
+root. Preview and development use the same bounded asset capture/MIME/URL rules.
+Private demonstration sessions remain separate tabs; no private catalog, path or
+capability URL belongs in the presentation manifest.
+
+### Explorer commands
+
 ```text
 ideomancer explore INPUT [--no-open] [--port UINT] [--source-root PATH | --no-source]
 ideomancer explore INPUT --export

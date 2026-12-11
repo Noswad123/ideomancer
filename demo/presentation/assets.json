@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "ideomancer.presentation-assets.v1",
+  "assets": {
+    "baseline.json": "assets/baseline.json",
+    "interpreted.json": "assets/interpreted.json",
+    "evidence.json": "assets/evidence.json",
+    "catalog.portable.json": "assets/catalog.portable.json",
+    "ast.json": "assets/ast.json",
+    "interpretation-packet.json": "assets/interpretation-packet.json",
+    "interpretation-manifest.json": "assets/interpretation-manifest.json",
+    "provenance.json": "assets/provenance.json",
+    "focus.json": "assets/focus.json",
+    "source/orderdesk/__init__.py": "app/orderdesk_demo/orderdesk/__init__.py",
+    "source/orderdesk/__main__.py": "app/orderdesk_demo/orderdesk/__main__.py",
+    "source/orderdesk/models.py": "app/orderdesk_demo/orderdesk/models.py",
+    "source/orderdesk/repository.py": "app/orderdesk_demo/orderdesk/repository.py",
+    "source/orderdesk/inventory.py": "app/orderdesk_demo/orderdesk/inventory.py",
+    "source/orderdesk/payments.py": "app/orderdesk_demo/orderdesk/payments.py",
+    "source/orderdesk/service.py": "app/orderdesk_demo/orderdesk/service.py",
+    "source/orderdesk/api.py": "app/orderdesk_demo/orderdesk/api.py",
+    "source/orderdesk/http.py": "app/orderdesk_demo/orderdesk/http.py"
+  }
+}

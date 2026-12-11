@@ -24,6 +24,14 @@ renderer-component fork of Mermaid Live Editor at
 `a55881ce9261ee714bce1aeb47f2eb1d13e9ba6b`, not its full editor or cloud services.
 See the [viewer notices](../viewer/NOTICE.md) and [upstream license](../viewer/LICENSE.upstream).
 
+The separate [guided team presentation](../demo/presentation/README.md) at
+`/presentation` introduces a synthetic application before walking through extraction,
+AST/raw evidence, optional interpretation and this same Explorer. It needs no private
+snapshot or provider. Its bundled interpretation is an explicit offline curated
+fixture, not an AI result. Packaged source previews are public teaching assets, not
+managed local-source access. Existing sessions stay separate; opening a guide never
+starts the example application, extracts source or dispatches a provider job.
+
 ## API / Interfaces
 
 ```text

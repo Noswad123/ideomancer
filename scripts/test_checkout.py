@@ -88,6 +88,47 @@ class CheckoutTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.snapshot()
 
+    def test_public_presentation_allowlist_is_explicit_and_fingerprinted(self):
+        for name in checkout.PRESENTATION:
+            self.assertEqual(checkout.source_path(name), name)
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("reviewed public synthetic text\n", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.snapshot()
+        self.expected.update(checkout.PRESENTATION)
+        before = self.snapshot()
+        self.assertTrue(checkout.PRESENTATION <= before["records"].keys())
+        model = self.root / "demo/presentation/assets/baseline.json"
+        model.write_text("changed reviewed synthetic text\n", encoding="utf-8")
+        self.assertNotEqual(before["source_sha256"], self.snapshot()["source_sha256"])
+        for name in ("demo/presentation/private.json", "demo/presentation/assets/private.json",
+                     "demo/presentation/app/orderdesk_demo/orderdesk/new.py",
+                     "demo/presentation/app/orderdesk_demo/.env", "demo/other/private.txt"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                checkout.source_path(name)
+
+    def test_presentation_unlisted_files_and_symlink_directories_fail_closed(self):
+        parent = self.root / "demo/presentation"
+        parent.mkdir(parents=True)
+        extra = parent / "private.json"
+        extra.write_text("not approved\n", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.snapshot()
+        extra.unlink()
+        parent.rmdir()
+        parent.symlink_to(self.root / "examples", target_is_directory=True)
+        with self.assertRaises((OSError, ValueError)):
+            self.snapshot()
+
+    def test_operator_demo_database_is_not_a_distributed_source_asset(self):
+        root = self.root / "demo/presentation/app/orderdesk_demo"
+        root.mkdir(parents=True)
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            (root / ("orders.sqlite3" + suffix)).write_bytes(b"not source\0")
+        (root / "__pycache__").symlink_to(self.root / "absent", target_is_directory=True)
+        self.assertEqual(self.snapshot()["files"], len(self.expected))
+
     def test_reviewed_inventory_allows_only_exact_viewer_hidden_path(self):
         with patch.object(checkout, "read_source", return_value=b"# reviewed\nviewer/.gitignore\n"):
             self.assertEqual(checkout.reviewed_paths(), {"viewer/.gitignore"})

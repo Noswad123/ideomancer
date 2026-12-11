@@ -1,0 +1,4877 @@
+{
+  "schemaVersion": "ideomancer.evidence.v2",
+  "snapshotId": "e5e88d8686ce726fd953f1cc78dc4ef1dd01da8920999a4568419f83fcfdb361",
+  "extractorVersion": "python-native-ruff-experimental-1",
+  "language": {
+    "name": "python",
+    "parser": "ruff",
+    "parserVersion": "0.12.0",
+    "parserSha256": "782c9f8256d54cbd82e8015382bcef1b76a72ba651501fb35afa41df0866423d",
+    "runtime": "native",
+    "runtimeVersion": "0.1.0",
+    "scanPolicy": "python-scope-2-nofollow"
+  },
+  "files": [
+    {
+      "path": "orderdesk/__init__.py",
+      "sha256": "3c293a4016be1a68856869eb7c821699d238b855030d018e722305bf57881d9c"
+    },
+    {
+      "path": "orderdesk/__main__.py",
+      "sha256": "10c57f21d0dce30dc68d61a2ec4fa4d77d3736b7df836629879097ae7b90dac9"
+    },
+    {
+      "path": "orderdesk/api.py",
+      "sha256": "25a94bc4308ca6d6a5bd2ab89b8f2f0aeca9568e15c870a4fb8ee8171a7e5b02"
+    },
+    {
+      "path": "orderdesk/http.py",
+      "sha256": "326054f955dea915d861c220849ed84c72c0f913e6e6fd1f0a90cf7e03f5ed52"
+    },
+    {
+      "path": "orderdesk/inventory.py",
+      "sha256": "76ce73c31e2f799df596f0428248826b066106f0cc96d9c84d3afef74513710b"
+    },
+    {
+      "path": "orderdesk/models.py",
+      "sha256": "88cdbc5e330ee7c4f2f71f375975339937a71a5f849ff40e5bd9b9a46f0b82c1"
+    },
+    {
+      "path": "orderdesk/payments.py",
+      "sha256": "f288bcade2db3ca8c2724706d438167f56ad61ecc2f3f9050cd7cdc4349e2bdc"
+    },
+    {
+      "path": "orderdesk/repository.py",
+      "sha256": "ce03bf7541ddffebe39d9af12d15c8a9310d4fc8ad6bd8b1e4dbc9b11d100b0b"
+    },
+    {
+      "path": "orderdesk/service.py",
+      "sha256": "ba8478423fbd60d5d96a6d36bf8165cc150047fc5bd4d3a4d7d045d26c32a0ab"
+    }
+  ],
+  "facts": [
+    {
+      "id": "module_e80981231f0fad00a3dd354ff2dafc8300329bb40265f4a1e58a842592b7f97c",
+      "kind": "module",
+      "path": "orderdesk/__init__.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk",
+      "value": "orderdesk"
+    },
+    {
+      "id": "fact_0e8f6f9e92fa75a4a0b13cb361e34a7d42e39e31784d1e1050bf40ef4ffc5221",
+      "kind": "import",
+      "path": "orderdesk/__main__.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.__main__",
+      "value": "{\"level\":0,\"module\":\"\",\"names\":[{\"asname\":null,\"name\":\"argparse\"}]}"
+    },
+    {
+      "id": "module_638fd08571e2e2e6ae950b16e3a1ae6d1eba8ce032483fc85df9e6649b3ba88d",
+      "kind": "module",
+      "path": "orderdesk/__main__.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.__main__",
+      "value": "orderdesk.__main__"
+    },
+    {
+      "id": "fact_ef503cebd38a4adafbf65a14c0063d2909762af31fb4133aaf51ef0dd640632d",
+      "kind": "from_import",
+      "path": "orderdesk/__main__.py",
+      "line": 2,
+      "endLine": 2,
+      "symbol": "orderdesk.__main__",
+      "value": "{\"level\":0,\"module\":\"http.server\",\"names\":[{\"asname\":null,\"name\":\"HTTPServer\"}]}"
+    },
+    {
+      "id": "fact_584292647eb765760c566bf0cb3344ed5d03ba9fc600b1a05d510d735de96cfe",
+      "kind": "from_import",
+      "path": "orderdesk/__main__.py",
+      "line": 4,
+      "endLine": 4,
+      "symbol": "orderdesk.__main__",
+      "value": "{\"level\":0,\"module\":\"orderdesk.api\",\"names\":[{\"asname\":null,\"name\":\"OrderController\"},{\"asname\":null,\"name\":\"router\"}]}"
+    },
+    {
+      "id": "fact_32eb9801589f1f5e3764c03cd9a2ea847a29d740dac883cfb0e9c699f553deae",
+      "kind": "from_import",
+      "path": "orderdesk/__main__.py",
+      "line": 5,
+      "endLine": 5,
+      "symbol": "orderdesk.__main__",
+      "value": "{\"level\":0,\"module\":\"orderdesk.http\",\"names\":[{\"asname\":null,\"name\":\"make_handler\"}]}"
+    },
+    {
+      "id": "fact_a57ad5e8f5dc2a82870c348020360aa274acc014212f9d0fda559a54932ef4b5",
+      "kind": "from_import",
+      "path": "orderdesk/__main__.py",
+      "line": 6,
+      "endLine": 6,
+      "symbol": "orderdesk.__main__",
+      "value": "{\"level\":0,\"module\":\"orderdesk.inventory\",\"names\":[{\"asname\":null,\"name\":\"Inventory\"}]}"
+    },
+    {
+      "id": "fact_74587b79c2b1e8bd1ad7167b1384425948e84e79bef40b5245a6a4eece02722b",
+      "kind": "from_import",
+      "path": "orderdesk/__main__.py",
+      "line": 7,
+      "endLine": 7,
+      "symbol": "orderdesk.__main__",
+      "value": "{\"level\":0,\"module\":\"orderdesk.repository\",\"names\":[{\"asname\":null,\"name\":\"SQLiteOrderRepository\"}]}"
+    },
+    {
+      "id": "fact_f9ad494d128ce989d5cff28a6ea5c0c7b966049a39b9f20b1f52cba708e89f7d",
+      "kind": "from_import",
+      "path": "orderdesk/__main__.py",
+      "line": 8,
+      "endLine": 8,
+      "symbol": "orderdesk.__main__",
+      "value": "{\"level\":0,\"module\":\"orderdesk.service\",\"names\":[{\"asname\":null,\"name\":\"OrderService\"}]}"
+    },
+    {
+      "id": "fact_17c00b9f781edc19c872b7104da95259fac4712bbce234aef77b571bc90656ac",
+      "kind": "return_annotation",
+      "path": "orderdesk/__main__.py",
+      "line": 11,
+      "endLine": 11,
+      "symbol": "orderdesk.__main__.main",
+      "value": "<literal>"
+    },
+    {
+      "id": "fact_ce72b328e3514ea6691b847dbb7df3babf6a1b3db989417aecfa70dafc968111",
+      "kind": "function",
+      "path": "orderdesk/__main__.py",
+      "line": 11,
+      "endLine": 29,
+      "symbol": "orderdesk.__main__.main",
+      "value": "main"
+    },
+    {
+      "id": "fact_5db889e7ceffb92f907a9b5d7158ba238ca54338d5041130677f8918e81a918e",
+      "kind": "signature",
+      "path": "orderdesk/__main__.py",
+      "line": 11,
+      "endLine": 29,
+      "symbol": "orderdesk.__main__.main",
+      "value": "{\"keywordOnly\":[],\"positional\":[],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_39c450094d56cb2fef329c91e7ac2c9d00e9f39929542ba348fc9b3ea88d3fbb",
+      "kind": "binding",
+      "path": "orderdesk/__main__.py",
+      "line": 12,
+      "endLine": 12,
+      "symbol": "orderdesk.__main__.main",
+      "value": "{\"source\":\"argparse.ArgumentParser(description=<literal>)\",\"target\":\"parser\"}"
+    },
+    {
+      "id": "fact_a3109a8dada5fa1590929dee9a51e869e71505adcbb2510bd390d27b855095dc",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 12,
+      "endLine": 12,
+      "symbol": "orderdesk.__main__.main",
+      "value": "argparse.ArgumentParser(description=<literal>)"
+    },
+    {
+      "id": "fact_e8b542590089e0ac5b561c54ebdf0442a9ff99dc0c206e3ab5549f529f3e603e",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 13,
+      "endLine": 13,
+      "symbol": "orderdesk.__main__.main",
+      "value": "parser.add_argument(<literal>, type=int, default=<literal>)"
+    },
+    {
+      "id": "fact_9dc061fc222591e1ef02150e92f3a432b63bf5c705339f36dc927e809de07894",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 14,
+      "endLine": 14,
+      "symbol": "orderdesk.__main__.main",
+      "value": "parser.add_argument(<literal>, default=<literal>)"
+    },
+    {
+      "id": "fact_7d9489c084707d0818b2afd909eb9e4cd9e3b8262f40ef316375bd0ae7dc8563",
+      "kind": "binding",
+      "path": "orderdesk/__main__.py",
+      "line": 15,
+      "endLine": 15,
+      "symbol": "orderdesk.__main__.main",
+      "value": "{\"source\":\"parser.parse_args()\",\"target\":\"args\"}"
+    },
+    {
+      "id": "fact_d034bb4c1fbccbf833a02329b20ec493efccaf5e7f3137eec40d1b65a5c11ab2",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 15,
+      "endLine": 15,
+      "symbol": "orderdesk.__main__.main",
+      "value": "parser.parse_args()"
+    },
+    {
+      "id": "fact_a04a8c50dbf31079c9703af6810f7bcf6df6db73247ccd7e1ae19e4241c193c7",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 17,
+      "endLine": 17,
+      "symbol": "orderdesk.__main__.main",
+      "value": "parser.error(<literal>)"
+    },
+    {
+      "id": "fact_7c266a035e2a44c794d05e20f6fa6192f44b18a40b8044b4123ed23cb160bdac",
+      "kind": "binding",
+      "path": "orderdesk/__main__.py",
+      "line": 18,
+      "endLine": 18,
+      "symbol": "orderdesk.__main__.main",
+      "value": "{\"source\":\"SQLiteOrderRepository(args.database)\",\"target\":\"repository\"}"
+    },
+    {
+      "id": "fact_87322eca5d06a5d06fbe1991ec79e2e7de621114406dc3eb211a36b5bfa2547c",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 18,
+      "endLine": 18,
+      "symbol": "orderdesk.__main__.main",
+      "value": "SQLiteOrderRepository(args.database)"
+    },
+    {
+      "id": "fact_8c19de110497ffd684450b13f68c5f55b804fe73199dbc9fb48188e54238ea7c",
+      "kind": "binding",
+      "path": "orderdesk/__main__.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.__main__.main",
+      "value": "{\"source\":\"OrderService(repository, Inventory())\",\"target\":\"service\"}"
+    },
+    {
+      "id": "fact_3633706baefc1049a5851197bea320ec07c200e59db8de24c3da89fea39a0aff",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.__main__.main",
+      "value": "Inventory()"
+    },
+    {
+      "id": "fact_4572bee4614d8af2f8cd16986953ad1bde5dedce0b61692e732f55e585b6d5b2",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.__main__.main",
+      "value": "OrderService(repository, Inventory())"
+    },
+    {
+      "id": "fact_fd43d3bd75d712bf50ba900777971cb80fd5eb39ed1b924a570797b731ef6759",
+      "kind": "binding",
+      "path": "orderdesk/__main__.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.__main__.main",
+      "value": "{\"source\":\"OrderController(service)\",\"target\":\"controller\"}"
+    },
+    {
+      "id": "fact_43defe39c4b3dfa01e10dd40f5505e41c75ebce6c53adf3446d983b0d3ba8041",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.__main__.main",
+      "value": "OrderController(service)"
+    },
+    {
+      "id": "fact_b98512b87013ca196e11ee15a7fb6a5a860fba9af5104cd4d52d32404a3fd5fb",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 22,
+      "endLine": 22,
+      "symbol": "orderdesk.__main__.main",
+      "value": "HTTPServer([<literal>, args.port], make_handler(router, controller))"
+    },
+    {
+      "id": "fact_6c6030bb84e032f81228d1251a67d2337788d8954294bb48aaa9b6ec05e41171",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 22,
+      "endLine": 22,
+      "symbol": "orderdesk.__main__.main",
+      "value": "make_handler(router, controller)"
+    },
+    {
+      "id": "fact_a5c77d14a39b64ae6a5458a67f14a6d68c90de8f02954e4084dcccc55d8502c8",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 23,
+      "endLine": 23,
+      "symbol": "orderdesk.__main__.main",
+      "value": "print(<JoinedStr>, flush=<literal>)"
+    },
+    {
+      "id": "fact_dc6fa69e65d1742bc31d81f4e06682a0ebf377c995ef9e3ec90af719eda995c5",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 25,
+      "endLine": 25,
+      "symbol": "orderdesk.__main__.main",
+      "value": "server.serve_forever()"
+    },
+    {
+      "id": "fact_b3d591c179c728171df5029a70c265b0b710531c2c96ec033d623a26cb494ba3",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.__main__.main",
+      "value": "repository.close()"
+    },
+    {
+      "id": "fact_eb4437c5b3f55f9e760a91fcbc8587e07af2b7858ff50b9d3d484ffefeb8bc09",
+      "kind": "call",
+      "path": "orderdesk/__main__.py",
+      "line": 33,
+      "endLine": 33,
+      "symbol": "orderdesk.__main__",
+      "value": "main()"
+    },
+    {
+      "id": "fact_47e812607bcf1ece53372ec4343b7c12b6d030bbf6161731f4b72d5865ca311d",
+      "kind": "from_import",
+      "path": "orderdesk/api.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.api",
+      "value": "{\"level\":0,\"module\":\"orderdesk.http\",\"names\":[{\"asname\":null,\"name\":\"Request\"},{\"asname\":null,\"name\":\"Response\"},{\"asname\":null,\"name\":\"Router\"}]}"
+    },
+    {
+      "id": "module_6655964a72b476faada290185bca6ad11c759b188c26ed3413d0fded8250e8c5",
+      "kind": "module",
+      "path": "orderdesk/api.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.api",
+      "value": "orderdesk.api"
+    },
+    {
+      "id": "fact_5edaf98f3d4b7ea912b8495b81e124bb27ecb49f4b3252d3941003e58a138f12",
+      "kind": "from_import",
+      "path": "orderdesk/api.py",
+      "line": 2,
+      "endLine": 2,
+      "symbol": "orderdesk.api",
+      "value": "{\"level\":0,\"module\":\"orderdesk.service\",\"names\":[{\"asname\":null,\"name\":\"OrderService\"}]}"
+    },
+    {
+      "id": "fact_e0800d1063fc5fd02f217d26259f285b4e05eb0fcfb9813f2581c9fc28e0535a",
+      "kind": "binding",
+      "path": "orderdesk/api.py",
+      "line": 5,
+      "endLine": 5,
+      "symbol": "orderdesk.api",
+      "value": "{\"source\":\"Router()\",\"target\":\"router\"}"
+    },
+    {
+      "id": "fact_9fb4d7817e450b167d0575118c3fc4b65502bfc1cb9bc62f31fcba20a8f8806c",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 5,
+      "endLine": 5,
+      "symbol": "orderdesk.api",
+      "value": "Router()"
+    },
+    {
+      "id": "fact_7a2a536dc9be01da1cf4730a455ebcf7f578f5f9a3b85bd401e2c3bc2903a823",
+      "kind": "class",
+      "path": "orderdesk/api.py",
+      "line": 8,
+      "endLine": 29,
+      "symbol": "orderdesk.api.OrderController",
+      "value": "OrderController"
+    },
+    {
+      "id": "fact_b74fc2272564205ca0890f108d4669d5a70b0a4bd75aa875593faf522a0a5df3",
+      "kind": "parameter",
+      "path": "orderdesk/api.py",
+      "line": 9,
+      "endLine": 9,
+      "symbol": "orderdesk.api.OrderController.__init__.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_484d4adf1b37ce5a8a42a3a9c19638ac24af3b7b068bd9ead8dd76b294083c7f",
+      "kind": "parameter",
+      "path": "orderdesk/api.py",
+      "line": 9,
+      "endLine": 9,
+      "symbol": "orderdesk.api.OrderController.__init__.service",
+      "value": "service"
+    },
+    {
+      "id": "fact_4590b5ffe1dd8611cf294efcb81cbb4659c19aa05e355a2aa05a19826b5f1204",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/api.py",
+      "line": 9,
+      "endLine": 9,
+      "symbol": "orderdesk.api.OrderController.__init__.service",
+      "value": "OrderService"
+    },
+    {
+      "id": "fact_495a1ed6f8842cb33fe328006b3edd8d8abb1ba88452f0e7659d450e84eb2cb5",
+      "kind": "function",
+      "path": "orderdesk/api.py",
+      "line": 9,
+      "endLine": 10,
+      "symbol": "orderdesk.api.OrderController.__init__",
+      "value": "__init__"
+    },
+    {
+      "id": "fact_0685ce661af82f153bad70c9f796d3df472d58b3f4ddb5930abfa79f90f68150",
+      "kind": "signature",
+      "path": "orderdesk/api.py",
+      "line": 9,
+      "endLine": 10,
+      "symbol": "orderdesk.api.OrderController.__init__",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"service\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_382feb64659231d9133ca2a222b2d28d4ec6a6c2f49dc18dcac8299381f8d7fa",
+      "kind": "binding",
+      "path": "orderdesk/api.py",
+      "line": 10,
+      "endLine": 10,
+      "symbol": "orderdesk.api.OrderController.__init__",
+      "value": "{\"source\":\"service\",\"target\":\"self.service\"}"
+    },
+    {
+      "id": "fact_8640e82ad24d71d190e2be47dbf82668b71910d7f42837ece3861bbe6822f17c",
+      "kind": "api_route",
+      "path": "orderdesk/api.py",
+      "line": 13,
+      "endLine": 13,
+      "symbol": "orderdesk.api.OrderController.health",
+      "value": "{\"methods\":[\"GET\"],\"path\":\"/health\",\"pathIsFragment\":true,\"receiver\":\"router\"}"
+    },
+    {
+      "id": "fact_b5b16c49350f138e0ebcbc82bb71025b5519d34559f416c271d74773b6b44b85",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 13,
+      "endLine": 13,
+      "symbol": "orderdesk.api.OrderController.health",
+      "value": "router.get(<literal>)"
+    },
+    {
+      "id": "fact_e481a9577153e12d6fce8b0d03867e472b6918a4969bef3b3cbe15d378c0ec85",
+      "kind": "decorator",
+      "path": "orderdesk/api.py",
+      "line": 13,
+      "endLine": 13,
+      "symbol": "orderdesk.api.OrderController.health",
+      "value": "router.get(<literal>)"
+    },
+    {
+      "id": "fact_9f7fa0eaf7f6d5ff63173951e459d059de1f5d87aae910a2e55d9bb8020ae836",
+      "kind": "parameter",
+      "path": "orderdesk/api.py",
+      "line": 14,
+      "endLine": 14,
+      "symbol": "orderdesk.api.OrderController.health.request",
+      "value": "request"
+    },
+    {
+      "id": "fact_1f1d37186c4bcd87e49d95216b3bff042fe6621974e0ffe509cfc6bad51fd29f",
+      "kind": "parameter",
+      "path": "orderdesk/api.py",
+      "line": 14,
+      "endLine": 14,
+      "symbol": "orderdesk.api.OrderController.health.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_429cc0b2b87c0c87348fe10508d8b9209af49d21f521fe3873541c16c877eb1b",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/api.py",
+      "line": 14,
+      "endLine": 14,
+      "symbol": "orderdesk.api.OrderController.health.request",
+      "value": "Request"
+    },
+    {
+      "id": "fact_12031713dd4566a44c5e840f57aad46889e1c662230ab27f58c5b0e188472173",
+      "kind": "return_annotation",
+      "path": "orderdesk/api.py",
+      "line": 14,
+      "endLine": 14,
+      "symbol": "orderdesk.api.OrderController.health",
+      "value": "Response"
+    },
+    {
+      "id": "fact_aa261edc8a7ef9f4bc96b276edf4dc6324ec576e424763c774a0ef0b76c6c06a",
+      "kind": "function",
+      "path": "orderdesk/api.py",
+      "line": 14,
+      "endLine": 15,
+      "symbol": "orderdesk.api.OrderController.health",
+      "value": "health"
+    },
+    {
+      "id": "fact_9f242d2ec627c96b4ee4c7de2134033d8c3abfb075fe64875a4162d4cf6ea7f3",
+      "kind": "signature",
+      "path": "orderdesk/api.py",
+      "line": 14,
+      "endLine": 15,
+      "symbol": "orderdesk.api.OrderController.health",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"request\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_525a26a976c93f5eaa4723575016c16f00cd86bb25c1919a9795d387203234e4",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 15,
+      "endLine": 15,
+      "symbol": "orderdesk.api.OrderController.health",
+      "value": "Response(<literal>, <Dict>)"
+    },
+    {
+      "id": "fact_9316cc1b55af62bd6da00fa52b60144b309bc6fa195babaa7d6857f7df18af1c",
+      "kind": "api_route",
+      "path": "orderdesk/api.py",
+      "line": 17,
+      "endLine": 17,
+      "symbol": "orderdesk.api.OrderController.catalog",
+      "value": "{\"methods\":[\"GET\"],\"path\":\"/catalog\",\"pathIsFragment\":true,\"receiver\":\"router\"}"
+    },
+    {
+      "id": "fact_2a32b66fcdcf305fbc8683b150bb8a81d20140724d94b6dfc88faf9b108fffbe",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 17,
+      "endLine": 17,
+      "symbol": "orderdesk.api.OrderController.catalog",
+      "value": "router.get(<literal>)"
+    },
+    {
+      "id": "fact_f4467fc8f3c4a9eaee17decfeb7971195eca99e08eb5c446740ce41f3c9dc41b",
+      "kind": "decorator",
+      "path": "orderdesk/api.py",
+      "line": 17,
+      "endLine": 17,
+      "symbol": "orderdesk.api.OrderController.catalog",
+      "value": "router.get(<literal>)"
+    },
+    {
+      "id": "fact_6dedb718a2c185a26536d3230f3f8e5d105eccf29c81fca156384f67dc99adcb",
+      "kind": "parameter",
+      "path": "orderdesk/api.py",
+      "line": 18,
+      "endLine": 18,
+      "symbol": "orderdesk.api.OrderController.catalog.request",
+      "value": "request"
+    },
+    {
+      "id": "fact_0e78246d1f1c7052b76995fb1e5aac086d8c6c0e4b594547c54399b10f74e157",
+      "kind": "parameter",
+      "path": "orderdesk/api.py",
+      "line": 18,
+      "endLine": 18,
+      "symbol": "orderdesk.api.OrderController.catalog.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_8133fe1a5a476dd7a63f123163fca26bbbe31164b33fc624213da7f7292672b9",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/api.py",
+      "line": 18,
+      "endLine": 18,
+      "symbol": "orderdesk.api.OrderController.catalog.request",
+      "value": "Request"
+    },
+    {
+      "id": "fact_8c42b7997c760f379c9c98b3d46aaf677d57e224727d6db569dec98422fee90b",
+      "kind": "return_annotation",
+      "path": "orderdesk/api.py",
+      "line": 18,
+      "endLine": 18,
+      "symbol": "orderdesk.api.OrderController.catalog",
+      "value": "Response"
+    },
+    {
+      "id": "fact_c81242f4d1ae425cacd16f25ef9ca4557439cb21de6fdb1fa7bcf43aa43ab738",
+      "kind": "function",
+      "path": "orderdesk/api.py",
+      "line": 18,
+      "endLine": 19,
+      "symbol": "orderdesk.api.OrderController.catalog",
+      "value": "catalog"
+    },
+    {
+      "id": "fact_cc99f8e83634f50d06da9b5270d0cd77327884d37ff135dbd6f35b0a5cbedb40",
+      "kind": "signature",
+      "path": "orderdesk/api.py",
+      "line": 18,
+      "endLine": 19,
+      "symbol": "orderdesk.api.OrderController.catalog",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"request\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_35aa4e14f7b74d14257b517a68cc58ed91707b957eb565e30b392e2212849e79",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.api.OrderController.catalog",
+      "value": "Response(<literal>, <Dict>)"
+    },
+    {
+      "id": "fact_ea85ffc6938a6a18291cfad7dc4b99a6442adcedd9019292c2f2a8ed3dd9a82e",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.api.OrderController.catalog",
+      "value": "self.service.inventory.catalog()"
+    },
+    {
+      "id": "fact_d9a7be023d96be90cbbf728ab88e7cc61608e548966de4d18b602d5058e62567",
+      "kind": "api_route",
+      "path": "orderdesk/api.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.api.OrderController.create_order",
+      "value": "{\"methods\":[\"POST\"],\"path\":\"/orders\",\"pathIsFragment\":true,\"receiver\":\"router\"}"
+    },
+    {
+      "id": "fact_ecca19ab95256317d59d2cb1d73c1867b1f6dbdad16cb43f6e930774fb64772b",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.api.OrderController.create_order",
+      "value": "router.post(<literal>)"
+    },
+    {
+      "id": "fact_35721c788c979d40f9d2c7edb11e86194ff3eed5076f3881fee258fde95c75f3",
+      "kind": "decorator",
+      "path": "orderdesk/api.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.api.OrderController.create_order",
+      "value": "router.post(<literal>)"
+    },
+    {
+      "id": "fact_4435091f1bdee662b138b30fcd7c3df98c14d3d845f4ac0e3a8386a6032da3cb",
+      "kind": "parameter",
+      "path": "orderdesk/api.py",
+      "line": 22,
+      "endLine": 22,
+      "symbol": "orderdesk.api.OrderController.create_order.request",
+      "value": "request"
+    },
+    {
+      "id": "fact_846c6855d555e8871b284d4dcc19002be3f351862e6b31009fde005cee9dd99d",
+      "kind": "parameter",
+      "path": "orderdesk/api.py",
+      "line": 22,
+      "endLine": 22,
+      "symbol": "orderdesk.api.OrderController.create_order.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_0f3f6a2d95d4f8f270773fea25e70ce55831b185364de13d9b6c256a21699194",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/api.py",
+      "line": 22,
+      "endLine": 22,
+      "symbol": "orderdesk.api.OrderController.create_order.request",
+      "value": "Request"
+    },
+    {
+      "id": "fact_70863bc719efa47104ff8b07d9a5897a9b3f43e4afd793f39a360cc6078acc94",
+      "kind": "return_annotation",
+      "path": "orderdesk/api.py",
+      "line": 22,
+      "endLine": 22,
+      "symbol": "orderdesk.api.OrderController.create_order",
+      "value": "Response"
+    },
+    {
+      "id": "fact_6b22012ecc331a80961483bff5a44d18c79a52ef206571db22c10775277a8e72",
+      "kind": "function",
+      "path": "orderdesk/api.py",
+      "line": 22,
+      "endLine": 25,
+      "symbol": "orderdesk.api.OrderController.create_order",
+      "value": "create_order"
+    },
+    {
+      "id": "fact_72fb8d290e22ee07f19a7a728dae6a4f7dfccf02c864e775cd939da659cfc024",
+      "kind": "signature",
+      "path": "orderdesk/api.py",
+      "line": 22,
+      "endLine": 25,
+      "symbol": "orderdesk.api.OrderController.create_order",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"request\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_a2de0b3a96646886584cf3f6336fe13d0e23d8bac2310b51fc9ee34cf0335a12",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/api.py",
+      "line": 23,
+      "endLine": 23,
+      "symbol": "orderdesk.api.OrderController.create_order",
+      "value": "{\"target\":\"created\"}"
+    },
+    {
+      "id": "fact_f5db9b675fb5823f64dab5ecb113388b0fc9b20641fc8161817391f8ddc2be67",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/api.py",
+      "line": 23,
+      "endLine": 23,
+      "symbol": "orderdesk.api.OrderController.create_order",
+      "value": "{\"target\":\"order\"}"
+    },
+    {
+      "id": "fact_4c584315638a5c2906f3fa02e02d133928fad39ab80545315c313ef68fab9733",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 23,
+      "endLine": 23,
+      "symbol": "orderdesk.api.OrderController.create_order",
+      "value": "self.service.place_order(request.body)"
+    },
+    {
+      "id": "fact_518f167ab610ce5a5fe212f5e1805c25c29a15e526adcb1dc908eaf2a0ff8960",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 24,
+      "endLine": 24,
+      "symbol": "orderdesk.api.OrderController.create_order",
+      "value": "order.to_dict()"
+    },
+    {
+      "id": "fact_6d5341809d8b66334eb6f12e13143fcc262a66dcf601969c547ce899efa69d29",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 24,
+      "endLine": 25,
+      "symbol": "orderdesk.api.OrderController.create_order",
+      "value": "Response(<IfExp>, <Dict>, <Dict>)"
+    },
+    {
+      "id": "fact_9ae0af553dba0cebce9021989ad24c9301156833ca49f99a397a8bbf7e6a5b87",
+      "kind": "api_route",
+      "path": "orderdesk/api.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.api.OrderController.get_order",
+      "value": "{\"methods\":[\"GET\"],\"path\":\"/orders/{order_id}\",\"pathIsFragment\":true,\"receiver\":\"router\"}"
+    },
+    {
+      "id": "fact_704a8460a0c51f73acada74e1717e04a2b1bed810e0eeaf338bb1472a9e23b83",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.api.OrderController.get_order",
+      "value": "router.get(<literal>)"
+    },
+    {
+      "id": "fact_0f4cc58b89c1213f16edf85f8742e0d6c07a13de438d3f9b6f78dbd029706f8a",
+      "kind": "decorator",
+      "path": "orderdesk/api.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.api.OrderController.get_order",
+      "value": "router.get(<literal>)"
+    },
+    {
+      "id": "fact_b773639e8917b83eb21f91551d7000dacdd14a37bb999f5b7dd505f6cac32f83",
+      "kind": "parameter",
+      "path": "orderdesk/api.py",
+      "line": 28,
+      "endLine": 28,
+      "symbol": "orderdesk.api.OrderController.get_order.order_id",
+      "value": "order_id"
+    },
+    {
+      "id": "fact_d589cfa0199bdf1463e655575e50ce47fe15b219cd6af50196260ac12076e628",
+      "kind": "parameter",
+      "path": "orderdesk/api.py",
+      "line": 28,
+      "endLine": 28,
+      "symbol": "orderdesk.api.OrderController.get_order.request",
+      "value": "request"
+    },
+    {
+      "id": "fact_c177b2162e1889869167d06ade2308b6de316d67fcd060a1a02082cb3175cc94",
+      "kind": "parameter",
+      "path": "orderdesk/api.py",
+      "line": 28,
+      "endLine": 28,
+      "symbol": "orderdesk.api.OrderController.get_order.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_6108091708b1bdfad8e782a8677231a6416bde46f59506a17ec1b20c426bb97a",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/api.py",
+      "line": 28,
+      "endLine": 28,
+      "symbol": "orderdesk.api.OrderController.get_order.order_id",
+      "value": "str"
+    },
+    {
+      "id": "fact_c1aeb6f2db62e3089a9895e7c8da736a31582798a44456f6421516bbdd0dc250",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/api.py",
+      "line": 28,
+      "endLine": 28,
+      "symbol": "orderdesk.api.OrderController.get_order.request",
+      "value": "Request"
+    },
+    {
+      "id": "fact_e0438ac66923ec40bf9eff6c5406e123addd4177df216894232627a7502668bc",
+      "kind": "return_annotation",
+      "path": "orderdesk/api.py",
+      "line": 28,
+      "endLine": 28,
+      "symbol": "orderdesk.api.OrderController.get_order",
+      "value": "Response"
+    },
+    {
+      "id": "fact_0bbecb12c5207f3423bdc57cacac89de2c82ba62004d28f7ceea828d9be1fd2e",
+      "kind": "function",
+      "path": "orderdesk/api.py",
+      "line": 28,
+      "endLine": 29,
+      "symbol": "orderdesk.api.OrderController.get_order",
+      "value": "get_order"
+    },
+    {
+      "id": "fact_7ef3953cf36fd985ede4aeb2f1f50a73bcc20ffff2fdb90f495afddd1106c687",
+      "kind": "signature",
+      "path": "orderdesk/api.py",
+      "line": 28,
+      "endLine": 29,
+      "symbol": "orderdesk.api.OrderController.get_order",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"request\",\"order_id\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_be848c7eafca5de3a925deaef42f501b921d45fddc3da8cc6d610590f9974678",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.api.OrderController.get_order",
+      "value": "Response(<literal>, <Dict>)"
+    },
+    {
+      "id": "fact_c3bfb7cfd776c15f7d02cbbd636a5b6277f699d73492554ec2e19b83d31c7a2f",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.api.OrderController.get_order",
+      "value": "self.service.get_order(order_id)"
+    },
+    {
+      "id": "fact_9716d6857ef402e64f514b8e8ee2ee1a3d35d89a54b07ca4f6eda3daae6735e5",
+      "kind": "call",
+      "path": "orderdesk/api.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.api.OrderController.get_order",
+      "value": "self.service.get_order(order_id).to_dict()"
+    },
+    {
+      "id": "fact_6a78330d4cc3a0ecc84aadd87d50acf39545a272e0ef7c6e33b92613c88340b3",
+      "kind": "from_import",
+      "path": "orderdesk/http.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.http",
+      "value": "{\"level\":0,\"module\":\"dataclasses\",\"names\":[{\"asname\":null,\"name\":\"dataclass\"},{\"asname\":null,\"name\":\"field\"}]}"
+    },
+    {
+      "id": "module_04634ef25ce118b971614ef21f321ecedca95b29324094d5457a0445a3c3bbd6",
+      "kind": "module",
+      "path": "orderdesk/http.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.http",
+      "value": "orderdesk.http"
+    },
+    {
+      "id": "fact_68e202fcc86037df93725958843de9e994cbae5ccace0c2594cd1eef87ed2bcb",
+      "kind": "from_import",
+      "path": "orderdesk/http.py",
+      "line": 2,
+      "endLine": 2,
+      "symbol": "orderdesk.http",
+      "value": "{\"level\":0,\"module\":\"http.server\",\"names\":[{\"asname\":null,\"name\":\"BaseHTTPRequestHandler\"}]}"
+    },
+    {
+      "id": "fact_83f0958af851fe26af68c0b531ffee77132d84ba3fb5b5673314f0b5eef36fb3",
+      "kind": "import",
+      "path": "orderdesk/http.py",
+      "line": 3,
+      "endLine": 3,
+      "symbol": "orderdesk.http",
+      "value": "{\"level\":0,\"module\":\"\",\"names\":[{\"asname\":null,\"name\":\"json\"}]}"
+    },
+    {
+      "id": "fact_c69e73a0e2ac0418df67d1a7252e36639dc93f207c82493a93a9be8f9d321ddd",
+      "kind": "import",
+      "path": "orderdesk/http.py",
+      "line": 4,
+      "endLine": 4,
+      "symbol": "orderdesk.http",
+      "value": "{\"level\":0,\"module\":\"\",\"names\":[{\"asname\":null,\"name\":\"logging\"}]}"
+    },
+    {
+      "id": "fact_619779102338566b973838f8df7dffcd56dc8ba338d3534bc4eca035e74ff160",
+      "kind": "import",
+      "path": "orderdesk/http.py",
+      "line": 5,
+      "endLine": 5,
+      "symbol": "orderdesk.http",
+      "value": "{\"level\":0,\"module\":\"\",\"names\":[{\"asname\":null,\"name\":\"re\"}]}"
+    },
+    {
+      "id": "fact_fc47e3de3b53c25dc7b48cec0091a9694af4c2a954f36b9bd6be2956ffdfd0e0",
+      "kind": "from_import",
+      "path": "orderdesk/http.py",
+      "line": 6,
+      "endLine": 6,
+      "symbol": "orderdesk.http",
+      "value": "{\"level\":0,\"module\":\"urllib.parse\",\"names\":[{\"asname\":null,\"name\":\"parse_qs\"},{\"asname\":null,\"name\":\"urlsplit\"}]}"
+    },
+    {
+      "id": "fact_6accdc6ba2df8841cc6d93b3c3e24dd7032db2cf450da7912c4431a8a8536853",
+      "kind": "from_import",
+      "path": "orderdesk/http.py",
+      "line": 8,
+      "endLine": 8,
+      "symbol": "orderdesk.http",
+      "value": "{\"level\":0,\"module\":\"orderdesk.models\",\"names\":[{\"asname\":null,\"name\":\"OrderError\"}]}"
+    },
+    {
+      "id": "fact_400a629d9b7f9b0be93e418058d5a90d1630f1b1da1048c5f721a2401d5244ea",
+      "kind": "decorator",
+      "path": "orderdesk/http.py",
+      "line": 11,
+      "endLine": 11,
+      "symbol": "orderdesk.http.Request",
+      "value": "dataclass"
+    },
+    {
+      "id": "fact_7be62cd622461a21898f37e53185598485df46d8c58fba3f17647d3ea124394e",
+      "kind": "class",
+      "path": "orderdesk/http.py",
+      "line": 12,
+      "endLine": 14,
+      "symbol": "orderdesk.http.Request",
+      "value": "Request"
+    },
+    {
+      "id": "fact_801189f30b872852abcc1451ed285bb7c84b127bf8ad55e20a2440336f887d44",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/http.py",
+      "line": 13,
+      "endLine": 13,
+      "symbol": "orderdesk.http.Request.body",
+      "value": "object"
+    },
+    {
+      "id": "fact_dfbaa150bf2631743415804b092bc359f728c484ac6ba81b247f3146762f2f8c",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/http.py",
+      "line": 13,
+      "endLine": 13,
+      "symbol": "orderdesk.http.Request",
+      "value": "{\"target\":\"body\"}"
+    },
+    {
+      "id": "fact_c041502740f57b48a07f41fead8e6955a4ce0002710e565f06b6d5a36e3c8832",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/http.py",
+      "line": 14,
+      "endLine": 14,
+      "symbol": "orderdesk.http.Request.query",
+      "value": "dict[[str, list[str]]]"
+    },
+    {
+      "id": "fact_bab54cd0cadac79d5328f374dc051157d1fc16ecc12cb481480054c0cf9985c2",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 14,
+      "endLine": 14,
+      "symbol": "orderdesk.http.Request",
+      "value": "{\"source\":\"field(default_factory=dict)\",\"target\":\"query\"}"
+    },
+    {
+      "id": "fact_380bd50dace2313f38d56cbfe743126a60dc53487c2f632cb6b02384378b19db",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 14,
+      "endLine": 14,
+      "symbol": "orderdesk.http.Request",
+      "value": "field(default_factory=dict)"
+    },
+    {
+      "id": "fact_0190743eb3142ad1b4b5efcd977912d02adcee9f1ce0dfcfe4a543fd887d028a",
+      "kind": "decorator",
+      "path": "orderdesk/http.py",
+      "line": 17,
+      "endLine": 17,
+      "symbol": "orderdesk.http.Response",
+      "value": "dataclass"
+    },
+    {
+      "id": "fact_d570501b0dea11b2ae5a96ad22aa31c7c826ea6e3e4794c9f238b16b819330ec",
+      "kind": "class",
+      "path": "orderdesk/http.py",
+      "line": 18,
+      "endLine": 21,
+      "symbol": "orderdesk.http.Response",
+      "value": "Response"
+    },
+    {
+      "id": "fact_4c82c4ba2b53a529d935b329775c7a0348026d706194ea8413b348ff2fc299cf",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/http.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.http.Response.status",
+      "value": "int"
+    },
+    {
+      "id": "fact_47f91926274ad82e5a0d9d477d8db2e35bd3d52f571c04e506c9aa19774c06ae",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/http.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.http.Response.body",
+      "value": "object"
+    },
+    {
+      "id": "fact_664e9d4e01cab9ac4a37b48e2439a007d4b76ff3fbf88c652e7f903baf1843b4",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/http.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.http.Response.headers",
+      "value": "dict[[str, str]]"
+    },
+    {
+      "id": "fact_cf3c27985bef1f86f3a4075d6cdb93889cd5ee013dcac9a0cb81feed79bd65e6",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.http.Response",
+      "value": "{\"source\":\"field(default_factory=dict)\",\"target\":\"headers\"}"
+    },
+    {
+      "id": "fact_7472ce4fd499b9ab4c74d022767625eb5b886738f9f9d8f516ef4065ed4ae698",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.http.Response",
+      "value": "field(default_factory=dict)"
+    },
+    {
+      "id": "fact_e3d940ea6a7bdf5eb32a548823ed86548fa59f5040f8e3e39e3f4cf4edfe5f39",
+      "kind": "class",
+      "path": "orderdesk/http.py",
+      "line": 24,
+      "endLine": 55,
+      "symbol": "orderdesk.http.Router",
+      "value": "Router"
+    },
+    {
+      "id": "fact_90d578986cafa7821eea441519733737d8dab122043395e7d480038faeaef263",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.http.Router.__init__.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_e1b08069405bf2c2c0887791bd5cd4f80c12fcd377b7e9cd0398bf68b60bb9c5",
+      "kind": "function",
+      "path": "orderdesk/http.py",
+      "line": 27,
+      "endLine": 28,
+      "symbol": "orderdesk.http.Router.__init__",
+      "value": "__init__"
+    },
+    {
+      "id": "fact_daf8810bee3cfa9c59407ad13a055056c384c051673f92f66c17f232cb42c788",
+      "kind": "signature",
+      "path": "orderdesk/http.py",
+      "line": 27,
+      "endLine": 28,
+      "symbol": "orderdesk.http.Router.__init__",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_81076e48d908da4b3f10798f51a8a99fdb33f3aa47c2a1a9f5109fb511508ad6",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/http.py",
+      "line": 28,
+      "endLine": 28,
+      "symbol": "orderdesk.http.Router.__init__",
+      "value": "{\"target\":\"self.routes\"}"
+    },
+    {
+      "id": "fact_41caaa664473c499d972cf1b95a724ab621f09f2718004ffaf6dce673c0540a4",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 30,
+      "endLine": 30,
+      "symbol": "orderdesk.http.Router.register.method",
+      "value": "method"
+    },
+    {
+      "id": "fact_9bce1b92dd830a2ce57287a8b79f4a9f4beaa8f01ae54ae0a30418d9e42a273b",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 30,
+      "endLine": 30,
+      "symbol": "orderdesk.http.Router.register.path",
+      "value": "path"
+    },
+    {
+      "id": "fact_fcc6b03c65b54491aebfc7991bf0fcf24abf84efecae7b4929c6d7a3e233113e",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 30,
+      "endLine": 30,
+      "symbol": "orderdesk.http.Router.register.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_788ace9e8f984e4601de72b68b595ba81ec09471e8d1b29841ebe3558ad4c70b",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/http.py",
+      "line": 30,
+      "endLine": 30,
+      "symbol": "orderdesk.http.Router.register.method",
+      "value": "str"
+    },
+    {
+      "id": "fact_37480524cfb8f53650d550923bf885265633b6eb0d6243c359954fa1bd1cebe6",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/http.py",
+      "line": 30,
+      "endLine": 30,
+      "symbol": "orderdesk.http.Router.register.path",
+      "value": "str"
+    },
+    {
+      "id": "fact_9de78bb7a8022e54b7f7b822d236f46c61b80922f4bae96c47e9968354938ecc",
+      "kind": "function",
+      "path": "orderdesk/http.py",
+      "line": 30,
+      "endLine": 37,
+      "symbol": "orderdesk.http.Router.register",
+      "value": "register"
+    },
+    {
+      "id": "fact_4537d350ca176a653b21df8b9ce552580ec63de19a2a363d9d7ff1bc97cc8f76",
+      "kind": "signature",
+      "path": "orderdesk/http.py",
+      "line": 30,
+      "endLine": 37,
+      "symbol": "orderdesk.http.Router.register",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"method\",\"path\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_138cf0f6c2af1107abb0613c4964f0e0df30ecef5f613e21e181400cbe6773dc",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 31,
+      "endLine": 31,
+      "symbol": "orderdesk.http.Router.register",
+      "value": "re.escape(path)"
+    },
+    {
+      "id": "fact_f45c57faffe385cf2705302a3cb7a9846b9f7210b81790f3acb22ec2e8cc4714",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 31,
+      "endLine": 32,
+      "symbol": "orderdesk.http.Router.register",
+      "value": "{\"source\":\"re.compile(<literal> Add re.escape(path).replace(re.escape(<literal>), <literal>) Add <literal>)\",\"target\":\"pattern\"}"
+    },
+    {
+      "id": "fact_c509c919a47f524e9624cf8fe5c31bc8d05d6f10f4c9e72a8c5a952f8ce0b81b",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 31,
+      "endLine": 32,
+      "symbol": "orderdesk.http.Router.register",
+      "value": "re.compile(<literal> Add re.escape(path).replace(re.escape(<literal>), <literal>) Add <literal>)"
+    },
+    {
+      "id": "fact_f7572c63ad08e96365d2626dc99e995b373ca9f574d4c0fcd24926593c6789fd",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 31,
+      "endLine": 32,
+      "symbol": "orderdesk.http.Router.register",
+      "value": "re.escape(path).replace(re.escape(<literal>), <literal>)"
+    },
+    {
+      "id": "fact_1de622a0a7674a79678508447018390667616f2041af88f41c705b977adc6c75",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 32,
+      "endLine": 32,
+      "symbol": "orderdesk.http.Router.register",
+      "value": "re.escape(<literal>)"
+    },
+    {
+      "id": "fact_23a635da13d8319e4baa36236e472b96e4abb1424f690f25ba1dd50f24a6227c",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 34,
+      "endLine": 34,
+      "symbol": "orderdesk.http.Router.register.decorate.function",
+      "value": "function"
+    },
+    {
+      "id": "fact_e98d145e70a7a6e39633d81191072b46a8fff587ea287ab234ce295098cf4b3e",
+      "kind": "function",
+      "path": "orderdesk/http.py",
+      "line": 34,
+      "endLine": 36,
+      "symbol": "orderdesk.http.Router.register.decorate",
+      "value": "decorate"
+    },
+    {
+      "id": "fact_5734987167ddbef5a32aa185faf933248ef7b673d2a8bf6e5086f929ded7e002",
+      "kind": "signature",
+      "path": "orderdesk/http.py",
+      "line": 34,
+      "endLine": 36,
+      "symbol": "orderdesk.http.Router.register.decorate",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"function\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_0434b01e5ff460b29034d6925034881ce62d8bf4e7d62db4e96a0e56947bfa94",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 35,
+      "endLine": 35,
+      "symbol": "orderdesk.http.Router.register.decorate",
+      "value": "self.routes.append([method, pattern, function.__name__])"
+    },
+    {
+      "id": "fact_0260a6baf7260b9e84da34befd99b07cdc5171842dc18d3f18ef1a7b3f404d05",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 39,
+      "endLine": 39,
+      "symbol": "orderdesk.http.Router.get.path",
+      "value": "path"
+    },
+    {
+      "id": "fact_3f325c76539c72e45a51d4210086836d4f6304e6c4b640219b1b770c001d89e6",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 39,
+      "endLine": 39,
+      "symbol": "orderdesk.http.Router.get.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_3d88f523b0bb5fcab15ba49a20f53198458cb35e6dcc4eda1437f38ef2b121a1",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/http.py",
+      "line": 39,
+      "endLine": 39,
+      "symbol": "orderdesk.http.Router.get.path",
+      "value": "str"
+    },
+    {
+      "id": "fact_cd33be4ba543478520b60fd435b7d1eb769c459e83758ef13ebcda19cfc578f8",
+      "kind": "function",
+      "path": "orderdesk/http.py",
+      "line": 39,
+      "endLine": 40,
+      "symbol": "orderdesk.http.Router.get",
+      "value": "get"
+    },
+    {
+      "id": "fact_aa5f50ace325d7ad059d8b1f71159cae5c6e09acd36a000c7a8f2d7c9681447c",
+      "kind": "signature",
+      "path": "orderdesk/http.py",
+      "line": 39,
+      "endLine": 40,
+      "symbol": "orderdesk.http.Router.get",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"path\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_52dbddb664008f579b351065696a45066fb15dcae7de0c2cfdcb81672239ef9b",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 40,
+      "endLine": 40,
+      "symbol": "orderdesk.http.Router.get",
+      "value": "self.register(<literal>, path)"
+    },
+    {
+      "id": "fact_23cc368c6e51a11e700611c52809f80344b3e94dd3bd2f24c5453a1b92b05627",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 42,
+      "endLine": 42,
+      "symbol": "orderdesk.http.Router.post.path",
+      "value": "path"
+    },
+    {
+      "id": "fact_4b5553868a2e4821af3658c43c80c6b8719e26f09181c924c9c2ffb9b6c4e1d6",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 42,
+      "endLine": 42,
+      "symbol": "orderdesk.http.Router.post.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_688e3f73d06ccdee09e3d551ddbc1fd1ec525b85dec60f4fec41e3a28125a5bd",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/http.py",
+      "line": 42,
+      "endLine": 42,
+      "symbol": "orderdesk.http.Router.post.path",
+      "value": "str"
+    },
+    {
+      "id": "fact_d1aeea40aca0e46419be9913e7ff40e1c0aeba7f18572602060a6ff2d741f82e",
+      "kind": "function",
+      "path": "orderdesk/http.py",
+      "line": 42,
+      "endLine": 43,
+      "symbol": "orderdesk.http.Router.post",
+      "value": "post"
+    },
+    {
+      "id": "fact_b157264253def705f678c84e3eb5161fd91f753d7c2110d31b130abc39bfd804",
+      "kind": "signature",
+      "path": "orderdesk/http.py",
+      "line": 42,
+      "endLine": 43,
+      "symbol": "orderdesk.http.Router.post",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"path\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_a29b1f1b19f46c69c87b20b9472660008c02a66f40fdf170e591bf1e9aa4c9d8",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 43,
+      "endLine": 43,
+      "symbol": "orderdesk.http.Router.post",
+      "value": "self.register(<literal>, path)"
+    },
+    {
+      "id": "fact_c4402b5bf18abfd1655dfa9908b169a8d70d13655e3e98e963b8f944795da92a",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 45,
+      "endLine": 45,
+      "symbol": "orderdesk.http.Router.dispatch.controller",
+      "value": "controller"
+    },
+    {
+      "id": "fact_83393abd45ca8f9a609c202a0f3897f0f3ff34faf0858c54ee897c3f1a5c05a2",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 45,
+      "endLine": 45,
+      "symbol": "orderdesk.http.Router.dispatch.method",
+      "value": "method"
+    },
+    {
+      "id": "fact_ac10319303f6d49491ac52bb8427eaa567b19ffb791a97dd959de9a602571a73",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 45,
+      "endLine": 45,
+      "symbol": "orderdesk.http.Router.dispatch.path",
+      "value": "path"
+    },
+    {
+      "id": "fact_0ca0959377e1bb573cd9f432bd8c16c4e004e8eea3c5ae7a89c348e275337106",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 45,
+      "endLine": 45,
+      "symbol": "orderdesk.http.Router.dispatch.request",
+      "value": "request"
+    },
+    {
+      "id": "fact_4e1320de3e36fab7a90530b2b23bf4818b094438a042311a6d5ba734ef209be0",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 45,
+      "endLine": 45,
+      "symbol": "orderdesk.http.Router.dispatch.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_1234b30b02ac660dafc9a151361b3bbf0793d771e39284770076217566729a5a",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/http.py",
+      "line": 45,
+      "endLine": 45,
+      "symbol": "orderdesk.http.Router.dispatch.controller",
+      "value": "object"
+    },
+    {
+      "id": "fact_4845d585650cdd1b67efe8e917fca6af19d950b3d19026ef6dc509962ea346d8",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/http.py",
+      "line": 45,
+      "endLine": 45,
+      "symbol": "orderdesk.http.Router.dispatch.method",
+      "value": "str"
+    },
+    {
+      "id": "fact_d6e5b447ae253543996df30c83eacbecbf0e013750493800947ede6abc4edfc3",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/http.py",
+      "line": 45,
+      "endLine": 45,
+      "symbol": "orderdesk.http.Router.dispatch.path",
+      "value": "str"
+    },
+    {
+      "id": "fact_53a15ba347885606e1c9576e29ab085c80c6a6836085ad6a4448edac2ce7485c",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/http.py",
+      "line": 45,
+      "endLine": 45,
+      "symbol": "orderdesk.http.Router.dispatch.request",
+      "value": "Request"
+    },
+    {
+      "id": "fact_687d607c3aa55540122ff16487beaf2ce1bfbaf886340f0cda144a1ec42df517",
+      "kind": "return_annotation",
+      "path": "orderdesk/http.py",
+      "line": 45,
+      "endLine": 45,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "Response"
+    },
+    {
+      "id": "fact_5191c2a4d7e145c65ad304aaddd4aef30204e0c3e62bb4d25bd64ec0be2d3dd7",
+      "kind": "function",
+      "path": "orderdesk/http.py",
+      "line": 45,
+      "endLine": 55,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "dispatch"
+    },
+    {
+      "id": "fact_8dd712b8336456e31c7310a249e0ab2999af2c93625d14a89963d2dffef47791",
+      "kind": "signature",
+      "path": "orderdesk/http.py",
+      "line": 45,
+      "endLine": 55,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"controller\",\"method\",\"path\",\"request\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_3cef235aa9829b84bdfe150878b3b65299f7bcfe8a505692caf275dcc2ec93e5",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/http.py",
+      "line": 46,
+      "endLine": 46,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "{\"target\":\"allowed\"}"
+    },
+    {
+      "id": "fact_e1c4fb8f8f793d7f2adeb83a2085f479a617712cfc238d508d0ba4d8bda8e26d",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 48,
+      "endLine": 48,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "{\"source\":\"pattern.fullmatch(path)\",\"target\":\"match\"}"
+    },
+    {
+      "id": "fact_a988cce43642db57a14fe4149ec3628c7b3b6c4da0a5795b51a77388055de26b",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 48,
+      "endLine": 48,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "pattern.fullmatch(path)"
+    },
+    {
+      "id": "fact_d7400a9a7b403803554432dc191fdbbf1429794685ba8e9155f2b8484d0015aa",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 50,
+      "endLine": 50,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "allowed.append(verb)"
+    },
+    {
+      "id": "fact_66fcbd8e608248610b28f16793d827b85bc6b5c695caae417ed3c5d5d2491da9",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 52,
+      "endLine": 52,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "getattr(controller, name)"
+    },
+    {
+      "id": "fact_f1c73444e4e9d14b2def425d36c2df444e18b6e8c1097f852787c387e475169f",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 52,
+      "endLine": 52,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "getattr(controller, name)(request, **=match.groupdict())"
+    },
+    {
+      "id": "fact_38f37879a7dac84084a30ba3236cc8550013046fe6665e46743a7d116dfc0df7",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 52,
+      "endLine": 52,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "match.groupdict()"
+    },
+    {
+      "id": "fact_cb956405dcece775647c8cf80b82e8a00bf247993b49bb88d3edf24cff9e5a79",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 54,
+      "endLine": 54,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "<literal>.join(allowed)"
+    },
+    {
+      "id": "fact_0f9adf1e5bd777f88725815bc3df30a483fd1a302867b54087468a1254d41e94",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 54,
+      "endLine": 54,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "Response(<literal>, <Dict>, <Dict>)"
+    },
+    {
+      "id": "fact_249da2ebe4cb5c5fa2ee19cc5e6692354da40e219a474d1ea6803548e4d3d6b9",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 55,
+      "endLine": 55,
+      "symbol": "orderdesk.http.Router.dispatch",
+      "value": "Response(<literal>, <Dict>)"
+    },
+    {
+      "id": "fact_111257240a1bf8d07c01eadc94f75b5cb5bb8200b2d2d7c72c2393a8e5a0bf7f",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 58,
+      "endLine": 58,
+      "symbol": "orderdesk.http.make_handler.controller",
+      "value": "controller"
+    },
+    {
+      "id": "fact_cda8041c7d75afac9d5fa94a27b45159b88884d19268d41eae859e305ea0dfca",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 58,
+      "endLine": 58,
+      "symbol": "orderdesk.http.make_handler.router",
+      "value": "router"
+    },
+    {
+      "id": "fact_7513fce7725ac029148bb11e333cde4fd3bc83880cf9ab0326248060f1c11bfc",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/http.py",
+      "line": 58,
+      "endLine": 58,
+      "symbol": "orderdesk.http.make_handler.controller",
+      "value": "object"
+    },
+    {
+      "id": "fact_300f123f9e1299918d62d30e3e59065517d868427f95bb74ad85b23c6bde01e8",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/http.py",
+      "line": 58,
+      "endLine": 58,
+      "symbol": "orderdesk.http.make_handler.router",
+      "value": "Router"
+    },
+    {
+      "id": "fact_ab8c77ac5784bce77d2f73fbc74bb7baf199ef2a146bfd3a714fc41d52965083",
+      "kind": "return_annotation",
+      "path": "orderdesk/http.py",
+      "line": 58,
+      "endLine": 58,
+      "symbol": "orderdesk.http.make_handler",
+      "value": "type[BaseHTTPRequestHandler]"
+    },
+    {
+      "id": "fact_d2b3db69cef878a304f02f63eaad5dce3efbd4a4ceb5bccd49290ce0a06031a2",
+      "kind": "function",
+      "path": "orderdesk/http.py",
+      "line": 58,
+      "endLine": 139,
+      "symbol": "orderdesk.http.make_handler",
+      "value": "make_handler"
+    },
+    {
+      "id": "fact_8e1d4f54d468600e4fe78255f7ea3f31cf2aa692065d051808ac533243a88f6c",
+      "kind": "signature",
+      "path": "orderdesk/http.py",
+      "line": 58,
+      "endLine": 139,
+      "symbol": "orderdesk.http.make_handler",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"router\",\"controller\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_8638f90a0fb90d486998724ddc95907b3086e63fbeb46097faf73bade75b09aa",
+      "kind": "base",
+      "path": "orderdesk/http.py",
+      "line": 59,
+      "endLine": 59,
+      "symbol": "orderdesk.http.make_handler.Handler",
+      "value": "BaseHTTPRequestHandler"
+    },
+    {
+      "id": "fact_7a986837830e04506290038d0f6121fa2c750ea49576479847233a3a32bb5848",
+      "kind": "class",
+      "path": "orderdesk/http.py",
+      "line": 59,
+      "endLine": 137,
+      "symbol": "orderdesk.http.make_handler.Handler",
+      "value": "Handler"
+    },
+    {
+      "id": "fact_f462bc049046ffe67cac01992d665570e76aa551cadcfec564385820f513f76f",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 60,
+      "endLine": 60,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_d94a75b18af162185c8809f98b9235dfee14e0d041da032e7efc249b998bb78a",
+      "kind": "function",
+      "path": "orderdesk/http.py",
+      "line": 60,
+      "endLine": 115,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "handle_request"
+    },
+    {
+      "id": "fact_be78d4bd1be1fe538be6490ae979e2438814da79bf863af53035ea9ae30f1eec",
+      "kind": "signature",
+      "path": "orderdesk/http.py",
+      "line": 60,
+      "endLine": 115,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_3c56f1b4661c7a03991d5a6bc7253718cb39c0bb22ebc60fc8d552c48424d59c",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/http.py",
+      "line": 61,
+      "endLine": 61,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"target\":\"self.close_connection\"}"
+    },
+    {
+      "id": "fact_c41f0ee818129c1724a66aebf8fc055d956dce4e58d1151cfd5cd0a92d637a1c",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/http.py",
+      "line": 63,
+      "endLine": 63,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"target\":\"port\"}"
+    },
+    {
+      "id": "fact_560cca876ad2710d40154dc147203b85250e0b5d42e71d4218e49fe17f314891",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/http.py",
+      "line": 64,
+      "endLine": 64,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"target\":\"authorities\"}"
+    },
+    {
+      "id": "fact_f3878b527725484ce6fdab1451c241d2a2f865f3c24069c55bb1d7398f2633ad",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 66,
+      "endLine": 66,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "authorities.update([<literal>, <literal>])"
+    },
+    {
+      "id": "fact_00da17b42c63159217a12d44fef3bbc6ce3d252414e7416a5ae2ad3647298b8d",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 67,
+      "endLine": 67,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"source\":\"self.headers.get_all(<literal>, [])\",\"target\":\"hosts\"}"
+    },
+    {
+      "id": "fact_0070188b0582a6b6dd4c7743d02fceef99115dcea2094a76a5be6d0d263783db",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 67,
+      "endLine": 67,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.headers.get_all(<literal>, [])"
+    },
+    {
+      "id": "fact_d257b126776676ee83862a929a4e873d2cafbdb834ba6f605fb7b51cbf3738ff",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 68,
+      "endLine": 68,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"source\":\"self.headers.get_all(<literal>, [])\",\"target\":\"origins\"}"
+    },
+    {
+      "id": "fact_e506f9b806762db81def5c66683e1866d26764304c0a31c35ddb4b677b72a097",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 68,
+      "endLine": 68,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.headers.get_all(<literal>, [])"
+    },
+    {
+      "id": "fact_1bcbcec540adc571bce2006538e4043796bf0ccfba6083e7860797e30794b2c0",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 70,
+      "endLine": 70,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "hosts[<literal>].lower()"
+    },
+    {
+      "id": "fact_dffe73fe4857cdd0c2ee7c1be7162b69fca8b1855ef60b90f6635ae578542393",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 70,
+      "endLine": 70,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "len(hosts)"
+    },
+    {
+      "id": "fact_449588f7ef535bbda4501d161a997bff4cd2e228ffdf73ac18f763dded5bd0cd",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 71,
+      "endLine": 71,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "OrderError(<literal>, <literal>)"
+    },
+    {
+      "id": "fact_06d4e784cd8ba7d1514732a9fccfd53182e940e390849d3a720465047243c2d1",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 72,
+      "endLine": 72,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "len(origins)"
+    },
+    {
+      "id": "fact_996396353e707d9353916f04b4b2dc3767bdd3b3dcb6728f5d7f3c4c012a38e6",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 72,
+      "endLine": 72,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "origins[<literal>].lower()"
+    },
+    {
+      "id": "fact_557719d3efaad6528c07399588ccef3e9657035fce34e074279fd2f280269be7",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 74,
+      "endLine": 74,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "OrderError(<literal>, <literal>)"
+    },
+    {
+      "id": "fact_628401ae6cbd7a49f20997a3531493cc4f7719b6566a7301040e083e50d715a5",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 75,
+      "endLine": 75,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"source\":\"urlsplit(self.path)\",\"target\":\"target\"}"
+    },
+    {
+      "id": "fact_4ce5ba9803cf0080a3f034ec0fb07801272766d8581d5c21d8d3426cdc7b2c29",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 75,
+      "endLine": 75,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "urlsplit(self.path)"
+    },
+    {
+      "id": "fact_aae23a9fed232380212bff0b97a699da6c36553ebfb781014552737828ded603",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 76,
+      "endLine": 76,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"source\":\"Request(query=parse_qs(target.query, max_num_fields=<literal>))\",\"target\":\"request\"}"
+    },
+    {
+      "id": "fact_668c960203a98edfc74a6195783b57f11b89720d30122ca1c1fa6286f3b0ad81",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 76,
+      "endLine": 76,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "Request(query=parse_qs(target.query, max_num_fields=<literal>))"
+    },
+    {
+      "id": "fact_a5e05ff68ce10290a4046737e0de0590538ca50b7171e3a0693d3029c2048d49",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 76,
+      "endLine": 76,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "parse_qs(target.query, max_num_fields=<literal>)"
+    },
+    {
+      "id": "fact_3c663428f8fa94a248f7571456e2071b81bf1538bd7948222b81cc00cde64b52",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 77,
+      "endLine": 77,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.headers.get(<literal>)"
+    },
+    {
+      "id": "fact_bb5b290ff425592afcafd90491c44b449764fdd4b14dd39fb76f8ac6a7f5537e",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 78,
+      "endLine": 78,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_4375b4adcc502d8acd7d9f4077f5e8462806ad038622864ffc048ce401b796f1",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 79,
+      "endLine": 79,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"source\":\"self.headers.get_all(<literal>, [])\",\"target\":\"lengths\"}"
+    },
+    {
+      "id": "fact_772377367848405a5fbbfbacbd92474d955e17dc8eb6c9729ad44e6074180f82",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 79,
+      "endLine": 79,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.headers.get_all(<literal>, [])"
+    },
+    {
+      "id": "fact_450f5b002bc9024bd9081f2ae0cb186ea2b86d66f797f35dfaf5449e047be179",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 80,
+      "endLine": 80,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "len(lengths)"
+    },
+    {
+      "id": "fact_c4ceb5a6f2ad818e880b22ab6d95dcc53364e80712c7b799c403b3d646196ffe",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 81,
+      "endLine": 81,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_2063c152596ca8c846608734bdbe57b9d950692333b1632c752a1af4fbc14e03",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/http.py",
+      "line": 82,
+      "endLine": 82,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"target\":\"text\"}"
+    },
+    {
+      "id": "fact_ab98a51506b7f4144abb5d95b64cc6d92cba258d2d8870595be0e76fdc861b47",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 83,
+      "endLine": 83,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "text.isascii()"
+    },
+    {
+      "id": "fact_d90cccb014f31a988cb82bdad270ac7bc0e044b034a30668d4b9e580a735c314",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 83,
+      "endLine": 83,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "text.isdecimal()"
+    },
+    {
+      "id": "fact_706ebf83625315a1666ac67c0db0d03ef4ad6fc58c3f81b49b429164df62c6ff",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 84,
+      "endLine": 84,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_e41726a64f1e43baa4c5e8d343b6a0d5877fcc351713e4a18e3c9659c5de75f4",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 85,
+      "endLine": 85,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"source\":\"int(text)\",\"target\":\"length\"}"
+    },
+    {
+      "id": "fact_dfc2fcc3914b337ac39426cb7160585f3440ebdb47f4b6d0b95aa2b8bfd4a49c",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 85,
+      "endLine": 85,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "int(text)"
+    },
+    {
+      "id": "fact_10254485efbbef84f2e23a8726832bdea10b5017df1569c86f8e6b8584108823",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 87,
+      "endLine": 87,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "OrderError(<literal>, <literal>)"
+    },
+    {
+      "id": "fact_46d287ae8d857fbbe052ac9feda4b6c275a1f3a5c4732399706086fb996abe80",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 89,
+      "endLine": 89,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.headers.get_content_type()"
+    },
+    {
+      "id": "fact_3d321d5cddd43492a9f6349e666a7369e6c1a882cfbaff1e55e48947955bc18f",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 90,
+      "endLine": 90,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "OrderError(<literal>, <literal>)"
+    },
+    {
+      "id": "fact_4e1ad9a74cfae3731a137bc47298b75e7d657a0162a8a13fc8cf873ba7943e2f",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 91,
+      "endLine": 91,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"source\":\"self.rfile.read(length)\",\"target\":\"raw\"}"
+    },
+    {
+      "id": "fact_24a2ce6f48fb87f9727d8755c743b29411d22f5799e9d003382ace52105b9529",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 91,
+      "endLine": 91,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.rfile.read(length)"
+    },
+    {
+      "id": "fact_1aa47aa1459446be94438cdf217ff661d8058e42007db98ad0d04ed570187729",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 92,
+      "endLine": 92,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "len(raw)"
+    },
+    {
+      "id": "fact_9e881b9b5980257d681b4350dc605f3b9a00310e8e201b2b2a59130d85eafaa6",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 93,
+      "endLine": 93,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_cf54cc51f71dfe976efe405a46d177fed86da21ef8a3f417ca68c6b70caf78d6",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 95,
+      "endLine": 95,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "json.loads(raw.decode(<literal>), parse_constant=self.bad_constant)"
+    },
+    {
+      "id": "fact_561767183b5f6b6a3dbcba4576eaeced6781bfd43764504aa5709714fd7d3a58",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 95,
+      "endLine": 95,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "raw.decode(<literal>)"
+    },
+    {
+      "id": "fact_b647958ccc97a4c3b3dad541c4972c2d368f96d61008ccad44aab5c3fe47473b",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 97,
+      "endLine": 97,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_abc9cac3f6e18aeefc553c7eb9e55d39f4b200438398a693c50a3584f051a491",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 98,
+      "endLine": 98,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"source\":\"router.dispatch(controller, self.command, target.path, request)\",\"target\":\"response\"}"
+    },
+    {
+      "id": "fact_1fb66722e7f612862f832440d2cdebd8915d0323a596ee11e06bcb2190f3f826",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 98,
+      "endLine": 98,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "router.dispatch(controller, self.command, target.path, request)"
+    },
+    {
+      "id": "fact_265716c271af7c06c2f1692866b593676422803226fbceeefbb3750ad8871040",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 100,
+      "endLine": 100,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"source\":\"Response(error.status, <Dict>)\",\"target\":\"response\"}"
+    },
+    {
+      "id": "fact_93dd797411b81788affeaefca8984ba1e1c7a4255a2d29f5e7f5bb68cd624202",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 100,
+      "endLine": 100,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "Response(error.status, <Dict>)"
+    },
+    {
+      "id": "fact_7104db2624982ace56e300773b35a469a1112d0041232f20bf57984b90a97a22",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 100,
+      "endLine": 100,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "str(error)"
+    },
+    {
+      "id": "fact_7b03781c8d8e0e29010ff8e8086175511d6972634cc678492bf41407b100f4b6",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 102,
+      "endLine": 102,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"source\":\"Response(<literal>, <Dict>)\",\"target\":\"response\"}"
+    },
+    {
+      "id": "fact_e2ce39f4244f4edbe8053352c373875e919b845176a05e8df5118e52a3924bf4",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 102,
+      "endLine": 102,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "Response(<literal>, <Dict>)"
+    },
+    {
+      "id": "fact_44ef1cae9bfcbbc3909b5d6274d243a82b587997429c2a9d9c82e80f272be4f7",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 104,
+      "endLine": 104,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "logging.exception(<literal>)"
+    },
+    {
+      "id": "fact_68729b30154e200132602b130306756d65acb6067bd22c32814b743f251e06a0",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 105,
+      "endLine": 105,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"source\":\"Response(<literal>, <Dict>)\",\"target\":\"response\"}"
+    },
+    {
+      "id": "fact_897abb5c9185dd9664686566012ce19fe4df4c09b142e6e369cbd86c77c317f0",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 105,
+      "endLine": 105,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "Response(<literal>, <Dict>)"
+    },
+    {
+      "id": "fact_a5dd1ad214bf7df51a8f4cc34c2c7beda729d6e4612ec8c8d89daa99e82ca1d3",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 106,
+      "endLine": 106,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "{\"source\":\"json.dumps(response.body).encode(<literal>)\",\"target\":\"payload\"}"
+    },
+    {
+      "id": "fact_f4bde862a395626138a82a4c3aa4a01aaa33fe7f2ef0f23a5b1e5e2cb65ef06c",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 106,
+      "endLine": 106,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "json.dumps(response.body)"
+    },
+    {
+      "id": "fact_5c61302f8769684201e07a75f7d9961312c6844d2ee01a89117b95015108cd1e",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 106,
+      "endLine": 106,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "json.dumps(response.body).encode(<literal>)"
+    },
+    {
+      "id": "fact_5df5103caae092b694c0bbfd522ace0e01da0d79773210d3d56927aeb106ef02",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 107,
+      "endLine": 107,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.send_response(response.status)"
+    },
+    {
+      "id": "fact_7bc322b7f6c3e77e6ff3ee9b2f6e879550458f14700282a7b84d4cbdeba8fb29",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 108,
+      "endLine": 108,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.send_header(<literal>, <literal>)"
+    },
+    {
+      "id": "fact_d2442484c93f542a761971f72c9c8dd1249d664eb173da27457db6e988da5fcb",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 109,
+      "endLine": 109,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "len(payload)"
+    },
+    {
+      "id": "fact_6580ae233064d4d3718c30aa69a60f2be4ab6a1d6c405a4439e59a422a9697a0",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 109,
+      "endLine": 109,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.send_header(<literal>, str(len(payload)))"
+    },
+    {
+      "id": "fact_52add66e33b662f0c9f9e0fce9f6e25cd5aff42a3d7d03f81b90febea33dd798",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 109,
+      "endLine": 109,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "str(len(payload))"
+    },
+    {
+      "id": "fact_4a09d8e60f7cea6bd73385e5624c22b982e2fbe8344789b24fb7c842e14cb4c7",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 110,
+      "endLine": 110,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.send_header(<literal>, <literal>)"
+    },
+    {
+      "id": "fact_7304f83df62359664a296aacc57832ee2050d79c202c7eaa0aae7e7f00b23ff4",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 111,
+      "endLine": 111,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "response.headers.items()"
+    },
+    {
+      "id": "fact_f8fc66c5dc5959c43ca6b2c6f208edadd53ea12b64b0fb13c2a998bac36dc73c",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 112,
+      "endLine": 112,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.send_header(key, value)"
+    },
+    {
+      "id": "fact_5f9cdc3548b8ee252a3c073d5c4d995028cf7fb9e15598890fcbacbfbc0c7043",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 113,
+      "endLine": 113,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.end_headers()"
+    },
+    {
+      "id": "fact_36c86a4b55f1e9bdb4a97bc8c4d5217be267a087bf74cb54c38664be5f3194ff",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 115,
+      "endLine": 115,
+      "symbol": "orderdesk.http.make_handler.Handler.handle_request",
+      "value": "self.wfile.write(payload)"
+    },
+    {
+      "id": "fact_79352402a67eb11d0514c9258ec38d96d7e99e26704a96953824f1fa5f60177b",
+      "kind": "decorator",
+      "path": "orderdesk/http.py",
+      "line": 117,
+      "endLine": 117,
+      "symbol": "orderdesk.http.make_handler.Handler.bad_constant",
+      "value": "staticmethod"
+    },
+    {
+      "id": "fact_550c6d4a05f6bdf44324bd34eaf9882d21e49f24d9e6ebc2e35667327bca789b",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 118,
+      "endLine": 118,
+      "symbol": "orderdesk.http.make_handler.Handler.bad_constant.value",
+      "value": "value"
+    },
+    {
+      "id": "fact_1d593e39a8d8dbd19e0e53bf155e1a49d69db9b30d3134da4b0f65bb554df597",
+      "kind": "function",
+      "path": "orderdesk/http.py",
+      "line": 118,
+      "endLine": 119,
+      "symbol": "orderdesk.http.make_handler.Handler.bad_constant",
+      "value": "bad_constant"
+    },
+    {
+      "id": "fact_7b0d7846a4396d0c111d2084a1788f8623a5316b659d0894fb42abdfb8709137",
+      "kind": "signature",
+      "path": "orderdesk/http.py",
+      "line": 118,
+      "endLine": 119,
+      "symbol": "orderdesk.http.make_handler.Handler.bad_constant",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"value\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_57dd271d1845438dcebfeb7698428f1238af462ba3beece716f2e6c348ff0155",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 119,
+      "endLine": 119,
+      "symbol": "orderdesk.http.make_handler.Handler.bad_constant",
+      "value": "ValueError(<literal>)"
+    },
+    {
+      "id": "fact_7c4be14134aca281377afa7ef9f5e35fe46e292099059ca4d52eb4a71dd4fa42",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 121,
+      "endLine": 121,
+      "symbol": "orderdesk.http.make_handler.Handler.setup.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_fbc1ea1a09789847991cb20716ce432a293ce7c17fe092e1a0ee5c7919e61b6d",
+      "kind": "function",
+      "path": "orderdesk/http.py",
+      "line": 121,
+      "endLine": 123,
+      "symbol": "orderdesk.http.make_handler.Handler.setup",
+      "value": "setup"
+    },
+    {
+      "id": "fact_cd9d8a9183137c71219beb50be354152dbc88a0385e158259e49fb37e3893780",
+      "kind": "signature",
+      "path": "orderdesk/http.py",
+      "line": 121,
+      "endLine": 123,
+      "symbol": "orderdesk.http.make_handler.Handler.setup",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_6df3ba61ec138de8c7a84e473cf149e97a618e7c1e31c399f3c8d49bec6967eb",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 122,
+      "endLine": 122,
+      "symbol": "orderdesk.http.make_handler.Handler.setup",
+      "value": "super()"
+    },
+    {
+      "id": "fact_3ebd3b020a3ee714ba80fa96b2132f9d7631f859d75c4632384c17c37faf58a9",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 122,
+      "endLine": 122,
+      "symbol": "orderdesk.http.make_handler.Handler.setup",
+      "value": "super().setup()"
+    },
+    {
+      "id": "fact_4e2866c138b117daaff9db5296e8a06993c15bbb4273097a41089f260c22a4da",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 123,
+      "endLine": 123,
+      "symbol": "orderdesk.http.make_handler.Handler.setup",
+      "value": "self.connection.settimeout(<literal>)"
+    },
+    {
+      "id": "fact_45e901ef20d899320542215ba1acd680125384a758c39976d0ed66390e9b2af4",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 125,
+      "endLine": 125,
+      "symbol": "orderdesk.http.make_handler.Handler.__getattr__.name",
+      "value": "name"
+    },
+    {
+      "id": "fact_a6845cf1690dd7047c4bb925cd0089c1002be93d5ccf7516a2d84aa01fb2284f",
+      "kind": "parameter",
+      "path": "orderdesk/http.py",
+      "line": 125,
+      "endLine": 125,
+      "symbol": "orderdesk.http.make_handler.Handler.__getattr__.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_2d9ae7fb91f1955ad90e9478d2cffe10ad8c138aba4eda2f4dd8efaa4fe25327",
+      "kind": "function",
+      "path": "orderdesk/http.py",
+      "line": 125,
+      "endLine": 129,
+      "symbol": "orderdesk.http.make_handler.Handler.__getattr__",
+      "value": "__getattr__"
+    },
+    {
+      "id": "fact_e323521906f5a8e26aa99910a0fa14ccbc58aaa4d394d649e5cbbb86239c28c8",
+      "kind": "signature",
+      "path": "orderdesk/http.py",
+      "line": 125,
+      "endLine": 129,
+      "symbol": "orderdesk.http.make_handler.Handler.__getattr__",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"name\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_ab7a544388a64318aeae1680b56e35145c6686ebab9c78c1b5f76fd69e2219f3",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 127,
+      "endLine": 127,
+      "symbol": "orderdesk.http.make_handler.Handler.__getattr__",
+      "value": "name.startswith(<literal>)"
+    },
+    {
+      "id": "fact_ad1a0a7e6902a7345fbe765d9aab6b26dca1f878e19e501b77a71838eb2fa980",
+      "kind": "call",
+      "path": "orderdesk/http.py",
+      "line": 129,
+      "endLine": 129,
+      "symbol": "orderdesk.http.make_handler.Handler.__getattr__",
+      "value": "AttributeError(name)"
+    },
+    {
+      "id": "fact_602465e95181bde55d67ddb577b2ded58e7a1ac85231ac098e71776a89505296",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 131,
+      "endLine": 131,
+      "symbol": "orderdesk.http.make_handler.Handler",
+      "value": "{\"source\":\"handle_request\",\"target\":\"do_GET\"}"
+    },
+    {
+      "id": "fact_cb0010c4ec3082c9814fc5ebef1805a23834581f531a448f1a663868d5fc7966",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 132,
+      "endLine": 132,
+      "symbol": "orderdesk.http.make_handler.Handler",
+      "value": "{\"source\":\"handle_request\",\"target\":\"do_POST\"}"
+    },
+    {
+      "id": "fact_64cfbf1fe7fd93b245b8c011fd963a30e0ee8effb7e0c677c7b47585b2dbb102",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 133,
+      "endLine": 133,
+      "symbol": "orderdesk.http.make_handler.Handler",
+      "value": "{\"source\":\"handle_request\",\"target\":\"do_PUT\"}"
+    },
+    {
+      "id": "fact_1c7f8924c48e9d8d28c200013840f3e85250f4ef3d0a77455ed0bc2123b5977a",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 134,
+      "endLine": 134,
+      "symbol": "orderdesk.http.make_handler.Handler",
+      "value": "{\"source\":\"handle_request\",\"target\":\"do_PATCH\"}"
+    },
+    {
+      "id": "fact_be177cbfea5030f7d93e33e1dc578432c5ae2df4f9eb3ea22dd35de65d64b967",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 135,
+      "endLine": 135,
+      "symbol": "orderdesk.http.make_handler.Handler",
+      "value": "{\"source\":\"handle_request\",\"target\":\"do_DELETE\"}"
+    },
+    {
+      "id": "fact_8a2b01d7c6cbfa0e3ceb418931749a47b084f39f3e8ccef96eb2d1851909b81b",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 136,
+      "endLine": 136,
+      "symbol": "orderdesk.http.make_handler.Handler",
+      "value": "{\"source\":\"handle_request\",\"target\":\"do_HEAD\"}"
+    },
+    {
+      "id": "fact_bc675e961f2c685bc1e8a462f2c86128f78f1dd12406018a71bdeeb4ee04933f",
+      "kind": "binding",
+      "path": "orderdesk/http.py",
+      "line": 137,
+      "endLine": 137,
+      "symbol": "orderdesk.http.make_handler.Handler",
+      "value": "{\"source\":\"handle_request\",\"target\":\"do_OPTIONS\"}"
+    },
+    {
+      "id": "fact_6d21ac5b232073013e5bde7403bd911bc7ca28f90ab3ce3c041a5436894c9c15",
+      "kind": "from_import",
+      "path": "orderdesk/inventory.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.inventory",
+      "value": "{\"level\":0,\"module\":\"orderdesk.models\",\"names\":[{\"asname\":null,\"name\":\"OrderError\"},{\"asname\":null,\"name\":\"OrderLine\"}]}"
+    },
+    {
+      "id": "module_488019cbf0039c38b40ce236d59af75fde547a4c236e1096b24c9907b5fdef8b",
+      "kind": "module",
+      "path": "orderdesk/inventory.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.inventory",
+      "value": "orderdesk.inventory"
+    },
+    {
+      "id": "fact_4dc6ed2018e4074ce734b7b1583fcb08e287e3c4cdce8c814e2ea813c8244ce2",
+      "kind": "class",
+      "path": "orderdesk/inventory.py",
+      "line": 4,
+      "endLine": 26,
+      "symbol": "orderdesk.inventory.Inventory",
+      "value": "Inventory"
+    },
+    {
+      "id": "fact_b84af4769218f7ff4d0150578dc326260d6dfb8446e8728c0233a89e887d9452",
+      "kind": "parameter",
+      "path": "orderdesk/inventory.py",
+      "line": 5,
+      "endLine": 5,
+      "symbol": "orderdesk.inventory.Inventory.__init__.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_eefe91d787c434154ffb902679cc539e56af6c2a714e372c2f0f29b2748bb592",
+      "kind": "function",
+      "path": "orderdesk/inventory.py",
+      "line": 5,
+      "endLine": 7,
+      "symbol": "orderdesk.inventory.Inventory.__init__",
+      "value": "__init__"
+    },
+    {
+      "id": "fact_cda13549e3b6d05857a3045c594c249caa0408a8b5aadb95942658ea364c2b01",
+      "kind": "signature",
+      "path": "orderdesk/inventory.py",
+      "line": 5,
+      "endLine": 7,
+      "symbol": "orderdesk.inventory.Inventory.__init__",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_d5bb24b7d66f45d28299b288092c20edf84365a72154b007be00b4bcfafab788",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/inventory.py",
+      "line": 6,
+      "endLine": 6,
+      "symbol": "orderdesk.inventory.Inventory.__init__",
+      "value": "{\"target\":\"self.prices\"}"
+    },
+    {
+      "id": "fact_3c4a5b9dba33764d1f365cf01c462a37d116fd24005420ab7b5bb360561335a2",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/inventory.py",
+      "line": 7,
+      "endLine": 7,
+      "symbol": "orderdesk.inventory.Inventory.__init__",
+      "value": "{\"target\":\"self.stock\"}"
+    },
+    {
+      "id": "fact_1b02f675eaa183a94902bcaa0bf4f7b8bdd6d101ca91c27b3334a83164f36cfc",
+      "kind": "parameter",
+      "path": "orderdesk/inventory.py",
+      "line": 9,
+      "endLine": 9,
+      "symbol": "orderdesk.inventory.Inventory.catalog.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_18d2e78d4c68de64a316dbc3d149f82d398108c878e4255b6518867daeeec020",
+      "kind": "return_annotation",
+      "path": "orderdesk/inventory.py",
+      "line": 9,
+      "endLine": 9,
+      "symbol": "orderdesk.inventory.Inventory.catalog",
+      "value": "list[dict]"
+    },
+    {
+      "id": "fact_db43f018529f0771589276099b975518886d647c236d7bf979261312f2f97578",
+      "kind": "function",
+      "path": "orderdesk/inventory.py",
+      "line": 9,
+      "endLine": 11,
+      "symbol": "orderdesk.inventory.Inventory.catalog",
+      "value": "catalog"
+    },
+    {
+      "id": "fact_1090313dffc4c59e4bebe26c7bd042339e39b97e4dc264deff935024ef64fc17",
+      "kind": "signature",
+      "path": "orderdesk/inventory.py",
+      "line": 9,
+      "endLine": 11,
+      "symbol": "orderdesk.inventory.Inventory.catalog",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_4ab975d8e078b1e75d8497cec60a1a54b1cd9d59b439fd1d8a7ff6c4b68c2882",
+      "kind": "call",
+      "path": "orderdesk/inventory.py",
+      "line": 11,
+      "endLine": 11,
+      "symbol": "orderdesk.inventory.Inventory.catalog",
+      "value": "self.prices.items()"
+    },
+    {
+      "id": "fact_72dd9ae6c585490b9877ffcd4ef8c66047125256a8c146b380c3d5aea5900219",
+      "kind": "parameter",
+      "path": "orderdesk/inventory.py",
+      "line": 13,
+      "endLine": 13,
+      "symbol": "orderdesk.inventory.Inventory.reserve.items",
+      "value": "items"
+    },
+    {
+      "id": "fact_8367930b105ad2d61f3f98a2a6f02f200fbc9c6f0abecdd94ac35f136e08119f",
+      "kind": "parameter",
+      "path": "orderdesk/inventory.py",
+      "line": 13,
+      "endLine": 13,
+      "symbol": "orderdesk.inventory.Inventory.reserve.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_5093ef10708ec945d260ddd9dae5f61517bae10dbf57dd03d3198d5fd544f9c3",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/inventory.py",
+      "line": 13,
+      "endLine": 13,
+      "symbol": "orderdesk.inventory.Inventory.reserve.items",
+      "value": "list[tuple[[str, int]]]"
+    },
+    {
+      "id": "fact_2569c3b715cbd9d5e36bdf08dafacbc0c6ce2d86c08a8151359eaf8c06c9fba4",
+      "kind": "return_annotation",
+      "path": "orderdesk/inventory.py",
+      "line": 13,
+      "endLine": 13,
+      "symbol": "orderdesk.inventory.Inventory.reserve",
+      "value": "list[OrderLine]"
+    },
+    {
+      "id": "fact_d75f9c0dfde68aa261d6564a160eb6cc28ecf3e426ebab357d1cc8c5f91c48c8",
+      "kind": "function",
+      "path": "orderdesk/inventory.py",
+      "line": 13,
+      "endLine": 22,
+      "symbol": "orderdesk.inventory.Inventory.reserve",
+      "value": "reserve"
+    },
+    {
+      "id": "fact_5870edcb21ca034414cc1245ff132016d1938f1949f4f2ba4fb183a2eb238bf2",
+      "kind": "signature",
+      "path": "orderdesk/inventory.py",
+      "line": 13,
+      "endLine": 22,
+      "symbol": "orderdesk.inventory.Inventory.reserve",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"items\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_0842af063a5323f2d326ad4017c39c53a96804f000c77324116fbe96dcdeafa6",
+      "kind": "call",
+      "path": "orderdesk/inventory.py",
+      "line": 16,
+      "endLine": 16,
+      "symbol": "orderdesk.inventory.Inventory.reserve",
+      "value": "OrderError(<literal> Add sku)"
+    },
+    {
+      "id": "fact_94705080a08436ff29ee3eaef27a69ea781b04db1dceb7f43a877236a88d8313",
+      "kind": "call",
+      "path": "orderdesk/inventory.py",
+      "line": 18,
+      "endLine": 18,
+      "symbol": "orderdesk.inventory.Inventory.reserve",
+      "value": "OrderError(<literal> Add sku, <literal>)"
+    },
+    {
+      "id": "fact_1704032db87c235244b2d227fd407249201bcb64767564d7221491fdaff4dec8",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/inventory.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.inventory.Inventory.reserve",
+      "value": "{\"target\":\"lines\"}"
+    },
+    {
+      "id": "fact_8fd9e9fc7d40b5778e691f568c1d0c2098d698e029dc3fa030402a6cc512e867",
+      "kind": "call",
+      "path": "orderdesk/inventory.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.inventory.Inventory.reserve",
+      "value": "OrderLine(sku, quantity, self.prices[sku])"
+    },
+    {
+      "id": "fact_756718fc15a71e30c521f645140caaa945f9101f456f2b9adef63c7d5cb02702",
+      "kind": "parameter",
+      "path": "orderdesk/inventory.py",
+      "line": 24,
+      "endLine": 24,
+      "symbol": "orderdesk.inventory.Inventory.release.lines",
+      "value": "lines"
+    },
+    {
+      "id": "fact_3788a3fbf03f7982ee77bd02327e3eebc06dd2f0b638e8a6208b7d2afec00e2e",
+      "kind": "parameter",
+      "path": "orderdesk/inventory.py",
+      "line": 24,
+      "endLine": 24,
+      "symbol": "orderdesk.inventory.Inventory.release.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_436d73205b95ccca5b9d829d8a1f295ca2a8576bfeaf7bcd46872d6af3664c50",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/inventory.py",
+      "line": 24,
+      "endLine": 24,
+      "symbol": "orderdesk.inventory.Inventory.release.lines",
+      "value": "list[OrderLine]"
+    },
+    {
+      "id": "fact_737bc44c07384602cf43ab02556158bc99e5f5cdb29d2a222d87d62f16468958",
+      "kind": "return_annotation",
+      "path": "orderdesk/inventory.py",
+      "line": 24,
+      "endLine": 24,
+      "symbol": "orderdesk.inventory.Inventory.release",
+      "value": "<literal>"
+    },
+    {
+      "id": "fact_c6d645fedab4b1f763a0f38ecd5e9e28942f8819f324f80f0b5d924400875718",
+      "kind": "function",
+      "path": "orderdesk/inventory.py",
+      "line": 24,
+      "endLine": 26,
+      "symbol": "orderdesk.inventory.Inventory.release",
+      "value": "release"
+    },
+    {
+      "id": "fact_4d4a575b912bc0100edf3e77b4c4850360c7e450dcbf22fb803be8b85a60daf0",
+      "kind": "signature",
+      "path": "orderdesk/inventory.py",
+      "line": 24,
+      "endLine": 26,
+      "symbol": "orderdesk.inventory.Inventory.release",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"lines\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_3a2ac7e3ab5eed1c3ce5d3914ef2ef49fefea2416314c96223f334ae1ed69d86",
+      "kind": "from_import",
+      "path": "orderdesk/models.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.models",
+      "value": "{\"level\":0,\"module\":\"dataclasses\",\"names\":[{\"asname\":null,\"name\":\"asdict\"},{\"asname\":null,\"name\":\"dataclass\"}]}"
+    },
+    {
+      "id": "module_8f482e92d16c3d5f51a8899cee08f0f5e2f486bdd62efeb2657ce7f28d3c4ffe",
+      "kind": "module",
+      "path": "orderdesk/models.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.models",
+      "value": "orderdesk.models"
+    },
+    {
+      "id": "fact_293b9ab344f2d7d6f99ca797532ac05498a6c7118df513bbb8e1df2728fbfd3f",
+      "kind": "base",
+      "path": "orderdesk/models.py",
+      "line": 4,
+      "endLine": 4,
+      "symbol": "orderdesk.models.OrderError",
+      "value": "Exception"
+    },
+    {
+      "id": "fact_c69dced6380567d84f7a5899c839dd710cfa105f0000bdac4d998325f4daee93",
+      "kind": "class",
+      "path": "orderdesk/models.py",
+      "line": 4,
+      "endLine": 7,
+      "symbol": "orderdesk.models.OrderError",
+      "value": "OrderError"
+    },
+    {
+      "id": "fact_fe5a57971e3128234fdc3ace65f2f401f7ce32f6ca980f2daeec567110838dc4",
+      "kind": "parameter",
+      "path": "orderdesk/models.py",
+      "line": 5,
+      "endLine": 5,
+      "symbol": "orderdesk.models.OrderError.__init__.message",
+      "value": "message"
+    },
+    {
+      "id": "fact_b71c9582e302bd5d53f57fbcbbd7630a2e99e4e85cf2ea3fdbc58469b5aaf080",
+      "kind": "parameter",
+      "path": "orderdesk/models.py",
+      "line": 5,
+      "endLine": 5,
+      "symbol": "orderdesk.models.OrderError.__init__.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_fd3f276e373eada0075e7c76533d31e9271677af72fef16abba3bcc103ceea4d",
+      "kind": "parameter",
+      "path": "orderdesk/models.py",
+      "line": 5,
+      "endLine": 5,
+      "symbol": "orderdesk.models.OrderError.__init__.status",
+      "value": "status"
+    },
+    {
+      "id": "fact_c8ffd79f80594dd70003635097b48b518c06e1adef72b106bd1c963ae19b134a",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/models.py",
+      "line": 5,
+      "endLine": 5,
+      "symbol": "orderdesk.models.OrderError.__init__.message",
+      "value": "str"
+    },
+    {
+      "id": "fact_1e22a9e211157666cc828a545dd213712195dff9171a812ba09ffbc0233af40a",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/models.py",
+      "line": 5,
+      "endLine": 5,
+      "symbol": "orderdesk.models.OrderError.__init__.status",
+      "value": "int"
+    },
+    {
+      "id": "fact_31c2b989e55a2cfb5903aabdd7ae81439194bc1021699126b037bf562d36d4b5",
+      "kind": "parameter_default",
+      "path": "orderdesk/models.py",
+      "line": 5,
+      "endLine": 5,
+      "symbol": "orderdesk.models.OrderError.__init__.status",
+      "value": "<literal>"
+    },
+    {
+      "id": "fact_247af52c94af8277eb18994306ea8c0035bf2f0af7ab4ca00612fdabdc2a3e45",
+      "kind": "function",
+      "path": "orderdesk/models.py",
+      "line": 5,
+      "endLine": 7,
+      "symbol": "orderdesk.models.OrderError.__init__",
+      "value": "__init__"
+    },
+    {
+      "id": "fact_001f7e961e203cfc13c928cac3f8c1312820135dabf47b2a47e74f2bd4d77a70",
+      "kind": "signature",
+      "path": "orderdesk/models.py",
+      "line": 5,
+      "endLine": 7,
+      "symbol": "orderdesk.models.OrderError.__init__",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"message\",\"status\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_2c6c7cf6bae103a04ef6e254fd6cc510e23a6f74362e91befb11b7e1d9fa2140",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 6,
+      "endLine": 6,
+      "symbol": "orderdesk.models.OrderError.__init__",
+      "value": "super()"
+    },
+    {
+      "id": "fact_2826aff6cf1dd22e6043c8a0bc9495a1b165b402f9f15010d5abc8ae3e34fe54",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 6,
+      "endLine": 6,
+      "symbol": "orderdesk.models.OrderError.__init__",
+      "value": "super().__init__(message)"
+    },
+    {
+      "id": "fact_162132cf454576c52b00efc52aa5a1640b94c477542e9ddf379556ac12ee0096",
+      "kind": "binding",
+      "path": "orderdesk/models.py",
+      "line": 7,
+      "endLine": 7,
+      "symbol": "orderdesk.models.OrderError.__init__",
+      "value": "{\"source\":\"status\",\"target\":\"self.status\"}"
+    },
+    {
+      "id": "fact_fabdb151ddec16517c405c0277dcc6c834b6a90300bbc976dbea384b2c7a4187",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 10,
+      "endLine": 10,
+      "symbol": "orderdesk.models.OrderLine",
+      "value": "dataclass(frozen=<literal>)"
+    },
+    {
+      "id": "fact_38bb11fecb55e65af1595f7a2de73c6a3230cbc9c337b2517e28e0c02cfcc5c8",
+      "kind": "decorator",
+      "path": "orderdesk/models.py",
+      "line": 10,
+      "endLine": 10,
+      "symbol": "orderdesk.models.OrderLine",
+      "value": "dataclass(frozen=<literal>)"
+    },
+    {
+      "id": "fact_7ac2c0d841f8b38a352610dda3071d0fecb77f1cfa94c3ef3b024162e644b0bf",
+      "kind": "class",
+      "path": "orderdesk/models.py",
+      "line": 11,
+      "endLine": 14,
+      "symbol": "orderdesk.models.OrderLine",
+      "value": "OrderLine"
+    },
+    {
+      "id": "fact_d333215ba61c7b1d1f66e8a3e79c95d91eb14cd38fb3144e2999cdc046a71b93",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/models.py",
+      "line": 12,
+      "endLine": 12,
+      "symbol": "orderdesk.models.OrderLine.sku",
+      "value": "str"
+    },
+    {
+      "id": "fact_40075c33d850b177ca8b6bfb84606195e58580f8821cb39e895567e9349e5262",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/models.py",
+      "line": 13,
+      "endLine": 13,
+      "symbol": "orderdesk.models.OrderLine.quantity",
+      "value": "int"
+    },
+    {
+      "id": "fact_2b99fea9d98b5c8696e1e989742df6f1923528aae7d35a80c94a533e44b18bb5",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/models.py",
+      "line": 14,
+      "endLine": 14,
+      "symbol": "orderdesk.models.OrderLine.unit_price_cents",
+      "value": "int"
+    },
+    {
+      "id": "fact_b4a2b93f7fe0c1295599422689195143577b351f481800fdb9d3a4c20356a47a",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 17,
+      "endLine": 17,
+      "symbol": "orderdesk.models.Order",
+      "value": "dataclass(frozen=<literal>)"
+    },
+    {
+      "id": "fact_4513b10c7d0ca9f6e253fcc852f8e98790f4453d638f7d7641f033bdded2ae7c",
+      "kind": "decorator",
+      "path": "orderdesk/models.py",
+      "line": 17,
+      "endLine": 17,
+      "symbol": "orderdesk.models.Order",
+      "value": "dataclass(frozen=<literal>)"
+    },
+    {
+      "id": "fact_a264d57dbbed0c343cf817368641039f998d3c625e53e07f1b87408f8728126b",
+      "kind": "class",
+      "path": "orderdesk/models.py",
+      "line": 18,
+      "endLine": 30,
+      "symbol": "orderdesk.models.Order",
+      "value": "Order"
+    },
+    {
+      "id": "fact_56dce40f0dbab19a67cb82f443a4a48dbf3cb8b790c6c6207daa46f6bfd318e4",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/models.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.models.Order.order_id",
+      "value": "str"
+    },
+    {
+      "id": "fact_7f8d2df028ded84d599310e9f3a45dcbbdf817cb59e6dda442bcc10539394541",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/models.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.models.Order.lines",
+      "value": "list[OrderLine]"
+    },
+    {
+      "id": "fact_1b2bb488b57717ede8286801d926afb67ad9fb06ad383107ef63dba3a0a4e2f8",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/models.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.models.Order.total_cents",
+      "value": "int"
+    },
+    {
+      "id": "fact_7a356d85a2aaf788df55233302bbdb57947cd77ed5e4acde389f07b217f4fc26",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/models.py",
+      "line": 22,
+      "endLine": 22,
+      "symbol": "orderdesk.models.Order.payment_id",
+      "value": "str BitOr <literal>"
+    },
+    {
+      "id": "fact_277a8cb346ede040bdf3989144e0559ce68ca007ba1e5ba0923683b8891c3b01",
+      "kind": "attribute_annotation",
+      "path": "orderdesk/models.py",
+      "line": 23,
+      "endLine": 23,
+      "symbol": "orderdesk.models.Order.status",
+      "value": "str"
+    },
+    {
+      "id": "fact_2f9cee806d1925f0ad1104c07c8e68d61237b1a06eff6629743f8ec7d4000c96",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/models.py",
+      "line": 23,
+      "endLine": 23,
+      "symbol": "orderdesk.models.Order",
+      "value": "{\"target\":\"status\"}"
+    },
+    {
+      "id": "fact_0677b4955b3ce4f7591a9d9bca78aadf1042da48af4424b9a6c35f3323bc0f19",
+      "kind": "parameter",
+      "path": "orderdesk/models.py",
+      "line": 25,
+      "endLine": 25,
+      "symbol": "orderdesk.models.Order.to_dict.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_9f6846f763b90cac68943cf9ba47b4f50d4fabc3af7ac63f80479452074662b1",
+      "kind": "return_annotation",
+      "path": "orderdesk/models.py",
+      "line": 25,
+      "endLine": 25,
+      "symbol": "orderdesk.models.Order.to_dict",
+      "value": "dict"
+    },
+    {
+      "id": "fact_43096dcb1dc954be0d2a24e000a6f63994f8cded5ea64eb60f485256913c9aaf",
+      "kind": "function",
+      "path": "orderdesk/models.py",
+      "line": 25,
+      "endLine": 26,
+      "symbol": "orderdesk.models.Order.to_dict",
+      "value": "to_dict"
+    },
+    {
+      "id": "fact_df2d90a5be02f5d8e3950571cb864d9861d2986dc6a84942d0d1942b076bdfec",
+      "kind": "signature",
+      "path": "orderdesk/models.py",
+      "line": 25,
+      "endLine": 26,
+      "symbol": "orderdesk.models.Order.to_dict",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_b6692b7e645fe212cabdea0c58f51cf25ba0f320e4f3ffa8248cde488835d6f8",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 26,
+      "endLine": 26,
+      "symbol": "orderdesk.models.Order.to_dict",
+      "value": "asdict(self)"
+    },
+    {
+      "id": "fact_ff5c64a944a57982f959da2166a79d4415c51c21b132857863f10d96ac78e95f",
+      "kind": "decorator",
+      "path": "orderdesk/models.py",
+      "line": 28,
+      "endLine": 28,
+      "symbol": "orderdesk.models.Order.from_dict",
+      "value": "classmethod"
+    },
+    {
+      "id": "fact_354fa7c4c88a7dfe2492333ca54b2a33d0e2a29df97cfb242fbf11cbc22aba79",
+      "kind": "parameter",
+      "path": "orderdesk/models.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.models.Order.from_dict.cls",
+      "value": "cls"
+    },
+    {
+      "id": "fact_a8e247eb749c17427f818972f625ccaf896fc112b692bacf134eb58794ce61eb",
+      "kind": "parameter",
+      "path": "orderdesk/models.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.models.Order.from_dict.data",
+      "value": "data"
+    },
+    {
+      "id": "fact_37d8b51f8cd22e221a3ae954f35cdb188009569f88ce6426106b25a9c63c08aa",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/models.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.models.Order.from_dict.data",
+      "value": "dict"
+    },
+    {
+      "id": "fact_b109ebddf34978b9c7e2cbf009aad1e56243b12f555b566566bd21aa10019006",
+      "kind": "return_annotation",
+      "path": "orderdesk/models.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.models.Order.from_dict",
+      "value": "<literal>"
+    },
+    {
+      "id": "fact_0ab125ac98ef303a5627e892b295b50994ce23084e14523064cf6e4dbe46fdf0",
+      "kind": "function",
+      "path": "orderdesk/models.py",
+      "line": 29,
+      "endLine": 30,
+      "symbol": "orderdesk.models.Order.from_dict",
+      "value": "from_dict"
+    },
+    {
+      "id": "fact_14ae2bbec36a99f8c663d5443dc54f70f28509d0a8e0176079680d006afb0fb7",
+      "kind": "signature",
+      "path": "orderdesk/models.py",
+      "line": 29,
+      "endLine": 30,
+      "symbol": "orderdesk.models.Order.from_dict",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"cls\",\"data\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_dc6d57968cce4fe55d848fe668748a9eac43b3c3ab2335ea786fcfc2411ed018",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 30,
+      "endLine": 30,
+      "symbol": "orderdesk.models.Order.from_dict",
+      "value": "OrderLine(**=line)"
+    },
+    {
+      "id": "fact_4fb057d27a382d39821fdda520211c1f280966b810d667bd9b0d6045fa605299",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 30,
+      "endLine": 30,
+      "symbol": "orderdesk.models.Order.from_dict",
+      "value": "cls(**=<Dict>)"
+    },
+    {
+      "id": "fact_97e54a0d660770037a8dfbf427beb898c99479dccdede6aa26978eda12d1ae8b",
+      "kind": "parameter",
+      "path": "orderdesk/models.py",
+      "line": 33,
+      "endLine": 33,
+      "symbol": "orderdesk.models.validate_request.data",
+      "value": "data"
+    },
+    {
+      "id": "fact_be53d3fbcd2b7b5c3cf20d415f6ef6d8cfa73ac974609a22fd105cb94bff35ef",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/models.py",
+      "line": 33,
+      "endLine": 33,
+      "symbol": "orderdesk.models.validate_request.data",
+      "value": "object"
+    },
+    {
+      "id": "fact_42f0bb73fc2597f63ac60b75d51008765dcce7146be13ddfefc6f6795a163348",
+      "kind": "return_annotation",
+      "path": "orderdesk/models.py",
+      "line": 33,
+      "endLine": 33,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "tuple[[list[tuple[[str, int]]], str, str]]"
+    },
+    {
+      "id": "fact_7849f2048a75cf2c7ac62449fcc3f55c718f915306885616c5e5b4414141f126",
+      "kind": "function",
+      "path": "orderdesk/models.py",
+      "line": 33,
+      "endLine": 57,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "validate_request"
+    },
+    {
+      "id": "fact_00c3ba58386b1bef8c3afde73cce7e77cb5b748be5a4a15c770e9abca2c325c1",
+      "kind": "signature",
+      "path": "orderdesk/models.py",
+      "line": 33,
+      "endLine": 57,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"data\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_a2a39b2db4f68778d09c937a9ce1c09a0aabb354ace7a661d7ab788342da8617",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 34,
+      "endLine": 34,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "isinstance(data, dict)"
+    },
+    {
+      "id": "fact_2d4ef7cae747eef5957ddc5c36788a468b910aeb1ba2c50391a6b27931252c54",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 34,
+      "endLine": 34,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "set(data)"
+    },
+    {
+      "id": "fact_815a786a7a90b5fe17fcfc57e0fda8869e4952ed0386319a1126c01b07bbd2a1",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 35,
+      "endLine": 35,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_15c30bff7b650b0b974b7fa329c99512ce37a9c168b23227229e4029ba59bfde",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/models.py",
+      "line": 36,
+      "endLine": 36,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "{\"target\":\"key\"}"
+    },
+    {
+      "id": "fact_86b4f1efe9cd003678ea812d65dc20898b2f90b8852d89441e1551d8f50fdefd",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 37,
+      "endLine": 37,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "isinstance(key, str)"
+    },
+    {
+      "id": "fact_a906b63141e72c185ecca91138d1e80ed795885d658d4422918eb9f0aee36256",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 37,
+      "endLine": 37,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "key.isalnum()"
+    },
+    {
+      "id": "fact_0768fcd9d08c5e3430159e74b0f18240991beb821fdd871ec09e4e34e8172c53",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 37,
+      "endLine": 37,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "key.isascii()"
+    },
+    {
+      "id": "fact_ef9f822a2cc8c12016c837116e4e109ab22710b391a9a84427fcd1de85d6850b",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 37,
+      "endLine": 37,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "len(key)"
+    },
+    {
+      "id": "fact_4bf5485877280ef370cff3d1505af41e12650abe9275383634cfd14a457fbe46",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 38,
+      "endLine": 38,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_6db17e3b7430debcbe2c75923ac7d3a483347b38594e7e0233e8b42dfb43368b",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/models.py",
+      "line": 39,
+      "endLine": 39,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "{\"target\":\"token\"}"
+    },
+    {
+      "id": "fact_a5a72a4545b97a8cd92b796e53b3c2544e821e6464dfcf7617439a23f3a11c30",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 41,
+      "endLine": 41,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_1bb57f63f1000edc0d491ffef6fd92ffa0ff491fa95078ff7fbb9b3f8b4eed9f",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/models.py",
+      "line": 42,
+      "endLine": 42,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "{\"target\":\"items\"}"
+    },
+    {
+      "id": "fact_9056460e6b84af28373bd163ed0284a5b574e9b8dc6612a391be1e800817ed75",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 43,
+      "endLine": 43,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "isinstance(items, list)"
+    },
+    {
+      "id": "fact_24651baf798d9884d56aa280c6b6bb804e4d094cc42340e5dd23c4b890e00fd3",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 43,
+      "endLine": 43,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "len(items)"
+    },
+    {
+      "id": "fact_10d8d7c110fa99e95e5d737833ee85ec83e8106525ed1756c3716e0b0df38cb4",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 44,
+      "endLine": 44,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_ef7af4ca4d0a530f37ae8038c83802db4309b18e676ec77a546178db8cc3f72b",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/models.py",
+      "line": 45,
+      "endLine": 45,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "{\"target\":\"lines\"}"
+    },
+    {
+      "id": "fact_5ffe0847b3dcb11af657d6475e491aa253775bd46b266d35951668e154c9ad13",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 47,
+      "endLine": 47,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "isinstance(item, dict)"
+    },
+    {
+      "id": "fact_1e5f9b1a326f687136760c135dc4c7aaf8719b0f0ae588838ce3e696bebc971f",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 47,
+      "endLine": 47,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "set(item)"
+    },
+    {
+      "id": "fact_b2510eb2ded19a685b900e1b04acf8259d9ac0524164966be74bdcdc14469db5",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 48,
+      "endLine": 48,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_bfd248f461414a4ea30bbf721c8cac344c192faf64d5f50d68907153c5b7ee42",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/models.py",
+      "line": 49,
+      "endLine": 49,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "{\"target\":\"quantity\"}"
+    },
+    {
+      "id": "fact_578a20c728fe48e7e0c532d33b4a4217b11284562b570fcbcefefcbb610322d3",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/models.py",
+      "line": 49,
+      "endLine": 49,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "{\"target\":\"sku\"}"
+    },
+    {
+      "id": "fact_bbc20f9d54d15f75d0005aeae6d3cfd29fa622d91dfa2e6dc551d25448a2f9cd",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 50,
+      "endLine": 50,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "isinstance(sku, str)"
+    },
+    {
+      "id": "fact_6412ebcb62f1a9086f8649d2d14152e86e23f137c2c7bbcbb9e7d05d2180984a",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 50,
+      "endLine": 50,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "len(sku)"
+    },
+    {
+      "id": "fact_0a3854e9c5354b4ddee841bd3dfad69b4c5b8581fe71b2db6086a3c78327a78e",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 51,
+      "endLine": 51,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_ea3add25a392ae32a910469600af89fc00256f310207dd3c403c038e867370fb",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 52,
+      "endLine": 52,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "type(quantity)"
+    },
+    {
+      "id": "fact_96a3374dcf8648c859eb5724b8feee70014c1e11fd259cd702bbeb6bb69d0e78",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 53,
+      "endLine": 53,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_e6f3eef27bd26780b1834caafb4b67c1b624a8b6917857883520b2e865f19800",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 54,
+      "endLine": 54,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "any(<GeneratorExp>)"
+    },
+    {
+      "id": "fact_566f82985eb51b87a4b64863fecb39d435df8836320c801589f75d3fac5a2607",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 55,
+      "endLine": 55,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_ac7a4b32ee6bfe27b0cf70689845603b0f2fa1e9cba0d69dcfb81ea8fd355c32",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 56,
+      "endLine": 56,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "lines.append([sku, quantity])"
+    },
+    {
+      "id": "fact_188a7f6be1e37c8e318f13876e355005e600e27bd107c4612997153c847e07c5",
+      "kind": "call",
+      "path": "orderdesk/models.py",
+      "line": 57,
+      "endLine": 57,
+      "symbol": "orderdesk.models.validate_request",
+      "value": "sorted(lines)"
+    },
+    {
+      "id": "fact_64a4ba3f25585f7e4e5bc5e1ff1aac088f2db8890ab1542cc1b45d544a77f946",
+      "kind": "from_import",
+      "path": "orderdesk/payments.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.payments",
+      "value": "{\"level\":0,\"module\":\"uuid\",\"names\":[{\"asname\":null,\"name\":\"uuid4\"}]}"
+    },
+    {
+      "id": "module_7a4cafed99153dc8e391b42f9fbc9fdef477adbd82165b0d4efc286f807b7d61",
+      "kind": "module",
+      "path": "orderdesk/payments.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.payments",
+      "value": "orderdesk.payments"
+    },
+    {
+      "id": "fact_c06c46c3ed1f71f23379dd0df084f361d2de7ed5454ac3c1ad6ab537bbef7676",
+      "kind": "from_import",
+      "path": "orderdesk/payments.py",
+      "line": 3,
+      "endLine": 3,
+      "symbol": "orderdesk.payments",
+      "value": "{\"level\":0,\"module\":\"orderdesk.models\",\"names\":[{\"asname\":null,\"name\":\"OrderError\"}]}"
+    },
+    {
+      "id": "fact_01e225d181f8d38a5c51ff9591f4e8e998cd329690b1b54909a029bac99315a6",
+      "kind": "class",
+      "path": "orderdesk/payments.py",
+      "line": 6,
+      "endLine": 11,
+      "symbol": "orderdesk.payments.PaymentGateway",
+      "value": "PaymentGateway"
+    },
+    {
+      "id": "fact_1c7d560f29a1e24c26906ddef64b08a4eacc233b041314478bbe4de4748dbc2e",
+      "kind": "parameter",
+      "path": "orderdesk/payments.py",
+      "line": 7,
+      "endLine": 7,
+      "symbol": "orderdesk.payments.PaymentGateway.charge.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_0276d03f43430eedfadb1be98613df3edb10bd465c21ec796e7a9ca4f505e017",
+      "kind": "parameter",
+      "path": "orderdesk/payments.py",
+      "line": 7,
+      "endLine": 7,
+      "symbol": "orderdesk.payments.PaymentGateway.charge.token",
+      "value": "token"
+    },
+    {
+      "id": "fact_478b561560d0dfbdf520d7de7851843a901c0f85147a17bea754a4025c488e0a",
+      "kind": "parameter",
+      "path": "orderdesk/payments.py",
+      "line": 7,
+      "endLine": 7,
+      "symbol": "orderdesk.payments.PaymentGateway.charge.total_cents",
+      "value": "total_cents"
+    },
+    {
+      "id": "fact_d43140c173d19d902f203e73074def58e7b7781d36a346c08f018385bd1cbed3",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/payments.py",
+      "line": 7,
+      "endLine": 7,
+      "symbol": "orderdesk.payments.PaymentGateway.charge.token",
+      "value": "str"
+    },
+    {
+      "id": "fact_31397851e099016f6afb782c502f78ce14123a80bc9cd29579679991b24345c7",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/payments.py",
+      "line": 7,
+      "endLine": 7,
+      "symbol": "orderdesk.payments.PaymentGateway.charge.total_cents",
+      "value": "int"
+    },
+    {
+      "id": "fact_99a9ca1cab888d93821bdd32e3ea98948ad290da67b80c53931092da5620e325",
+      "kind": "return_annotation",
+      "path": "orderdesk/payments.py",
+      "line": 7,
+      "endLine": 7,
+      "symbol": "orderdesk.payments.PaymentGateway.charge",
+      "value": "str"
+    },
+    {
+      "id": "fact_6c8b9f3cd669abf84b6b5d11c317b1023136d58f424c76c3028b15fabbd465fa",
+      "kind": "function",
+      "path": "orderdesk/payments.py",
+      "line": 7,
+      "endLine": 8,
+      "symbol": "orderdesk.payments.PaymentGateway.charge",
+      "value": "charge"
+    },
+    {
+      "id": "fact_a040cb60450fbed0b50d02c573ebe6ec6282f2194247373d799eca7995ffa419",
+      "kind": "signature",
+      "path": "orderdesk/payments.py",
+      "line": 7,
+      "endLine": 8,
+      "symbol": "orderdesk.payments.PaymentGateway.charge",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"total_cents\",\"token\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_6b073172083a3e4c2ef22f432f551635d3964f13e42b55ed5853afd97d5d2894",
+      "kind": "parameter",
+      "path": "orderdesk/payments.py",
+      "line": 10,
+      "endLine": 10,
+      "symbol": "orderdesk.payments.PaymentGateway.refund.payment_id",
+      "value": "payment_id"
+    },
+    {
+      "id": "fact_77550ef7b21b99e8c96f040ebb84d84e8fa7fa69033ae6e3a05a80f823d3c007",
+      "kind": "parameter",
+      "path": "orderdesk/payments.py",
+      "line": 10,
+      "endLine": 10,
+      "symbol": "orderdesk.payments.PaymentGateway.refund.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_6278b76b4e21e36e0c18cd9ae6b5e651061d8c6d4d8f8aaa0c6b10860d8c5bca",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/payments.py",
+      "line": 10,
+      "endLine": 10,
+      "symbol": "orderdesk.payments.PaymentGateway.refund.payment_id",
+      "value": "str"
+    },
+    {
+      "id": "fact_b024e5da07a61161a130cf7bb55860c46d1785c8dffbe8ee838f40404247d011",
+      "kind": "return_annotation",
+      "path": "orderdesk/payments.py",
+      "line": 10,
+      "endLine": 10,
+      "symbol": "orderdesk.payments.PaymentGateway.refund",
+      "value": "<literal>"
+    },
+    {
+      "id": "fact_d5fe8074463396b1aa1f242972eb1098ef243365e1e011a806f93a575075cfec",
+      "kind": "function",
+      "path": "orderdesk/payments.py",
+      "line": 10,
+      "endLine": 11,
+      "symbol": "orderdesk.payments.PaymentGateway.refund",
+      "value": "refund"
+    },
+    {
+      "id": "fact_705b5c80766cedd016defd09cd4cc9196b71755be1e834301b343e603a2c7b84",
+      "kind": "signature",
+      "path": "orderdesk/payments.py",
+      "line": 10,
+      "endLine": 11,
+      "symbol": "orderdesk.payments.PaymentGateway.refund",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"payment_id\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_5f91acd7c1bcb1931168dafe13fa00ac5d53b9d6fbcd3bf2a955bca7ba1e4b0d",
+      "kind": "base",
+      "path": "orderdesk/payments.py",
+      "line": 14,
+      "endLine": 14,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway",
+      "value": "PaymentGateway"
+    },
+    {
+      "id": "fact_6ec46c005c48c97b685cb7db8e1baa400335a53c9d5957b675bef636cee57326",
+      "kind": "class",
+      "path": "orderdesk/payments.py",
+      "line": 14,
+      "endLine": 30,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway",
+      "value": "SandboxPaymentGateway"
+    },
+    {
+      "id": "fact_8cc5e95216d11427673324bb3782f3321e2a9c1c5f7814162ce3f943ae4d7754",
+      "kind": "parameter",
+      "path": "orderdesk/payments.py",
+      "line": 17,
+      "endLine": 17,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.__init__.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_eb6e861d44c6aeed49b2710b7a33b496bc44e5c5aa1855bd71aaa6176feb94d1",
+      "kind": "function",
+      "path": "orderdesk/payments.py",
+      "line": 17,
+      "endLine": 18,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.__init__",
+      "value": "__init__"
+    },
+    {
+      "id": "fact_f52009f731c44d5066afb7d8d088678860826886f16882aa589704f732d9b86d",
+      "kind": "signature",
+      "path": "orderdesk/payments.py",
+      "line": 17,
+      "endLine": 18,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.__init__",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_bde6c1632bb746346ccf341ac76e31128d8dc150c23d46be6f3e9cde1680d034",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/payments.py",
+      "line": 18,
+      "endLine": 18,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.__init__",
+      "value": "{\"target\":\"self.charges\"}"
+    },
+    {
+      "id": "fact_b091207e478369a61145e723d262a010810bfeceb40af58ad9792781aeae8746",
+      "kind": "parameter",
+      "path": "orderdesk/payments.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_88b3cf326b8e2202215af1682f222b8891550649147d2081869a1d5b0c98f115",
+      "kind": "parameter",
+      "path": "orderdesk/payments.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge.token",
+      "value": "token"
+    },
+    {
+      "id": "fact_2f66dd3ef2fe13216e628ee71d6b11054e78f8d85789c3c45a133153c66a0947",
+      "kind": "parameter",
+      "path": "orderdesk/payments.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge.total_cents",
+      "value": "total_cents"
+    },
+    {
+      "id": "fact_2a3e6814911af87fa1b1f183297fc339f7cedf08d833923ace4367a9e203157d",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/payments.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge.token",
+      "value": "str"
+    },
+    {
+      "id": "fact_fdcce8dc4179fa1c5359a542320cd7fd82c41530184d21da2b3e31fcd3fcafcf",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/payments.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge.total_cents",
+      "value": "int"
+    },
+    {
+      "id": "fact_a8847ff6164e9e481a00e19e82289c3fdc0e2916fe24dbbdaa9f12a896bcfca0",
+      "kind": "return_annotation",
+      "path": "orderdesk/payments.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge",
+      "value": "str"
+    },
+    {
+      "id": "fact_ba1d434f871956bdf69d55d3da838e32ebab2ae39112b747464c5dac22f3eae8",
+      "kind": "function",
+      "path": "orderdesk/payments.py",
+      "line": 20,
+      "endLine": 27,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge",
+      "value": "charge"
+    },
+    {
+      "id": "fact_0c07d1ff892575e388f9b94435818f4d24afbeb91e2f44183db0d56311763ee3",
+      "kind": "signature",
+      "path": "orderdesk/payments.py",
+      "line": 20,
+      "endLine": 27,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"total_cents\",\"token\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_0d81871c1adc3207762bb0dd5cc39dd173d8042d28c4d6c2f8440191ab11aa0a",
+      "kind": "call",
+      "path": "orderdesk/payments.py",
+      "line": 22,
+      "endLine": 22,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge",
+      "value": "OrderError(<literal>, <literal>)"
+    },
+    {
+      "id": "fact_7bfb5ac51af833344bee1d0f1570fb16e3494e299f504510c7857e8f994801cb",
+      "kind": "call",
+      "path": "orderdesk/payments.py",
+      "line": 23,
+      "endLine": 23,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge",
+      "value": "type(total_cents)"
+    },
+    {
+      "id": "fact_414859b8039dd3e60f9f52457f4ae1cf681a0eb9b77eb959803dcb59195dc5eb",
+      "kind": "call",
+      "path": "orderdesk/payments.py",
+      "line": 24,
+      "endLine": 24,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge",
+      "value": "OrderError(<literal>)"
+    },
+    {
+      "id": "fact_6af569e596ce2c2221e516ff3720e105b11b648fce3983567737e188fcb0abd4",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/payments.py",
+      "line": 25,
+      "endLine": 25,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge",
+      "value": "{\"target\":\"payment_id\"}"
+    },
+    {
+      "id": "fact_057d2de8bce667ad93cf36236e01d102d22b2ff6b7f956453e38ad410c7f1c78",
+      "kind": "call",
+      "path": "orderdesk/payments.py",
+      "line": 25,
+      "endLine": 25,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.charge",
+      "value": "uuid4()"
+    },
+    {
+      "id": "fact_8d31cd71d07947f582a65629ab34049317f830f6af2882d93a38ff69419ec9b1",
+      "kind": "parameter",
+      "path": "orderdesk/payments.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.refund.payment_id",
+      "value": "payment_id"
+    },
+    {
+      "id": "fact_319aae787cd9f10159394297285c37ac00dc84b25346afb8190998bb1ee3fb08",
+      "kind": "parameter",
+      "path": "orderdesk/payments.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.refund.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_ff836800a477e9d0d57757d03ecac80a1ef6f150a387871447e9ba356297aa06",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/payments.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.refund.payment_id",
+      "value": "str"
+    },
+    {
+      "id": "fact_88ad1ffbcf494dacc1f13f936f13ce991d48020594e88bf8a07f0b9527ffd332",
+      "kind": "return_annotation",
+      "path": "orderdesk/payments.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.refund",
+      "value": "<literal>"
+    },
+    {
+      "id": "fact_4f3c5e39adbb2aae8403a86e4e399e109277090f6099eb25c3cc59dc056a18e9",
+      "kind": "function",
+      "path": "orderdesk/payments.py",
+      "line": 29,
+      "endLine": 30,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.refund",
+      "value": "refund"
+    },
+    {
+      "id": "fact_70ba09a9dd02f6970a168f16b45bb2bd39237168b2249980a5aba9ea3586e0f2",
+      "kind": "signature",
+      "path": "orderdesk/payments.py",
+      "line": 29,
+      "endLine": 30,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.refund",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"payment_id\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_d2671ed96ad8029bc6bdba0d163eeff29a07267dea71ad60cf6b8d6ba2a71843",
+      "kind": "call",
+      "path": "orderdesk/payments.py",
+      "line": 30,
+      "endLine": 30,
+      "symbol": "orderdesk.payments.SandboxPaymentGateway.refund",
+      "value": "self.charges.pop(payment_id, <literal>)"
+    },
+    {
+      "id": "fact_352dddf7e0257d2099c4185cea99e5e3d605527d7de524b8590c106a1ac7f5ff",
+      "kind": "import",
+      "path": "orderdesk/repository.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.repository",
+      "value": "{\"level\":0,\"module\":\"\",\"names\":[{\"asname\":null,\"name\":\"json\"}]}"
+    },
+    {
+      "id": "module_9ca120180a0f535bafb3b5e86478d2362e1e284322e779d3efa1375dfdf38cab",
+      "kind": "module",
+      "path": "orderdesk/repository.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.repository",
+      "value": "orderdesk.repository"
+    },
+    {
+      "id": "fact_ad7fe0c5b1f280fcafd55f322a0d16d0791cdda0f0f1ecb93af7024500bc840d",
+      "kind": "import",
+      "path": "orderdesk/repository.py",
+      "line": 2,
+      "endLine": 2,
+      "symbol": "orderdesk.repository",
+      "value": "{\"level\":0,\"module\":\"\",\"names\":[{\"asname\":null,\"name\":\"sqlite3\"}]}"
+    },
+    {
+      "id": "fact_343ac837246103b2ea3b6cdcf9af2826ba057fa5e0fd9399b9a53cbfb67c1674",
+      "kind": "from_import",
+      "path": "orderdesk/repository.py",
+      "line": 4,
+      "endLine": 4,
+      "symbol": "orderdesk.repository",
+      "value": "{\"level\":0,\"module\":\"orderdesk.models\",\"names\":[{\"asname\":null,\"name\":\"Order\"}]}"
+    },
+    {
+      "id": "fact_0c3541981ef16c354dd36b4724d6ca04e61e908e7701d7bc2de70a9d6e9d9759",
+      "kind": "class",
+      "path": "orderdesk/repository.py",
+      "line": 7,
+      "endLine": 33,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository",
+      "value": "SQLiteOrderRepository"
+    },
+    {
+      "id": "fact_532d9ed5e7477b570d6c1f1231c6a8eef1703334bba362297d2fdc2c960c283e",
+      "kind": "parameter",
+      "path": "orderdesk/repository.py",
+      "line": 8,
+      "endLine": 8,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.__init__.database",
+      "value": "database"
+    },
+    {
+      "id": "fact_d52194015f533d850ee43e07e8e6984e8eab76844ba327a115250e1dd3e0b649",
+      "kind": "parameter",
+      "path": "orderdesk/repository.py",
+      "line": 8,
+      "endLine": 8,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.__init__.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_6c4f2eb3b9be535ef8ae6933b1efe1784a392e0ff0104bd287e8184f94f39110",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/repository.py",
+      "line": 8,
+      "endLine": 8,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.__init__.database",
+      "value": "str"
+    },
+    {
+      "id": "fact_a8498c0c604210c08e2d4c027961d48002bbc045c1662267d8e495cc707c5374",
+      "kind": "function",
+      "path": "orderdesk/repository.py",
+      "line": 8,
+      "endLine": 13,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.__init__",
+      "value": "__init__"
+    },
+    {
+      "id": "fact_b7119cb034a5bdb053c6fcd9e41199ce64113d2fdf915c0a37da221e3e631406",
+      "kind": "signature",
+      "path": "orderdesk/repository.py",
+      "line": 8,
+      "endLine": 13,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.__init__",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"database\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_0f3d951c36f85fb824e47b52c42db7c33974a53d3357d3ca89662a766c2f6129",
+      "kind": "binding",
+      "path": "orderdesk/repository.py",
+      "line": 9,
+      "endLine": 9,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.__init__",
+      "value": "{\"source\":\"sqlite3.connect(database)\",\"target\":\"self.connection\"}"
+    },
+    {
+      "id": "fact_5c2ebbd656f4554bca2706459bb0cf7f408b6fc0692fd56a657cd1c44c340229",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 9,
+      "endLine": 9,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.__init__",
+      "value": "sqlite3.connect(database)"
+    },
+    {
+      "id": "fact_2a1405f23dfa9edcfae5a59abe849b6a7e55bcc6547ef834507c8b4227d5460a",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 11,
+      "endLine": 13,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.__init__",
+      "value": "self.connection.execute(<literal>)"
+    },
+    {
+      "id": "fact_d6bcb36f8ca314de4ad7aced78439470ec84265a3a47d9bdcbaaeacfd2ab5337",
+      "kind": "parameter",
+      "path": "orderdesk/repository.py",
+      "line": 15,
+      "endLine": 15,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.find_by_key.key",
+      "value": "key"
+    },
+    {
+      "id": "fact_aaf89297dfe267c2f4922f17d2cb93844ff5932af857d5a1dba134a7e4886737",
+      "kind": "parameter",
+      "path": "orderdesk/repository.py",
+      "line": 15,
+      "endLine": 15,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.find_by_key.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_11ffe7ad21490c521c16561630ab7afe75d55eb00f4936e836edf0626688cbf7",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/repository.py",
+      "line": 15,
+      "endLine": 15,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.find_by_key.key",
+      "value": "str"
+    },
+    {
+      "id": "fact_093030059208c4446053f177b6d1833421cd0f34ce6b345e93a322daf0068426",
+      "kind": "return_annotation",
+      "path": "orderdesk/repository.py",
+      "line": 15,
+      "endLine": 15,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.find_by_key",
+      "value": "tuple[[str, Order]] BitOr <literal>"
+    },
+    {
+      "id": "fact_e2e72d68e322e6e9ea1a73a46f3d649179135cfcb8a937dcef5e4ace01fc8b92",
+      "kind": "function",
+      "path": "orderdesk/repository.py",
+      "line": 15,
+      "endLine": 19,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.find_by_key",
+      "value": "find_by_key"
+    },
+    {
+      "id": "fact_40f5ccbe8a6e4929923a006e4fedd72f6afea9485a95125a7390d1a5d3368716",
+      "kind": "signature",
+      "path": "orderdesk/repository.py",
+      "line": 15,
+      "endLine": 19,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.find_by_key",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"key\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_c04b02eb157db2c9e929f32586862c92d3ff56934ea3bfd7a9b9eeaeb58d4347",
+      "kind": "binding",
+      "path": "orderdesk/repository.py",
+      "line": 16,
+      "endLine": 18,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.find_by_key",
+      "value": "{\"source\":\"self.connection.execute(<literal>, [key]).fetchone()\",\"target\":\"row\"}"
+    },
+    {
+      "id": "fact_23aaae1ab2566fd459c8a876270b0d51023495caf89c0cac8908acefc5d221da",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 16,
+      "endLine": 18,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.find_by_key",
+      "value": "self.connection.execute(<literal>, [key])"
+    },
+    {
+      "id": "fact_12560cd9b7befe1818c13c72594e23d74b4160d3f15ec8ac1f0dd21b705e85b9",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 16,
+      "endLine": 18,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.find_by_key",
+      "value": "self.connection.execute(<literal>, [key]).fetchone()"
+    },
+    {
+      "id": "fact_0d5c4cc5094b8383d7ead41cd948a5aabfe022ed7bf30e581bb504e08a3b28cc",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.find_by_key",
+      "value": "Order.from_dict(json.loads(row[<literal>]))"
+    },
+    {
+      "id": "fact_03b94bb4a110be9b50d3dacf86aa4741773b600edf620301119243731fea0cd1",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.find_by_key",
+      "value": "json.loads(row[<literal>])"
+    },
+    {
+      "id": "fact_65ab3ac47947c7c618a979ad6ea5b29983fda1b5249853009ab0e1cb38d9aed1",
+      "kind": "parameter",
+      "path": "orderdesk/repository.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.get.order_id",
+      "value": "order_id"
+    },
+    {
+      "id": "fact_653b21c4b7568306fd9bd236334b86bb25af8a754daab95b68290113470d2d6d",
+      "kind": "parameter",
+      "path": "orderdesk/repository.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.get.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_354c1067112d67da65c3f2030ccf0895cc72f5563610b036808fc416c71786dc",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/repository.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.get.order_id",
+      "value": "str"
+    },
+    {
+      "id": "fact_5829d0e3a3b2793c61c689d7a811baea76ea6fa712de6fc392ab210481073ded",
+      "kind": "return_annotation",
+      "path": "orderdesk/repository.py",
+      "line": 21,
+      "endLine": 21,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.get",
+      "value": "Order BitOr <literal>"
+    },
+    {
+      "id": "fact_0fc489713f7ce265cd5a061ee0d7abfda6edda55bb7d61abe6af28291505fd7c",
+      "kind": "function",
+      "path": "orderdesk/repository.py",
+      "line": 21,
+      "endLine": 25,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.get",
+      "value": "get"
+    },
+    {
+      "id": "fact_9c178cfc513af93627968709ec1a2f45e86f124515e3e31d05a2566b82d3f634",
+      "kind": "signature",
+      "path": "orderdesk/repository.py",
+      "line": 21,
+      "endLine": 25,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.get",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"order_id\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_0d76478859d23826220607eefdf455442c2a3f128175ff131c490ee1abe385dc",
+      "kind": "binding",
+      "path": "orderdesk/repository.py",
+      "line": 22,
+      "endLine": 24,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.get",
+      "value": "{\"source\":\"self.connection.execute(<literal>, [order_id]).fetchone()\",\"target\":\"row\"}"
+    },
+    {
+      "id": "fact_9b1dd67f12102487e5402cef7962ad8ee8af547c6957b5b5e265f93819249337",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 22,
+      "endLine": 24,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.get",
+      "value": "self.connection.execute(<literal>, [order_id])"
+    },
+    {
+      "id": "fact_40041d80b7fe619f5f38c9b0a4df826ebd17f9dd1f20413d6498b99740eb2081",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 22,
+      "endLine": 24,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.get",
+      "value": "self.connection.execute(<literal>, [order_id]).fetchone()"
+    },
+    {
+      "id": "fact_4604e85b1e0dbeb0bc69ff771c6dce1c3c1a307a9fe4144c8a64e45b4ff288ed",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 25,
+      "endLine": 25,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.get",
+      "value": "Order.from_dict(json.loads(row[<literal>]))"
+    },
+    {
+      "id": "fact_d53e8cb015c0242b5c8fcc16c91e8df3e26cd56a7f7cec44c28a1e5a5c22d3f0",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 25,
+      "endLine": 25,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.get",
+      "value": "json.loads(row[<literal>])"
+    },
+    {
+      "id": "fact_30a46a8dab44ed06e71f84092228a48d0ea5c2027a9441a3256e1d6686658025",
+      "kind": "parameter",
+      "path": "orderdesk/repository.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save.fingerprint",
+      "value": "fingerprint"
+    },
+    {
+      "id": "fact_314994f77538a9b4c99b425c1df742038ede59ba3f7eedeb27f52ad3e5b16aee",
+      "kind": "parameter",
+      "path": "orderdesk/repository.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save.key",
+      "value": "key"
+    },
+    {
+      "id": "fact_023fc008815985fd10ead2abc2dca2fa6fb014bfde5b108dde46997a34015a32",
+      "kind": "parameter",
+      "path": "orderdesk/repository.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save.order",
+      "value": "order"
+    },
+    {
+      "id": "fact_f834aadcd8aa5fce0893e32342c185371be443467112edcf6ef522599dfeba8a",
+      "kind": "parameter",
+      "path": "orderdesk/repository.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_1f045f91731d9accf0d32ea3b1a94a0f7a68b408cca757d9c184466d98ef6a12",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/repository.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save.fingerprint",
+      "value": "str"
+    },
+    {
+      "id": "fact_d3a16da7ec006645cecfeaa132f3b746e414babcdc5bbee3efacb79f1b0a5acd",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/repository.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save.key",
+      "value": "str"
+    },
+    {
+      "id": "fact_58b72ad179b5b3dfdacf0c7226362dc26e86f25064b45344cb028f83c0a87ee4",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/repository.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save.order",
+      "value": "Order"
+    },
+    {
+      "id": "fact_a793d7d77cd7ff3e595c8e2d9198cdcad1ee2fd9d8654c37a17f1862ee7820f6",
+      "kind": "return_annotation",
+      "path": "orderdesk/repository.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save",
+      "value": "<literal>"
+    },
+    {
+      "id": "fact_ae2acf12f28143e8497b03ad88c85d6d6022b0bfc0dc46c323a379ef4f7949ac",
+      "kind": "function",
+      "path": "orderdesk/repository.py",
+      "line": 27,
+      "endLine": 30,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save",
+      "value": "save"
+    },
+    {
+      "id": "fact_e77d5c639e5d926cd8843b41b8c604b2b0d5c207114bef450e98bb1e440a0c55",
+      "kind": "signature",
+      "path": "orderdesk/repository.py",
+      "line": 27,
+      "endLine": 30,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"order\",\"key\",\"fingerprint\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_0954224d84bdfc3fdca2a96e980a813e9fe95276bccc31d7c76eb54558e15da7",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 29,
+      "endLine": 30,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save",
+      "value": "self.connection.execute(<literal>, [order.order_id, key, fingerprint, json.dumps(order.to_dict())])"
+    },
+    {
+      "id": "fact_fc2574aa42eff81b57ea0bc84626e5ff446ff14520d7fdd4662683b44bae1928",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 30,
+      "endLine": 30,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save",
+      "value": "json.dumps(order.to_dict())"
+    },
+    {
+      "id": "fact_543b38a5102572ff647a954269b4c251a8acaf6c40cc96d672e94745736e7d82",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 30,
+      "endLine": 30,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.save",
+      "value": "order.to_dict()"
+    },
+    {
+      "id": "fact_aebbe0e7e203aa8dca89e8ca61d38e7863a61cb306a665899b81aed0bd57449b",
+      "kind": "parameter",
+      "path": "orderdesk/repository.py",
+      "line": 32,
+      "endLine": 32,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.close.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_be76e77f6d5199242e9263da560aeb34fd31983986fa672ad8f06c6ec66a90b7",
+      "kind": "return_annotation",
+      "path": "orderdesk/repository.py",
+      "line": 32,
+      "endLine": 32,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.close",
+      "value": "<literal>"
+    },
+    {
+      "id": "fact_62c72832e6a897e2fbd0e1e0d541ae7597d8aa044be1c6ab1f985330e716c303",
+      "kind": "function",
+      "path": "orderdesk/repository.py",
+      "line": 32,
+      "endLine": 33,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.close",
+      "value": "close"
+    },
+    {
+      "id": "fact_2d43ceb9c3b678e03064fc6cb5aaf18c0d72ea3831396c046ec890cd0f5a1687",
+      "kind": "signature",
+      "path": "orderdesk/repository.py",
+      "line": 32,
+      "endLine": 33,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.close",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_067b14d76c4ecf986da19a5c4c127a9ddc104e498a8c0bd2b5a0e8b3e72c64fa",
+      "kind": "call",
+      "path": "orderdesk/repository.py",
+      "line": 33,
+      "endLine": 33,
+      "symbol": "orderdesk.repository.SQLiteOrderRepository.close",
+      "value": "self.connection.close()"
+    },
+    {
+      "id": "fact_056c24d0bcdd7d79cbfff0d2850733c1d501eea6f2b484c2bddb163efd770273",
+      "kind": "import",
+      "path": "orderdesk/service.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.service",
+      "value": "{\"level\":0,\"module\":\"\",\"names\":[{\"asname\":null,\"name\":\"hashlib\"}]}"
+    },
+    {
+      "id": "module_c0bcf7dacbcc3cf852a8419bdafa928bee53d3b1dc8ce557570dce949982b4ce",
+      "kind": "module",
+      "path": "orderdesk/service.py",
+      "line": 1,
+      "endLine": 1,
+      "symbol": "orderdesk.service",
+      "value": "orderdesk.service"
+    },
+    {
+      "id": "fact_aa66d1bb5a75e5615dbf130c2cc5817ba400d007cd4b1e270e796cfe010f9f84",
+      "kind": "import",
+      "path": "orderdesk/service.py",
+      "line": 2,
+      "endLine": 2,
+      "symbol": "orderdesk.service",
+      "value": "{\"level\":0,\"module\":\"\",\"names\":[{\"asname\":null,\"name\":\"json\"}]}"
+    },
+    {
+      "id": "fact_7875df16d1af3a55039184a221cb1352c308634183ba1d766db18d81286a7e83",
+      "kind": "from_import",
+      "path": "orderdesk/service.py",
+      "line": 3,
+      "endLine": 3,
+      "symbol": "orderdesk.service",
+      "value": "{\"level\":0,\"module\":\"uuid\",\"names\":[{\"asname\":null,\"name\":\"uuid4\"}]}"
+    },
+    {
+      "id": "fact_cdebccb661f7889862db414b56989bdb200a635704ccbc02d82d0d8c2b809ec4",
+      "kind": "from_import",
+      "path": "orderdesk/service.py",
+      "line": 5,
+      "endLine": 5,
+      "symbol": "orderdesk.service",
+      "value": "{\"level\":0,\"module\":\"orderdesk.inventory\",\"names\":[{\"asname\":null,\"name\":\"Inventory\"}]}"
+    },
+    {
+      "id": "fact_759a0653be934953a7ea3b35951cd7a7ead5f15e67c7741319f2296ce6dd1ae3",
+      "kind": "from_import",
+      "path": "orderdesk/service.py",
+      "line": 6,
+      "endLine": 6,
+      "symbol": "orderdesk.service",
+      "value": "{\"level\":0,\"module\":\"orderdesk.models\",\"names\":[{\"asname\":null,\"name\":\"Order\"},{\"asname\":null,\"name\":\"OrderError\"},{\"asname\":null,\"name\":\"validate_request\"}]}"
+    },
+    {
+      "id": "fact_8270636c1572f33474be9aab6d8e585f617465d222504b77b88cea7505d69a83",
+      "kind": "from_import",
+      "path": "orderdesk/service.py",
+      "line": 7,
+      "endLine": 7,
+      "symbol": "orderdesk.service",
+      "value": "{\"level\":0,\"module\":\"orderdesk.payments\",\"names\":[{\"asname\":null,\"name\":\"SandboxPaymentGateway\"}]}"
+    },
+    {
+      "id": "fact_7720b0bdcc732faf43ac7b2c9ebb1603800524af74407e53ede448f0399b2215",
+      "kind": "from_import",
+      "path": "orderdesk/service.py",
+      "line": 8,
+      "endLine": 8,
+      "symbol": "orderdesk.service",
+      "value": "{\"level\":0,\"module\":\"orderdesk.repository\",\"names\":[{\"asname\":null,\"name\":\"SQLiteOrderRepository\"}]}"
+    },
+    {
+      "id": "fact_d46113f660258a71f72c11850459525321e11e8d8b083cb77b8f62698c98f017",
+      "kind": "class",
+      "path": "orderdesk/service.py",
+      "line": 11,
+      "endLine": 46,
+      "symbol": "orderdesk.service.OrderService",
+      "value": "OrderService"
+    },
+    {
+      "id": "fact_9d68108c20f843ec99efd4ba59c4a15f8a95896ec0478fa18fef7fbdde9b12ea",
+      "kind": "parameter",
+      "path": "orderdesk/service.py",
+      "line": 12,
+      "endLine": 12,
+      "symbol": "orderdesk.service.OrderService.__init__.inventory",
+      "value": "inventory"
+    },
+    {
+      "id": "fact_2ffaeaf16416e234f4effd569961f2c8fe18b9bc8602e6434ab443efe01ea8b5",
+      "kind": "parameter",
+      "path": "orderdesk/service.py",
+      "line": 12,
+      "endLine": 12,
+      "symbol": "orderdesk.service.OrderService.__init__.repository",
+      "value": "repository"
+    },
+    {
+      "id": "fact_f7eaa3cbae192bd9c3e45cbf5cd458f8d5d97f44da089135d59e45767cd2270d",
+      "kind": "parameter",
+      "path": "orderdesk/service.py",
+      "line": 12,
+      "endLine": 12,
+      "symbol": "orderdesk.service.OrderService.__init__.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_2738b3b85be212d9997b08d36d068ae394668b66c8f0691aa583f24a6ad46701",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/service.py",
+      "line": 12,
+      "endLine": 12,
+      "symbol": "orderdesk.service.OrderService.__init__.inventory",
+      "value": "Inventory"
+    },
+    {
+      "id": "fact_1c8bb89c4d2081edd9b2365d903bf02e3491b53610a85d45865741ab31e2c11d",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/service.py",
+      "line": 12,
+      "endLine": 12,
+      "symbol": "orderdesk.service.OrderService.__init__.repository",
+      "value": "SQLiteOrderRepository"
+    },
+    {
+      "id": "fact_2c5292fe87259f97a34c341a1edd65852cbbe7acdb675f1f0c23bfe80a4f5f03",
+      "kind": "function",
+      "path": "orderdesk/service.py",
+      "line": 12,
+      "endLine": 15,
+      "symbol": "orderdesk.service.OrderService.__init__",
+      "value": "__init__"
+    },
+    {
+      "id": "fact_7f8a165a87eec0dac9e29d7e6b359e7ad065597fb41b4120b7111c9f84a5ce97",
+      "kind": "signature",
+      "path": "orderdesk/service.py",
+      "line": 12,
+      "endLine": 15,
+      "symbol": "orderdesk.service.OrderService.__init__",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"repository\",\"inventory\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_0316b8b306d9bc91e5026b472a20748adcca7a76718edca93f839235463d065a",
+      "kind": "binding",
+      "path": "orderdesk/service.py",
+      "line": 13,
+      "endLine": 13,
+      "symbol": "orderdesk.service.OrderService.__init__",
+      "value": "{\"source\":\"repository\",\"target\":\"self.repository\"}"
+    },
+    {
+      "id": "fact_b97a05b212372a53ceedbb1c7a39083e03778cf23a3742d9d149f9aad550772f",
+      "kind": "binding",
+      "path": "orderdesk/service.py",
+      "line": 14,
+      "endLine": 14,
+      "symbol": "orderdesk.service.OrderService.__init__",
+      "value": "{\"source\":\"inventory\",\"target\":\"self.inventory\"}"
+    },
+    {
+      "id": "fact_dcfda31bbdd8b03f61a4b1eaa7ee4d963eb4bccedf5114d2b7b97b70e9aed93c",
+      "kind": "binding",
+      "path": "orderdesk/service.py",
+      "line": 15,
+      "endLine": 15,
+      "symbol": "orderdesk.service.OrderService.__init__",
+      "value": "{\"source\":\"SandboxPaymentGateway()\",\"target\":\"self.gateway\"}"
+    },
+    {
+      "id": "fact_893ca394bab1a13b825cd71157e4beb045b286c1cb721656ee981afbfa60336c",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 15,
+      "endLine": 15,
+      "symbol": "orderdesk.service.OrderService.__init__",
+      "value": "SandboxPaymentGateway()"
+    },
+    {
+      "id": "fact_32066ee6efc19d6acea4545e9a497be759a1502c6c413e05b08df46039ab7a6b",
+      "kind": "parameter",
+      "path": "orderdesk/service.py",
+      "line": 17,
+      "endLine": 17,
+      "symbol": "orderdesk.service.OrderService.place_order.data",
+      "value": "data"
+    },
+    {
+      "id": "fact_038a8627f0569577824c1c4ad7490a31858607576747e5c60e66b8322e8ed911",
+      "kind": "parameter",
+      "path": "orderdesk/service.py",
+      "line": 17,
+      "endLine": 17,
+      "symbol": "orderdesk.service.OrderService.place_order.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_ced8645d8c115a828e026041ac6a9fe2dde3ca4f00a1407a3637219c2d046472",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/service.py",
+      "line": 17,
+      "endLine": 17,
+      "symbol": "orderdesk.service.OrderService.place_order.data",
+      "value": "object"
+    },
+    {
+      "id": "fact_b92798ab5da1e021f702bea125cdb273085995e4300b8f2c3cb779372c10f067",
+      "kind": "return_annotation",
+      "path": "orderdesk/service.py",
+      "line": 17,
+      "endLine": 17,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "tuple[[Order, bool]]"
+    },
+    {
+      "id": "fact_0bb0c36a04344a5e4e9b54d1d55fc34f2480490fc7671952b5f49c582abde415",
+      "kind": "function",
+      "path": "orderdesk/service.py",
+      "line": 17,
+      "endLine": 40,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "place_order"
+    },
+    {
+      "id": "fact_07e192d64fec44af869c36574f0aee5056604f7edfea97497c2bc17ee6613f88",
+      "kind": "signature",
+      "path": "orderdesk/service.py",
+      "line": 17,
+      "endLine": 40,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"data\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_2e30460eaf46c51b614ffc8e25c3e3c7d6ba91c1b6f96be4c47f5075cfbeabf6",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/service.py",
+      "line": 18,
+      "endLine": 18,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "{\"target\":\"items\"}"
+    },
+    {
+      "id": "fact_43904a3cf14faad5b9c094954fcb6a68b88b9fa6c24c62692db0fa510e36700e",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/service.py",
+      "line": 18,
+      "endLine": 18,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "{\"target\":\"key\"}"
+    },
+    {
+      "id": "fact_073a80f5d4b6b6a216503b6ac0b70fa9239b151b26888eba9ce3188bb9786c7d",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/service.py",
+      "line": 18,
+      "endLine": 18,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "{\"target\":\"token\"}"
+    },
+    {
+      "id": "fact_e1129cffe70c9bc6a3450f66e76b6f08a1948aeb74f7e16c0f800ff42ac492a9",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 18,
+      "endLine": 18,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "validate_request(data)"
+    },
+    {
+      "id": "fact_4f6998bc7593472cee2d9768b54d19c5741c0d9fd65f098947e37f1cade38a87",
+      "kind": "binding",
+      "path": "orderdesk/service.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "{\"source\":\"hashlib.sha256(json.dumps([items, token]).encode()).hexdigest()\",\"target\":\"fingerprint\"}"
+    },
+    {
+      "id": "fact_ea08b56e43a8fc62467d3614a84e2dc5c070cd68dff3550b94d667ab6cd8c493",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "hashlib.sha256(json.dumps([items, token]).encode())"
+    },
+    {
+      "id": "fact_be1c902150df61d58dc804b87f7ef8e22faa6bd6b16e2165fc7ff2bfb02b1380",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "hashlib.sha256(json.dumps([items, token]).encode()).hexdigest()"
+    },
+    {
+      "id": "fact_8fdc4df9eaeda14b7cbf484aeb79438b7c56e5e1dcf901cd155a8ce46ab9153f",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "json.dumps([items, token])"
+    },
+    {
+      "id": "fact_c1eeefc4a719e021359926566df2d4be4a7a0b7b1a1d6c50e7308825653dfad5",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 19,
+      "endLine": 19,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "json.dumps([items, token]).encode()"
+    },
+    {
+      "id": "fact_d8e6c9be261c26aeff297641fccd6cc17ca52da71ab515cf76dc3eea2ed64165",
+      "kind": "binding",
+      "path": "orderdesk/service.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "{\"source\":\"self.repository.find_by_key(key)\",\"target\":\"existing\"}"
+    },
+    {
+      "id": "fact_61948bc603771add135503ac5eb617e0e20b65a0c7a5da155983e43f08925e62",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 20,
+      "endLine": 20,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "self.repository.find_by_key(key)"
+    },
+    {
+      "id": "fact_2a55bbb4bb0ffab691f7ed653252d6ffdf1ab110202eb830f9c8f12e9d7fa094",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 23,
+      "endLine": 23,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "OrderError(<literal>, <literal>)"
+    },
+    {
+      "id": "fact_fe7fb631bc94171877f86dcc64cdc829da65e8f336ba76d2677ad61f034ebecc",
+      "kind": "binding",
+      "path": "orderdesk/service.py",
+      "line": 26,
+      "endLine": 26,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "{\"source\":\"self.inventory.reserve(items)\",\"target\":\"lines\"}"
+    },
+    {
+      "id": "fact_7e06af1dc12cfc474be654ebf5ae5d67b6f77dd366841b0cad4bf1df4ec98984",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 26,
+      "endLine": 26,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "self.inventory.reserve(items)"
+    },
+    {
+      "id": "fact_db2916c7a891c257efeb237c27cb16d816320850a31eca6b56afe1a395359458",
+      "kind": "binding_invalidation",
+      "path": "orderdesk/service.py",
+      "line": 27,
+      "endLine": 27,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "{\"target\":\"payment_id\"}"
+    },
+    {
+      "id": "fact_e0db1d12ebacd6bdfbd26f87d67dbc7c803f0ffee0effb243cbe4c4e7ba92383",
+      "kind": "binding",
+      "path": "orderdesk/service.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "{\"source\":\"sum(<GeneratorExp>)\",\"target\":\"total\"}"
+    },
+    {
+      "id": "fact_249a70efb52079b7a79337d5a9cf5891ffe026770608bccb9d9410bb19c1039e",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 29,
+      "endLine": 29,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "sum(<GeneratorExp>)"
+    },
+    {
+      "id": "fact_277d218eb82da8b3fa21912748b4332913d9ba571c5f1af36c6af5a7dc1d6181",
+      "kind": "binding",
+      "path": "orderdesk/service.py",
+      "line": 30,
+      "endLine": 30,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "{\"source\":\"self.gateway.charge(total, token)\",\"target\":\"payment_id\"}"
+    },
+    {
+      "id": "fact_2145bb7f16de00f77dfb2f01db59c4efaa4f6e36782aeca218613410aa3e62f5",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 30,
+      "endLine": 30,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "self.gateway.charge(total, token)"
+    },
+    {
+      "id": "fact_abcba5a8c27202c68e3d38a30c974ec7453f635b024ddf5bd1642051d68cf23d",
+      "kind": "binding",
+      "path": "orderdesk/service.py",
+      "line": 31,
+      "endLine": 31,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "{\"source\":\"Order(uuid4().hex, lines, total, payment_id)\",\"target\":\"order\"}"
+    },
+    {
+      "id": "fact_1dadb35d3e7c234e5856e0a81d72112efc8f194b71452fdd7b8d8abc0aa0854e",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 31,
+      "endLine": 31,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "Order(uuid4().hex, lines, total, payment_id)"
+    },
+    {
+      "id": "fact_b3f9faff9b90c751006f398017313b0b9160bcc3bb1fb18ab70d28cdf1a78586",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 31,
+      "endLine": 31,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "uuid4()"
+    },
+    {
+      "id": "fact_d5d47473964f7a81cb830c2a29de5c53dbecd9f609d6074ed710f166a96b74bb",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 32,
+      "endLine": 32,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "self.repository.save(order, key, fingerprint)"
+    },
+    {
+      "id": "fact_9c47a9c452a5369732970120243aadcbb9102d36a9e488113fc992b3d26dc528",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 36,
+      "endLine": 36,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "self.gateway.refund(payment_id)"
+    },
+    {
+      "id": "fact_a2b00c57348a102febffb2dee090069e3ee80da45cbbc5c1316aa9942e093a81",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 38,
+      "endLine": 38,
+      "symbol": "orderdesk.service.OrderService.place_order",
+      "value": "self.inventory.release(lines)"
+    },
+    {
+      "id": "fact_a63f3fe76559f0ad4b883047f957ca7dfdc6a5dd270c5c257f86ee27a5f87db2",
+      "kind": "parameter",
+      "path": "orderdesk/service.py",
+      "line": 42,
+      "endLine": 42,
+      "symbol": "orderdesk.service.OrderService.get_order.order_id",
+      "value": "order_id"
+    },
+    {
+      "id": "fact_22b43e82d9799d9449b00cdadd68855095bc9667058ad733fd950ab84b93db1d",
+      "kind": "parameter",
+      "path": "orderdesk/service.py",
+      "line": 42,
+      "endLine": 42,
+      "symbol": "orderdesk.service.OrderService.get_order.self",
+      "value": "self"
+    },
+    {
+      "id": "fact_36f4213b351072e0ea323f8ac8aea791bb97bbba5609e08245af455ded04fd2b",
+      "kind": "parameter_annotation",
+      "path": "orderdesk/service.py",
+      "line": 42,
+      "endLine": 42,
+      "symbol": "orderdesk.service.OrderService.get_order.order_id",
+      "value": "str"
+    },
+    {
+      "id": "fact_9192aa7afa1d05df6d0bd7461c9bb244183d41f158170abda707467d83b86069",
+      "kind": "return_annotation",
+      "path": "orderdesk/service.py",
+      "line": 42,
+      "endLine": 42,
+      "symbol": "orderdesk.service.OrderService.get_order",
+      "value": "Order"
+    },
+    {
+      "id": "fact_04579cb09d5dc76bff6ba706fd5324342ff601e01e70b949ae0b41e4bf294dca",
+      "kind": "function",
+      "path": "orderdesk/service.py",
+      "line": 42,
+      "endLine": 46,
+      "symbol": "orderdesk.service.OrderService.get_order",
+      "value": "get_order"
+    },
+    {
+      "id": "fact_122b8d8019a9843afedf7661e94c52f190ca582d1e928c7bf63ed37cfde0abd0",
+      "kind": "signature",
+      "path": "orderdesk/service.py",
+      "line": 42,
+      "endLine": 46,
+      "symbol": "orderdesk.service.OrderService.get_order",
+      "value": "{\"keywordOnly\":[],\"positional\":[\"self\",\"order_id\"],\"positionalOnly\":0}"
+    },
+    {
+      "id": "fact_98370897a7e644bc5fffd4391a5f9601c39200e0aea83e0599c75acda43f10f2",
+      "kind": "binding",
+      "path": "orderdesk/service.py",
+      "line": 43,
+      "endLine": 43,
+      "symbol": "orderdesk.service.OrderService.get_order",
+      "value": "{\"source\":\"self.repository.get(order_id)\",\"target\":\"order\"}"
+    },
+    {
+      "id": "fact_c5ff05c29e05e184cc5386f96d3fc138b6f0760fc9ea3b50b87425cdc9c17141",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 43,
+      "endLine": 43,
+      "symbol": "orderdesk.service.OrderService.get_order",
+      "value": "self.repository.get(order_id)"
+    },
+    {
+      "id": "fact_3025c64572f5f5e17ec4aac9ef4afab57fcce8ce7973b9e5bed72bb30d30ed20",
+      "kind": "call",
+      "path": "orderdesk/service.py",
+      "line": 45,
+      "endLine": 45,
+      "symbol": "orderdesk.service.OrderService.get_order",
+      "value": "OrderError(<literal>, <literal>)"
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "python_native_experimental",
+      "path": "",
+      "message": "Experimental native Ruff backend: exact CPython compatibility is pending; strict G4 remains OPEN. No Python process or helper fallback is used."
+    }
+  ],
+  "complete": true
+}

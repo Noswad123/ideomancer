@@ -28,6 +28,19 @@ by the engine. See [adapter ownership and migration](docs/adapters.md).
 
 ## Getting Started
 
+### Team presentation and synthetic application
+
+The [guided presentation](demo/presentation/README.md) explains architecture
+assessment through **extract → AST and raw evidence → optional interpret → explore**.
+Open `/presentation` on the viewer's local URL, or use its **Presentation** link.
+It embeds the real Explorer with checked-in native-extracted OrderDesk snapshots,
+a clearly labelled offline curated interpretation, bounded evidence/source previews
+and future-workbench concepts. No live provider, private codebase or application
+startup is needed. The accompanying standard-library Python application has manual
+run instructions; authored runtime tests were not executed by the authoring agent.
+
+### Explore a saved application
+
 Use a current binary and the trusted checkout's viewer with Node 24+ and existing
 viewer dependencies:
 

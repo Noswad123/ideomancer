@@ -3,7 +3,8 @@
 # plus explicit checkout/Ruff integration paths and the closed Ruff provenance
 # inventory (93 records plus provenance.json). Never regenerate from a workspace walk.
 # Viewer is an explicit source/config/test/license allowlist in check_checkout.py.
-# Unknown viewer entries fail closed; dependency/build/report/private trees are not walked.
+# Presentation assets use a separate explicit public synthetic allowlist.
+# Unknown viewer/presentation entries fail closed; private/output trees are not walked.
 .github/workflows/rust.yml
 .gitignore
 Cargo.lock
@@ -11,6 +12,36 @@ Cargo.toml
 LICENSE
 README.md
 ROADMAP.md
+demo/presentation/README.md
+demo/presentation/Presentation.svelte
+demo/presentation/content.ts
+demo/presentation/presentation.css
+demo/presentation/assets.json
+demo/presentation/app/orderdesk_demo/.gitignore
+demo/presentation/app/orderdesk_demo/README.md
+demo/presentation/app/orderdesk_demo/orderdesk/__init__.py
+demo/presentation/app/orderdesk_demo/orderdesk/__main__.py
+demo/presentation/app/orderdesk_demo/orderdesk/models.py
+demo/presentation/app/orderdesk_demo/orderdesk/repository.py
+demo/presentation/app/orderdesk_demo/orderdesk/inventory.py
+demo/presentation/app/orderdesk_demo/orderdesk/payments.py
+demo/presentation/app/orderdesk_demo/orderdesk/service.py
+demo/presentation/app/orderdesk_demo/orderdesk/api.py
+demo/presentation/app/orderdesk_demo/orderdesk/http.py
+demo/presentation/app/orderdesk_demo/tests/test_orderdesk.py
+demo/presentation/scripts/README.md
+demo/presentation/scripts/assets.py
+demo/presentation/scripts/offline_illustrative_agent.py
+demo/presentation/scripts/test_assets.py
+demo/presentation/assets/baseline.json
+demo/presentation/assets/interpreted.json
+demo/presentation/assets/evidence.json
+demo/presentation/assets/catalog.portable.json
+demo/presentation/assets/ast.json
+demo/presentation/assets/interpretation-packet.json
+demo/presentation/assets/interpretation-manifest.json
+demo/presentation/assets/focus.json
+demo/presentation/assets/provenance.json
 docs/adapter-contract.md
 docs/adapter-contract.schema.json
 docs/adapters.md
@@ -356,6 +387,9 @@ viewer/NOTICE.md
 viewer/README.md
 viewer/index.html
 viewer/explore.js
+viewer/presentation-assets.js
+viewer/presentation-handoff.js
+viewer/snapshot-loader.js
 viewer/session-server.js
 viewer/source-server.js
 viewer/licenses.js
@@ -391,11 +425,14 @@ viewer/src/upstream/DiagramCanvas.svelte
 viewer/src/upstream/mermaid.ts
 viewer/src/upstream/renderView.ts
 viewer/tests/browser/explorer.spec.ts
+viewer/tests/browser/presentation.spec.ts
 viewer/tests/browser/class-views.spec.ts
 viewer/tests/browser/source-context.spec.ts
 viewer/tests/browser/endpoint-groups.spec.ts
 viewer/tests/browser/interpretation-batches.spec.ts
 viewer/tests/fixture.ts
+viewer/tests/presentation.test.ts
+viewer/tests/presentation-handoff.test.ts
 viewer/tests/unit.test.ts
 viewer/tests/class-view.test.ts
 viewer/tests/navigation.test.ts
